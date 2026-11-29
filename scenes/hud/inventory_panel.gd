@@ -13,6 +13,7 @@ signal item_used(item_id: String)
 
 const QUICK_SLOT := preload("res://scenes/hud/quick_slot.tscn")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
+const GEAR_LIBRARY := preload("res://scenes/player/gear_library.gd")
 
 const ICON_SWORD := preload("res://assets/ui/icons/sword.svg")
 const ICON_SHIELD := preload("res://assets/ui/icons/shield.svg")
@@ -92,10 +93,15 @@ var _items := [
 var _tween: Tween
 var _equipped := "sword"
 var _equipped_offhand := "shield"
+var _class_id := "knight"
+var _gear_ids: Array[String] = []
 var _armory_tab := "weapons"
 var _allowed_weapons: Array = []
 var _weapon_slots := {}
 var _offhand_slots := {}
+var _equipment_slots: Array[QuickSlot] = []
+var _equipment_names: Array[Label] = []
+var _equipment_types: Array[Label] = []
 var _item_slots: Array[QuickSlot] = []
 var _main_hand_slot: QuickSlot
 var _main_hand_name: Label
@@ -198,6 +204,9 @@ func _make_style(fill: Color, border: Color) -> StyleBoxFlat:
 
 func _build_equipment() -> void:
 	var parent: Control = $Panel/EquipmentRows
+	_equipment_slots.clear()
+	_equipment_names.clear()
+	_equipment_types.clear()
 	for i in _equipment.size():
 		var entry: Dictionary = _equipment[i]
 		var y := EQUIPMENT_START_Y + float(i) * EQUIPMENT_ROW_HEIGHT
@@ -215,6 +224,10 @@ func _build_equipment() -> void:
 		var type_label := _make_label(str(entry["type"]), Vector2(66.0, y + 26.0), Vector2(254.0, 18.0), 9, COLOR_GOLD)
 		parent.add_child(type_label)
 
+		_equipment_slots.append(slot)
+		_equipment_names.append(name_label)
+		_equipment_types.append(type_label)
+
 		if i == 0:
 			_main_hand_slot = slot
 			_main_hand_name = name_label
@@ -223,6 +236,7 @@ func _build_equipment() -> void:
 			_off_hand_slot = slot
 			_off_hand_name = name_label
 			_off_hand_type = type_label
+	_apply_gear_display()
 
 func _build_items() -> void:
 	var grid: GridContainer = $Panel/ItemGrid
@@ -370,6 +384,74 @@ func get_equipped() -> String:
 func get_equipped_offhand() -> String:
 	return _equipped_offhand
 
+## The paper-doll is class-bound. The HUD tells the satchel which hero is
+## wearing the relics before it paints the equipment rows.
+func set_character_class(class_id: String) -> void:
+	_class_id = class_id
+	_apply_gear_display()
+
+## Receives the ordered list of owned relic ids and paints each acquired piece
+## into its slot. Unacquired slots keep the hero's starting kit.
+func set_gear(gear_ids: Array) -> void:
+	_gear_ids.clear()
+	for item_id in gear_ids:
+		var key := str(item_id)
+		if GEAR_LIBRARY.is_gear(key) and not _gear_ids.has(key):
+			_gear_ids.append(key)
+	_apply_gear_display()
+
+func _apply_gear_display() -> void:
+	if _equipment_slots.is_empty():
+		return
+	for i in mini(_equipment.size(), _equipment_slots.size()):
+		var entry: Dictionary = _equipment[i]
+		var slot := _equipment_slots[i] as QuickSlot
+		slot.set_item(entry["icon"], entry["name"], 0)
+		slot.tooltip_text = "%s\n%s" % [entry["name"], entry["type"]]
+		_equipment_names[i].text = str(entry["name"])
+		_equipment_types[i].text = str(entry["type"])
+
+	var slot_rows := {"head": 2, "body": 3, "hands": 4, "feet": 5}
+	for slot_id in slot_rows:
+		var item_id := GEAR_LIBRARY.equipped_item(_class_id, _gear_ids, str(slot_id))
+		if item_id.is_empty():
+			continue
+		var relic := GEAR_LIBRARY.item_by_id(item_id)
+		var index := int(slot_rows[slot_id])
+		if index >= _equipment_slots.size():
+			continue
+		var slot := _equipment_slots[index] as QuickSlot
+		var name := str(relic.get("name", item_id))
+		var type_text := "%s  ·  RELIC" % str(relic.get("type", "RELIC"))
+		slot.set_item(relic["icon"], name, 0)
+		slot.tooltip_text = "%s\n%s\n%s" % [name, type_text, GEAR_LIBRARY.stat_line(item_id)]
+		_equipment_names[index].text = name
+		_equipment_types[index].text = type_text
+
+	# A relic weapon is a permanent upgrade to the class arm, so the main-hand
+	# row shows its name while the armory still owns the moveset choice.
+	_update_main_hand(_equipped)
+	_refresh_stat_line()
+
+func _refresh_stat_line() -> void:
+	var line := $Panel/StatLine as Label
+	if line == null:
+		return
+	if _gear_ids.is_empty():
+		line.text = "ARMOR 42   ·   POWER 18"
+		return
+	var total := GEAR_LIBRARY.total_bonus(_gear_ids)
+	var parts: Array[String] = []
+	if float(total.get("power", 0.0)) > 0.0:
+		parts.append("POWER +%d" % roundi(float(total["power"])))
+	if float(total.get("mitigation", 0.0)) > 0.0:
+		parts.append("WARD +%d%%" % roundi(float(total["mitigation"]) * 100.0))
+	if float(total.get("health", 0.0)) > 0.0:
+		parts.append("HEALTH +%d" % roundi(float(total["health"])))
+	if float(total.get("mana", 0.0)) > 0.0:
+		parts.append("MANA +%d" % roundi(float(total["mana"])))
+	line.text = "RELICS   ·   %s" % "  ·  ".join(parts)
+
 func consume_item(item_id: String) -> bool:
 	for i in _items.size():
 		var entry: Dictionary = _items[i]
@@ -413,9 +495,9 @@ func add_item(item_id: String, amount := 1) -> bool:
 		return true
 	if _items.size() >= GRID_SLOTS:
 		return false
-	if not ITEM_DEFINITIONS.has(item_id):
+	var definition := _definition_for(item_id)
+	if definition.is_empty():
 		return false
-	var definition: Dictionary = ITEM_DEFINITIONS[item_id]
 	_items.append({
 		"id": item_id,
 		"icon": definition["icon"],
@@ -434,12 +516,30 @@ func get_item_count(item_id: String) -> int:
 	return 0
 
 func get_item_display_name(item_id: String) -> String:
-	if ITEM_DEFINITIONS.has(item_id):
-		return str(ITEM_DEFINITIONS[item_id]["name"])
+	var definition := _definition_for(item_id)
+	if not definition.is_empty():
+		return str(definition["name"])
 	for entry in _items:
 		if str(entry.get("id", "")) == item_id:
 			return str(entry.get("name", item_id))
 	return item_id.capitalize()
+
+## Shop stock and consumables live in the static table above; class relics live
+## in GearLibrary. Resolving both through one helper keeps the satchel, chests
+## and the save file speaking the same item vocabulary.
+func _definition_for(item_id: String) -> Dictionary:
+	if ITEM_DEFINITIONS.has(item_id):
+		return ITEM_DEFINITIONS[item_id]
+	var relic := GEAR_LIBRARY.item_by_id(item_id)
+	if relic.is_empty():
+		return {}
+	return {
+		"icon": relic["icon"],
+		"name": relic["name"],
+		"description": "%s\n\n%s  ·  %s\nClick to bind this relic and gain its permanent stats." % [
+			relic["description"], str(relic.get("type", "RELIC")), GEAR_LIBRARY.stat_line(item_id),
+		],
+	}
 
 ## A plain id → stack snapshot for SaveManager. Only carried stacks are
 ## recorded; empty grid slots contribute nothing.
@@ -460,11 +560,13 @@ func restore_items(stacks: Dictionary) -> void:
 	_items.clear()
 	for item_id in stacks.keys():
 		var count := int(stacks[item_id])
-		if count <= 0 or not ITEM_DEFINITIONS.has(item_id):
+		if count <= 0:
+			continue
+		var definition := _definition_for(str(item_id))
+		if definition.is_empty():
 			continue
 		if _items.size() >= GRID_SLOTS:
 			break
-		var definition: Dictionary = ITEM_DEFINITIONS[item_id]
 		_items.append({
 			"id": item_id,
 			"icon": definition["icon"],
@@ -525,8 +627,21 @@ func _on_item_hover(description: String) -> void:
 		_item_hint.text = description
 
 func _update_main_hand(weapon_id: String) -> void:
+	if _main_hand_slot == null:
+		return
+	var relic_id := GEAR_LIBRARY.equipped_item(_class_id, _gear_ids, "weapon")
+	if not relic_id.is_empty():
+		var relic := GEAR_LIBRARY.item_by_id(relic_id)
+		var relic_name := str(relic.get("name", relic_id))
+		_main_hand_slot.set_item(relic["icon"], relic_name, 0)
+		_main_hand_slot.tooltip_text = "%s\nMAIN HAND  ·  RELIC\n%s" % [
+			relic_name, GEAR_LIBRARY.stat_line(relic_id),
+		]
+		_main_hand_name.text = relic_name
+		_main_hand_type.text = "MAIN HAND  ·  RELIC"
+		return
 	var data: Dictionary = WeaponLibrary.WEAPONS.get(weapon_id, {})
-	if data.is_empty() or _main_hand_slot == null:
+	if data.is_empty():
 		return
 	_main_hand_slot.set_item(data["icon"], data["name"], 0)
 	_main_hand_slot.tooltip_text = "%s\nMAIN HAND  ·  %s" % [data["name"], data["class"]]

@@ -22,6 +22,9 @@ const SKILL_LIBRARY := preload("res://scenes/hud/skill_library.gd")
 const SKILL_LIST_PANEL := preload("res://scenes/hud/skill_list_panel.gd")
 const SHOP_PANEL := preload("res://scenes/hud/shop_panel.gd")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
+const GEAR_LIBRARY := preload("res://scenes/player/gear_library.gd")
+const SETTINGS_STORE := preload("res://scenes/hud/settings_store.gd")
+const SFX_PLAYER := preload("res://scenes/hud/sfx_player.gd")
 
 const ICON_POTION_RED := preload("res://assets/ui/icons/potion_red.svg")
 const ICON_POTION_BLUE := preload("res://assets/ui/icons/potion_blue.svg")
@@ -67,7 +70,17 @@ const ZONE_INFO := {
 	"hollow": {"title": "THE BRIAR HOLLOW", "subtitle": "A CAVE MOUTH IN THE WESTERN ROCKS"},
 	"warden": {"title": "THE WARDEN'S CLEARING", "subtitle": "OLD STONE AND LIVING THORNS"},
 	"barrows": {"title": "THE ASHEN BARROWS", "subtitle": "THE SCORCHED SOUTH  ·  HERE KINGS SLEEP ANGRY"},
+	"crown": {"title": "THE HOLLOW CROWN", "subtitle": "BEYOND THE BARROWS  ·  THE SOVEREIGN'S THRONE"},
 }
+
+## Surface landmarks used by the zone banner and the map. Keep these in step
+## with `world_builder.gd` when a gate or threshold moves.
+const HOLLOW_ENTRANCE := Vector3(-20.0, 0.0, -76.0)
+const HOLLOW_CROWN_Z := -157.0
+const BARROWS_Z := -111.0
+const WARDEN_Z := -86.0
+const FIELD_Z := -31.0
+const SHRINE_POSITION := Vector3(-6.0, 0.0, -74.0)
 
 ## Everything the two shopkeepers carry. `whetstone` and `rivet` are permanent
 ## upgrades fitted by Bran rather than satchel items; every other id is fed to
@@ -178,6 +191,8 @@ var _wolves_culled := 0
 var _shrine_lit := false
 var _boss_defeated := false
 var _boss: Node = null
+## Relics of the Hollow Crown owned by the current hero, in acquisition order.
+var _gear: Array = []
 var _dead := false
 var _orbit_camera := false
 
@@ -187,15 +202,24 @@ var _zone_id := ""
 var _zone_timer := 0.0
 var _shrine_blessing_time := 0.0
 var _falling := false
+var _sfx: Node
 
 func _ready() -> void:
 	add_to_group("hud")
+	_sfx = SFX_PLAYER.new()
+	add_child(_sfx)
 	_build_slot_data()
 	_build_quickbar()
 	_build_buttons()
 	_build_overlays()
+	var prefs := SETTINGS_STORE.load_all()
+	_hint_panel.visible = bool(prefs.get("hints", true))
+	_vignette.visible = bool(prefs.get("vignette", true))
+	_apply_camera_sensitivity(float(prefs.get("camera_sensitivity", 1.0)))
 	_resolve_player()
 	_apply_run_data()
+	_inventory.set_character_class(_character_id)
+	_inventory.set_gear(_gear)
 	_refresh_vitals()
 	_refresh_progress()
 	_refresh_quest()
@@ -270,7 +294,15 @@ func _build_buttons() -> void:
 	for definition in definitions:
 		var button := _make_icon_button(definition[0], definition[1])
 		button.pressed.connect(definition[2])
+		button.pressed.connect(_play_ui_sfx)
 		_buttons.add_child(button)
+
+func _play_sfx(cue: String) -> void:
+	if _sfx != null and _sfx.has_method("play"):
+		_sfx.call("play", cue)
+
+func _play_ui_sfx() -> void:
+	_play_sfx("ui")
 
 func _build_overlays() -> void:
 	_journal = JOURNAL_PANEL.new() as JournalPanel
@@ -290,6 +322,7 @@ func _build_overlays() -> void:
 	_shop.connect("purchase_requested", _on_shop_purchase)
 	_settings.hints_toggled.connect(_on_hints_toggled)
 	_settings.vignette_toggled.connect(_on_vignette_toggled)
+	_settings.camera_sensitivity_changed.connect(_on_camera_sensitivity_changed)
 	_settings.restart_requested.connect(_on_restart_requested)
 	_pause.closed.connect(_on_pause_closed)
 	_pause.settings_requested.connect(_on_pause_settings)
@@ -807,6 +840,11 @@ func _on_inventory_offhand_selected(offhand_id: String) -> void:
 	_inventory.set_equipped_offhand(offhand_id)
 
 func _on_inventory_item_used(item_id: String) -> void:
+	if GEAR_LIBRARY.is_gear(item_id):
+		if _use_gear_item(item_id):
+			_sync_item_stacks()
+			_save_run()
+		return
 	match item_id:
 		"health":
 			_use_heal_item(item_id, 45.0, "The crimson draught restores 45 health.")
@@ -922,6 +960,96 @@ func _use_mana_item(item_id: String, amount: float, message: String) -> void:
 	_refresh_vitals()
 	show_toast(message)
 
+## Binds a Hollow Crown relic. Relics are permanent stat upgrades rather than
+## consumables: equipping one updates the paper-doll and the hero's run totals,
+## and saves immediately through the caller's normal autosave.
+func _equip_gear(item_id: String, announce := true) -> bool:
+	var data := GEAR_LIBRARY.item_by_id(item_id)
+	if data.is_empty():
+		return false
+	if str(data.get("class", "")) != _character_id:
+		if announce:
+			show_toast("This relic answers another path. Only your own class may bind it.")
+		return false
+	if _gear.has(item_id):
+		return false
+	_gear.append(item_id)
+	_apply_gear_stats(data, true)
+	if _inventory != null:
+		_inventory.set_gear(_gear)
+	if announce:
+		_play_sfx("relic")
+		var detail := GEAR_LIBRARY.stat_line(item_id)
+		if detail.is_empty():
+			show_toast("You bind %s." % str(data.get("name", item_id)), 3.4)
+		else:
+			show_toast("You bind %s.  %s" % [str(data.get("name", item_id)), detail], 3.8)
+	return true
+
+func _use_gear_item(item_id: String) -> bool:
+	if GEAR_LIBRARY.class_of(item_id) != _character_id:
+		show_toast("This relic answers another path. Only your own class may bind it.")
+		return false
+	if _gear.has(item_id):
+		show_toast("You already carry this relic.")
+		return false
+	if not _consume_item(item_id):
+		return false
+	return _equip_gear(item_id)
+
+func _apply_gear_stats(data: Dictionary, heal := false) -> void:
+	var bonus: Dictionary = data.get("bonus", {})
+	var power := float(bonus.get("power", 0.0))
+	var mitigation := float(bonus.get("mitigation", 0.0))
+	var health := float(bonus.get("health", 0.0))
+	var mana := float(bonus.get("mana", 0.0))
+	if _player != null:
+		if power != 0.0:
+			_player.call("upgrade_weapon_power", power)
+		if mitigation != 0.0:
+			_player.call("upgrade_mitigation", mitigation)
+	_max_health += health
+	_max_mana += mana
+	if heal:
+		if health > 0.0:
+			_health = minf(_max_health, _health + health)
+		if mana > 0.0:
+			_mana = minf(_max_mana, _mana + mana)
+	_refresh_vitals()
+
+## Resolves a generic chest token such as `gear_head` to the current hero's
+## next missing relic. If that slot is already filled, the next empty slot wins.
+func _gear_for_token(token: String) -> String:
+	var slot := str(token).trim_prefix("gear_")
+	var item_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear, slot)
+	if item_id.is_empty():
+		item_id = GEAR_LIBRARY.next_upgrade(_character_id, _gear)
+	return item_id
+
+func _grant_boss_hoard(variant: String) -> Array:
+	var notes: Array = []
+	var gold_bonus := 150
+	_gold += gold_bonus
+	notes.append("%d gold" % gold_bonus)
+	var drops := [["health_greater", 2], ["mana_greater", 1], ["soulstone", 1]]
+	if str(variant) == "ashen_sovereign":
+		drops.append(["elixir", 2])
+	for drop in drops:
+		var item_id := str(drop[0])
+		var amount := int(drop[1])
+		var item_name := _inventory.get_item_display_name(item_id)
+		if _inventory.add_item(item_id, amount):
+			notes.append("%s ×%d" % [item_name, amount] if amount > 1 else item_name)
+	var relic_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear)
+	if not relic_id.is_empty():
+		_equip_gear(relic_id, false)
+		var relic_name := str(GEAR_LIBRARY.item_by_id(relic_id).get("name", relic_id))
+		notes.append("%s (relic)" % relic_name)
+	else:
+		_gold += 120
+		notes.append("120 gold")
+	return notes
+
 func _break_enemy_focus() -> void:
 	if _player == null:
 		return
@@ -955,6 +1083,19 @@ func grant_dungeon_loot(entries: Array, gold: int, source := "cache") -> void:
 		var amount := int((entry as Dictionary).get("amount", 1))
 		if item_id.is_empty() or amount <= 0:
 			continue
+		# Chests roll generic class tokens so the same cache is useful to every
+		# hero. Resolve the token here, bind the relic straight onto the
+		# paper-doll, and never let it take a satchel slot.
+		if item_id.begins_with("gear_"):
+			var relic_id := _gear_for_token(item_id)
+			if not relic_id.is_empty():
+				var relic_name := str(GEAR_LIBRARY.item_by_id(relic_id).get("name", relic_id))
+				_equip_gear(relic_id, false)
+				notes.append("%s (relic)" % relic_name)
+			else:
+				_gold += 90
+				notes.append("90 gold (relics complete)")
+			continue
 		var item_name := _inventory.get_item_display_name(item_id)
 		if _inventory.add_item(item_id, amount):
 			notes.append("%s ×%d" % [item_name, amount] if amount > 1 else item_name)
@@ -966,6 +1107,7 @@ func grant_dungeon_loot(entries: Array, gold: int, source := "cache") -> void:
 	if notes.is_empty():
 		show_toast("The %s is empty." % source, 2.6)
 		return
+	_play_sfx("loot")
 	var summary := ""
 	for note in notes:
 		if not summary.is_empty():
@@ -1469,6 +1611,21 @@ func _on_hints_toggled(enabled: bool) -> void:
 func _on_vignette_toggled(enabled: bool) -> void:
 	_vignette.visible = enabled
 
+func _on_camera_sensitivity_changed(scale: float) -> void:
+	_apply_camera_sensitivity(scale)
+
+func _apply_camera_sensitivity(scale: float) -> void:
+	var camera := get_tree().get_first_node_in_group("follow_camera")
+	if camera == null:
+		# The camera may not be registered on the very first frame; wait one
+		# frame rather than deferring forever in scenes without a camera.
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		camera = get_tree().get_first_node_in_group("follow_camera")
+	if camera != null and camera.has_method("set_sensitivity_scale"):
+		camera.call("set_sensitivity_scale", scale)
+
 func _on_restart_requested() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -1564,6 +1721,7 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 # ---------------------------------------------------------------------------
 
 func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward: float, gold_reward: int) -> void:
+	_play_sfx("boss" if is_boss else "hit")
 	var xp_gain := xp_reward
 	var gold_gain := gold_reward
 	if _player != null:
@@ -1595,6 +1753,11 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 		if boss_name.is_empty():
 			boss_name = "The barrow king"
 		notes.append("%s is cast down!" % boss_name)
+
+	# Every boss leaves a hoard. This is deliberately separate from the normal
+	# kill reward so a boss fight can never feel empty, even on a bad roll.
+	if is_boss:
+		notes.append_array(_grant_boss_hoard(str(variant)))
 
 	_refresh_progress()
 	_refresh_quest()
@@ -1680,6 +1843,7 @@ func _fall() -> void:
 	if _player != null:
 		_player.call("set_movement_locked", true)
 		_player.call("set_aim_facing", false)
+	_play_sfx("death")
 	show_toast("Your strength fails.  The Reach grows dark...", 2.4)
 	await get_tree().create_timer(1.9).timeout
 	if not is_inside_tree():
@@ -1731,6 +1895,7 @@ func _apply_level_up() -> void:
 		_player.call("upgrade_weapon_power", POWER_PER_LEVEL)
 		_player.call("upgrade_mitigation", MITIGATION_PER_LEVEL)
 	if not _loading_run:
+		_play_sfx("level")
 		show_toast("LEVEL %d!  Health, mana and arm strength grow." % _level, 3.2)
 	_refresh_vitals()
 	_refresh_progress()
@@ -1768,24 +1933,62 @@ func _apply_run_data() -> void:
 	_max_xp = xp_needed_for_level(_level)
 	_gold = maxi(0, int(data.get("gold", 0)))
 
+	# Relics are class-bound. A stale or foreign id from another run is ignored
+	# rather than letting a knight wear the arcanist's circlet.
+	_gear.clear()
+	var saved_gear: Variant = data.get("gear", [])
+	if typeof(saved_gear) == TYPE_ARRAY:
+		for saved_id in saved_gear:
+			var gear_id := str(saved_id)
+			if GEAR_LIBRARY.is_gear(gear_id) \
+					and GEAR_LIBRARY.class_of(gear_id) == _character_id \
+					and not _gear.has(gear_id):
+				_gear.append(gear_id)
+	var gear_total: Dictionary = GEAR_LIBRARY.total_bonus(_gear)
+	# New saves store the fully rebuilt run totals (level + forge + relics), so
+	# breathing the same save twice cannot stack the same relic twice. Older
+	# saves fall through to the legacy level/forge rebuild below.
+	var has_totals := data.has("weapon_power") and data.has("mitigation")
+
 	var weapon := str(data.get("weapon", CharacterLibrary.weapon_of(_character_id)))
 	if _player != null:
 		_player.call("equip_weapon", weapon)
 		var offhand := str(data.get("offhand", ""))
 		if not offhand.is_empty() and OFFHAND_LIBRARY.has(offhand):
 			_player.call("equip_offhand", offhand)
-		# Rebuild the standing bonuses: level growth, then Bran's forge work.
-		if _level > 1:
-			_player.call("upgrade_weapon_power", POWER_PER_LEVEL * float(_level - 1))
-			_player.call("upgrade_mitigation", MITIGATION_PER_LEVEL * float(_level - 1))
-		var purchases: Dictionary = data.get("purchases", {})
-		var bran: Dictionary = purchases.get("bran", {})
-		var whetstones := int(bran.get("whetstone", 0))
-		var rivets := int(bran.get("rivet", 0))
-		if whetstones > 0:
-			_player.call("upgrade_weapon_power", 2.0 * float(whetstones))
-		if rivets > 0:
-			_player.call("upgrade_mitigation", 0.03 * float(rivets))
+		if has_totals:
+			_player.call("set_run_bonuses",
+				maxf(0.0, float(data.get("weapon_power", 0.0))),
+				maxf(0.0, float(data.get("mitigation", 0.0))))
+		else:
+			# Rebuild the standing bonuses: level growth, then Bran's forge
+			# work, then the class relics.
+			if _level > 1:
+				_player.call("upgrade_weapon_power", POWER_PER_LEVEL * float(_level - 1))
+				_player.call("upgrade_mitigation", MITIGATION_PER_LEVEL * float(_level - 1))
+			var purchases: Dictionary = data.get("purchases", {})
+			var bran: Dictionary = purchases.get("bran", {})
+			var whetstones := int(bran.get("whetstone", 0))
+			var rivets := int(bran.get("rivet", 0))
+			if whetstones > 0:
+				_player.call("upgrade_weapon_power", 2.0 * float(whetstones))
+			if rivets > 0:
+				_player.call("upgrade_mitigation", 0.03 * float(rivets))
+			if float(gear_total.get("power", 0.0)) != 0.0:
+				_player.call("upgrade_weapon_power", float(gear_total.get("power", 0.0)))
+			if float(gear_total.get("mitigation", 0.0)) != 0.0:
+				_player.call("upgrade_mitigation", float(gear_total.get("mitigation", 0.0)))
+
+	# Max pools include relic vigour. New saves record the final totals; older
+	# saves only need the relic portion added to the level-derived base.
+	if data.has("max_health"):
+		_max_health = maxf(1.0, float(data.get("max_health", _max_health)))
+	else:
+		_max_health += float(gear_total.get("health", 0.0))
+	if data.has("max_mana"):
+		_max_mana = maxf(1.0, float(data.get("max_mana", _max_mana)))
+	else:
+		_max_mana += float(gear_total.get("mana", 0.0))
 
 	var skills: Dictionary = data.get("skills", {})
 	for i in SLOT_COUNT:
@@ -1822,6 +2025,8 @@ func _apply_run_data() -> void:
 		_inventory.restore_items(items)
 
 	_inventory.set_allowed_weapons([CharacterLibrary.weapon_of(_character_id)])
+	_inventory.set_character_class(_character_id)
+	_inventory.set_gear(_gear)
 	if _skill_list != null and _skill_list.has_method("set_allowed_school"):
 		_skill_list.call("set_allowed_school", _allowed_school)
 
@@ -1885,6 +2090,11 @@ func _save_run() -> void:
 		"offhand": offhand,
 		"skills": _skills_snapshot(),
 		"items": _inventory.get_save_items(),
+		"gear": _gear.duplicate(),
+		"weapon_power": float(_player.call("weapon_power_bonus")) if _player != null else 0.0,
+		"mitigation": float(_player.call("mitigation_bonus")) if _player != null else 0.0,
+		"max_health": _max_health,
+		"max_mana": _max_mana,
 		"quest_stage": _quest_stage,
 		"dummies_hit": _dummies_hit,
 		"story_stage": _story_stage,
@@ -1919,15 +2129,17 @@ func _update_zone(delta: float) -> void:
 		return
 	var position: Vector3 = _player.global_position
 	var id := "town"
-	if position.z < -108.0:
+	if position.z < HOLLOW_CROWN_Z:
+		id = "crown"
+	elif position.z < BARROWS_Z:
 		id = "barrows"
-	elif position.z < -86.0:
+	elif position.z < WARDEN_Z:
 		id = "warden"
-	elif position.distance_to(Vector3(-17.5, 0.0, -83.0)) < 10.5:
+	elif position.distance_to(HOLLOW_ENTRANCE) < 11.0:
 		id = "hollow"
-	elif position.distance_to(Vector3(-6.0, 0.0, -74.0)) < 14.0:
+	elif position.distance_to(SHRINE_POSITION) < 14.0:
 		id = "shrine"
-	elif position.z < -31.0:
+	elif position.z < FIELD_Z:
 		id = "field"
 	if id != _zone_id:
 		_zone_id = id

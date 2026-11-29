@@ -31,6 +31,20 @@ const TREASURE_POOL := [
 	{"id": "ring", "min": 1, "max": 1},
 ]
 
+## Class relics are rolled as an extra slot on top of the ordinary haul. The
+## chest never knows which hero will open it; it rolls a generic `gear_<slot>`
+## token and the HUD resolves it to that class's next missing relic.
+const GEAR_POOL := [
+	{"id": "gear_weapon", "weight": 3},
+	{"id": "gear_head", "weight": 2},
+	{"id": "gear_body", "weight": 2},
+	{"id": "gear_hands", "weight": 2},
+	{"id": "gear_feet", "weight": 2},
+]
+
+const COMMON_GEAR_CHANCE := 0.18
+const TREASURE_GEAR_CHANCE := 0.55
+
 @export var loot_quality := "treasure"
 @export var chest_label := "Grand Cache"
 var depth := 1
@@ -269,6 +283,14 @@ func _roll_loot() -> Dictionary:
 		used[item_id] = true
 		var amount := rng.randi_range(int(entry.get("min", 1)), int(entry.get("max", 1)))
 		items.append({"id": item_id, "amount": amount})
+	# A relic is an extra roll rather than a replacement, so a cache always
+	# still holds ordinary supplies when it happens to yield class gear.
+	var gear_chance := COMMON_GEAR_CHANCE if loot_quality == "common" else TREASURE_GEAR_CHANCE
+	if rng.randf() < gear_chance:
+		var gear_id := _weighted_pick(rng, GEAR_POOL)
+		if not gear_id.is_empty():
+			items.append({"id": gear_id, "amount": 1})
+
 	var depth_bonus := maxi(0, depth - 1)
 	var gold: int
 	if loot_quality == "common":
@@ -276,6 +298,19 @@ func _roll_loot() -> Dictionary:
 	else:
 		gold = rng.randi_range(62, 104) + depth_bonus * 14
 	return {"items": items, "gold": gold}
+
+func _weighted_pick(rng: RandomNumberGenerator, entries: Array) -> String:
+	var total := 0
+	for entry in entries:
+		total += maxi(1, int((entry as Dictionary).get("weight", 1)))
+	if total <= 0:
+		return ""
+	var roll := rng.randi_range(0, total - 1)
+	for entry in entries:
+		roll -= maxi(1, int((entry as Dictionary).get("weight", 1)))
+		if roll < 0:
+			return str((entry as Dictionary).get("id", ""))
+	return str((entries[0] as Dictionary).get("id", ""))
 
 func _material(color: Color, roughness: float, metallic := 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

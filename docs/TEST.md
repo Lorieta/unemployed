@@ -19,6 +19,7 @@ godot --headless -s res://scripts/dungeon/debug_world_sim.gd   # world integrati
 godot --headless -s res://scripts/dungeon/debug_persistence.gd # continued save: lit shrine restored, entrance stays open without re-lighting
 godot --headless -s res://scripts/dungeon/debug_boss_respawn.gd # named-boss return timing after mark_defeated
 godot --headless -s res://scripts/dungeon/debug_chest.gd       # treasure cache loot, one-shot open, open state restored on revisit
+godot --headless -s res://scripts/dungeon/debug_gear.gd        # class relic tokens, stat deltas, boss hoards, save idempotence
 ```
 
 Each prints a result line and exits non-zero on failure. The layout and runtime
@@ -57,17 +58,18 @@ stay deterministic.
 
 ### Enemy depth tiers
 
-- Depths 1: mossling, briar wolf.
+- Depth 1: mossling, briar wolf.
 - Depths 2-3: briar wolf, wisp, ember hound.
 - Depths 4-5: ember hound, cinder imp, barrow wight.
 - Depths 6-8: cinder imp, barrow wight, grave knight.
-- Depths 9+: barrow wight, grave knight, ash revenant.
+- Depths 9-11: barrow wight, grave knight, obsidian stalker, hollow acolyte.
+- Depths 12+: obsidian stalker, hollow acolyte, cinder colossus, ash revenant.
 - Wardens: Briar Warden (1-2), Barrow King (3-5), Frost Wraith (6-8),
-  Ember Tyrant (9+). Escape depths have no warden.
+  Ember Tyrant (9-11), Ashen Sovereign (12+). Escape depths have no warden.
 
 ### Manual QA checklist
 
-- [ ] The wayshrine is dark at the start; walking up to the briar-sealed cave mouth in the western rocks (`-17.5, -83`) targets the entrance and shows "The cave is sealed by briars - light the wayshrine". Pressing E explains that the shrine must wake first.
+- [ ] The wayshrine is dark at the start; walking up to the briar-sealed cave mouth in the western rocks (`-20, -76`, facing the shrine path) targets the entrance and shows "The cave is sealed by briars - light the wayshrine". Pressing E explains that the shrine must wake first.
 - [ ] After lighting the shrine, approaching the cave mouth shows "Descend into the Under-Reach"; pressing E drops the hero into the Moss Crypt entrance and the world darkens around the hero.
 - [ ] The hero spawns just inside the entrance's first door; an ascent stairwell waits in the room center.
 - [ ] Walking into a combat room slams the door shut behind you (portcullis bars) and the hall holds 2+ monsters.
@@ -80,7 +82,7 @@ stay deterministic.
 - [ ] Clearing the last trap chamber on the Collapsing Vault raises the exit stair.
 - [ ] Entering the boss room wakes the dormant warden (braziers ring the dais).
 - [ ] Defeating the warden spawns the spiral descend stair on the far side of the dais with a toast.
-- [ ] Monsters change with depth: wisps and ember hounds early, barrow dead and grave knights in the middle, ash revenants and the Ember Tyrant deepest.
+- [ ] Monsters change with depth: wisps and ember hounds early, barrow dead and grave knights in the middle, obsidian stalkers, hollow acolytes, ash revenants and cinder colossi deepest. The Ashen Sovereign rules depths 12+.
 - [ ] Pressing E at the descend stair drops you at the next depth (healing pause +25), with stronger monsters (≈ +18% per depth) and the next floor style.
 - [ ] Ascending a floor preserves it: cleared halls and trap chambers stay cleared, the warden stays dead, the boss gate stays open, and the hero is placed at the descend stair that was used to leave.
 - [ ] Using the ascent stairwell in the Depth 1 entrance returns the hero to the exact surface spot and restores daylight/fog.
@@ -116,9 +118,50 @@ stay deterministic.
 - [ ] The Thorned Field shows the poacher's camp in the western briars, the memorial below the ruined arch, the old orchard and grave row to the east, and the prayer posts at the shrine's edge.
 - [ ] All new props stay clear of the field road, shrine ring, cave approach, Warden arena and fixed monster spawns.
 
+### The Hollow Crown (third surface land)
+
+- [ ] The Ashen Barrows still run south from the field's burnt gateposts to the crown-gate at `z = -157`; ember hounds, cinder imps, grave-frost wights and the Barrow King hold it.
+- [ ] The crown-gate is a wall of black glass and gold seams. It yields only after the Barrow King has been broken; before that, pressing E explains that the barrow king must fall first.
+- [ ] Past the gate, the Hollow Crown runs from `z = -157` to a hidden far boundary near `z = -215`, dressed with obsidian pillars, crown banners, broken statuary and cinder braziers.
+- [ ] Obsidian stalkers, hollow acolytes and cinder colossi patrol the new land; they hit harder and move faster than the barrows' dead.
+- [ ] The Ashen Sovereign waits on the throne dais at the far end; waking it starts the boss bar and a unique crown-gold arena.
+- [ ] Defeating the Ashen Sovereign awards its guaranteed boss hoard (gold, greater potions, soulstone and a class relic) and leaves the throne quiet.
+- [ ] The zone banner, minimap and large map all read **THE HOLLOW CROWN** south of `z = -157`.
+- [ ] The far boundary at `z = -215` is a hidden wall: the hero cannot walk off the edge, and no wall or hill clips the road, dais or monster spawns.
+- [ ] Existing town walls, gate, trap lanes, doorways, shrine and cave approach are unchanged by the new land; no geometry overlaps or z-fights.
+
+### Class relics and boss hoards
+
+- [ ] Each of the five heroes has one relic weapon and four relic armour pieces (head, body, hands, feet), bound to that class only.
+- [ ] Chests may roll a class relic as an extra reward on top of their normal haul; the same cache always resolves to the hero who opens it.
+- [ ] Opening a relic from a cache or satchel binds it immediately: the paper-doll shows the piece, the stat line updates, and a toast names the relic and its stats.
+- [ ] A relic weapon renames the Main Hand row and its tooltip; the armory still owns the moveset choice.
+- [ ] Relics are permanent: they cannot be used twice, do not take a satchel slot, and survive saving/continue.
+- [ ] Every boss kill (Barrow King, Frost Wraith, Ember Tyrant, Ashen Sovereign) always grants the next missing relic plus a hoard; once the set is complete, the boss pays a gold fallback instead.
+- [ ] Continuing a save restores the owned relics and the final totals exactly once — reopening the same save does not stack power, ward, health or mana a second time.
+- [ ] A foreign-class relic id in a save is ignored rather than equipped.
+
+### Camera, settings and optional sound
+
+- [ ] Mouse look, scroll-wheel zoom and follow motion are smoothed; the camera glides instead of snapping.
+- [ ] The camera pulls in when a wall, gate jamb, hill or pillar would come between the lens and the hero, and never sinks through the floor.
+- [ ] Settings → Display: fullscreen toggles immediately and is remembered across restarts.
+- [ ] Settings → Audio: master volume moves in 1% steps and mutes cleanly at 0%.
+- [ ] Settings → Camera: look sensitivity scales mouse look and is remembered.
+- [ ] Settings → Interface: the control-hint card and cinematic vignette toggle immediately and persist.
+- [ ] Preferences are written to `user://settings.cfg` and are separate from the run save, so a new game keeps them.
+- [ ] Optional sound cues play for UI buttons, looting, binding a relic, level-up, a normal kill, a boss kill and death; they respect master volume and require no external audio files.
+- [ ] Muting master volume silences every cue without errors.
+
+### Map and minimap
+
+- [ ] The large map lists Hearthmere, the Thorned Field, the Under-Reach, the Ashen Barrows and the Hollow Crown, and its zone readout follows the hero into the crown.
+- [ ] The live map camera follows the hero smoothly and shows the new land without clipping the panel.
+- [ ] The minimap draws a compass ring, intercardinal ticks, a north marker and a centred hero arrow.
+
 ### Known limitations
 
 - No ceilings (third-person camera stays unobstructed); corridors read as open shafts.
 - Room footprints stay square-ish; floor styles vary their spacing, size and loop count rather than their outline.
 - Treasure room grants one heal blessing on entry; skill rewards arrive with Sprint 3 integration.
-- The surface ground is a finite slab (240 × 240) so the dungeon can sit below it; walking off the map edge inside the town boundary walls is still blocked by invisible fences.
+- The surface ground is a finite slab (220 × 390, centred at `z = -42`) so the dungeon can sit below it and the eye can carry past the Hollow Crown; walking off the map edge inside the town boundary walls is still blocked by invisible fences.

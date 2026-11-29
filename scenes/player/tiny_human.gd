@@ -874,6 +874,12 @@ func weapon_power_bonus() -> float:
 func mitigation_bonus() -> float:
 	return _mitigation
 
+## Restores the complete standing bonus from a save (level growth + forge work
+## + class relics) without stacking it a second time on continue.
+func set_run_bonuses(power: float, mitigation: float) -> void:
+	_weapon_power = maxf(0.0, power)
+	_mitigation = maxf(0.0, mitigation)
+
 func offhand_damage_multiplier(kind: String) -> float:
 	if not offhand_in_use():
 		return 1.0
