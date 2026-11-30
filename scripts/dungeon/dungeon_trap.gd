@@ -121,6 +121,8 @@ func _build_flame() -> void:
 	light.light_energy = 0.0
 	light.omni_range = 5.0
 	light.position = Vector3(0.0, 1.2, 0.0)
+	# The trap drives this light from its arming/trigger state.
+	light.add_to_group("scripted_light")
 	add_child(light)
 	_parts["light"] = light
 	var zone := _zone(Vector3(1.6, 2.6, 1.6))

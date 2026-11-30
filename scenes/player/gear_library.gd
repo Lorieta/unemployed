@@ -209,6 +209,75 @@ const SETS := {
 	},
 }
 
+## Relic tiers. Every class/slot has one heirloom per tier; later tiers unlock
+## as the hero levels and simply rewrite the base relic's numbers upward. Tier 0
+## keeps the original crown ids so old saves keep loading unchanged.
+const TIERS := [
+	{"tier": 0, "level": 1, "prefix": "", "multiplier": 1.0},
+	{"tier": 1, "level": 5, "prefix": "Emberforged", "multiplier": 1.65},
+	{"tier": 2, "level": 10, "prefix": "Sovereign", "multiplier": 2.35},
+	{"tier": 3, "level": 16, "prefix": "Crownforged", "multiplier": 3.2},
+]
+
+const TIER_FLAVOR := {
+	1: "Reforged in Bran's forge with ember-steel and a whisper of crown-gold.",
+	2: "Taken from the Sovereign's own armory; the metal still remembers the throne.",
+	3: "Crownforged, older than the Hollow Crown itself, and warm to the touch.",
+}
+
+static var _catalog: Dictionary = {}
+static var _catalog_ready := false
+
+static func max_tier_for_level(level: int) -> int:
+	var best := 0
+	for tier in TIERS:
+		if int(tier["level"]) <= level:
+			best = maxi(best, int(tier["tier"]))
+	return best
+
+## Builds the full relic catalogue once: five classes × five slots × four tiers
+## gives every road a level-scaled weapon and four matching armour pieces.
+static func _ensure_catalog() -> void:
+	if _catalog_ready:
+		return
+	_catalog.clear()
+	for class_id in SETS:
+		for slot in SLOT_ORDER:
+			var base: Dictionary = SETS[class_id].get(slot, {})
+			if base.is_empty():
+				continue
+			var base_id := str(base.get("id", ""))
+			for tier_def in TIERS:
+				var tier := int(tier_def["tier"])
+				var entry := base.duplicate(true)
+				if tier > 0:
+					entry["id"] = "%s_t%d" % [base_id, tier + 1]
+					entry["name"] = "%s %s" % [str(tier_def["prefix"]), str(base.get("name", base_id))]
+					entry["description"] = "%s %s" % [
+						str(TIER_FLAVOR.get(tier, "")), str(base.get("description", "")),
+					]
+					entry["bonus"] = _scale_bonus(base.get("bonus", {}), float(tier_def["multiplier"]))
+				entry["tier"] = tier
+				entry["tier_name"] = str(tier_def["prefix"]) if tier > 0 else "Crown"
+				entry["level"] = int(tier_def["level"])
+				entry["base_id"] = base_id
+				entry["class"] = class_id
+				entry["slot"] = slot
+				entry["icon"] = _icon_for(class_id, slot)
+				entry["type"] = SLOT_LABELS.get(slot, "RELIC")
+				_catalog[str(entry["id"])] = entry
+	_catalog_ready = true
+
+static func _scale_bonus(bonus: Dictionary, multiplier: float) -> Dictionary:
+	var result := {}
+	for key in ["power", "mitigation", "health", "mana"]:
+		var value := float(bonus.get(key, 0.0)) * multiplier
+		if key == "mitigation":
+			result[key] = minf(0.32, value)
+		else:
+			result[key] = roundf(value)
+	return result
+
 static func set_for_class(class_id: String) -> Dictionary:
 	return SETS.get(class_id, SETS["knight"])
 
@@ -216,17 +285,9 @@ static func gear_for_slot(class_id: String, slot: String) -> Dictionary:
 	return set_for_class(class_id).get(slot, {})
 
 static func item_by_id(item_id: String) -> Dictionary:
-	for class_id in SETS:
-		var set: Dictionary = SETS[class_id]
-		for slot in SLOT_ORDER:
-			var data: Dictionary = set.get(slot, {})
-			if str(data.get("id", "")) == item_id:
-				var result := data.duplicate(true)
-				result["class"] = class_id
-				result["slot"] = slot
-				result["icon"] = _icon_for(class_id, slot)
-				result["type"] = SLOT_LABELS.get(slot, "RELIC")
-				return result
+	_ensure_catalog()
+	if _catalog.has(item_id):
+		return (_catalog[item_id] as Dictionary).duplicate(true)
 	return {}
 
 static func _icon_for(class_id: String, slot: String) -> Texture2D:
@@ -235,34 +296,24 @@ static func _icon_for(class_id: String, slot: String) -> Texture2D:
 	return SLOT_ICONS.get(slot, ICON_ARMOR)
 
 static func item_definitions() -> Dictionary:
+	_ensure_catalog()
 	var definitions := {}
-	for class_id in SETS:
-		for slot in SLOT_ORDER:
-			var data := relic_for(class_id, slot)
-			if data.is_empty():
-				continue
-			definitions[str(data["id"])] = {
-				"icon": data["icon"],
-				"name": data["name"],
-				"description": "%s\n\n%s  ·  %s\nClick to bind this relic and gain its permanent stats." % [
-					data["description"], SLOT_LABELS.get(slot, "RELIC"), _stat_line(data),
-				],
-				"gear": true,
-				"class": class_id,
-				"slot": slot,
-			}
+	for item_id in _catalog:
+		var data: Dictionary = _catalog[item_id]
+		definitions[str(item_id)] = {
+			"icon": data["icon"],
+			"name": data["name"],
+			"description": "%s\n\n%s  ·  %s\nClick to bind this relic and gain its permanent stats." % [
+				data["description"], SLOT_LABELS.get(str(data["slot"]), "RELIC"), _stat_line(data),
+			],
+			"gear": true,
+			"class": data["class"],
+			"slot": data["slot"],
+		}
 	return definitions
 
 static func relic_for(class_id: String, slot: String) -> Dictionary:
-	var data: Dictionary = gear_for_slot(class_id, slot)
-	if data.is_empty():
-		return {}
-	var result := data.duplicate(true)
-	result["class"] = class_id
-	result["slot"] = slot
-	result["icon"] = _icon_for(class_id, slot)
-	result["type"] = SLOT_LABELS.get(slot, "RELIC")
-	return result
+	return item_by_id(str(gear_for_slot(class_id, slot).get("id", "")))
 
 static func is_gear(item_id: String) -> bool:
 	return not item_by_id(item_id).is_empty()
@@ -272,6 +323,9 @@ static func class_of(item_id: String) -> String:
 
 static func slot_of(item_id: String) -> String:
 	return str(item_by_id(item_id).get("slot", ""))
+
+static func tier_of(item_id: String) -> int:
+	return int(item_by_id(item_id).get("tier", 0))
 
 static func school_of(item_id: String) -> String:
 	return str(CLASS_SCHOOLS.get(class_of(item_id), "sword"))
@@ -297,37 +351,62 @@ static func stat_line(item_id: String) -> String:
 	var data := item_by_id(item_id)
 	return _stat_line(data) if not data.is_empty() else ""
 
+## Sums only the best owned relic per slot, so upgrading a slot never stacks the
+## old tier underneath the new one.
 static func total_bonus(owned: Array) -> Dictionary:
-	var total := {"power": 0.0, "mitigation": 0.0, "health": 0.0, "mana": 0.0}
+	var best := {}
 	for item_id in owned:
 		var data := item_by_id(str(item_id))
 		if data.is_empty():
 			continue
-		var bonus: Dictionary = data.get("bonus", {})
+		var slot := str(data.get("slot", ""))
+		var tier := int(data.get("tier", 0))
+		if not best.has(slot) or tier > int((best[slot] as Dictionary).get("tier", 0)):
+			best[slot] = data
+	var total := {"power": 0.0, "mitigation": 0.0, "health": 0.0, "mana": 0.0}
+	for slot in best:
+		var bonus: Dictionary = (best[slot] as Dictionary).get("bonus", {})
 		total["power"] = float(total["power"]) + float(bonus.get("power", 0.0))
 		total["mitigation"] = float(total["mitigation"]) + float(bonus.get("mitigation", 0.0))
 		total["health"] = float(total["health"]) + float(bonus.get("health", 0.0))
 		total["mana"] = float(total["mana"]) + float(bonus.get("mana", 0.0))
 	return total
 
-static func next_upgrade(class_id: String, owned: Array, slot := "") -> String:
-	var worn := {}
+## Returns the next relic a cache should grant. A missing slot jumps straight to
+## the highest tier the hero's level allows; an owned slot upgrades one tier.
+## When every slot is already at the unlocked ceiling, returns "" so the HUD can
+## pay gold instead.
+static func next_upgrade(class_id: String, owned: Array, slot := "", level := 1) -> String:
+	var ceiling := max_tier_for_level(level)
+	var best_tier := {}
 	for item_id in owned:
 		var data := item_by_id(str(item_id))
-		if not data.is_empty():
-			worn[str(data["slot"])] = true
+		if data.is_empty() or str(data.get("class", "")) != class_id:
+			continue
+		var owned_slot := str(data.get("slot", ""))
+		best_tier[owned_slot] = maxi(int(best_tier.get(owned_slot, -1)), int(data.get("tier", 0)))
 	var slots: Array = [slot] if not slot.is_empty() else SLOT_ORDER
 	for candidate in slots:
-		if worn.has(str(candidate)):
+		var base := gear_for_slot(class_id, str(candidate))
+		if base.is_empty():
 			continue
-		var data := gear_for_slot(class_id, str(candidate))
-		if not data.is_empty():
-			return str(data["id"])
+		var current := int(best_tier.get(str(candidate), -1))
+		var target := ceiling if current < 0 else mini(current + 1, ceiling)
+		if target <= current:
+			continue
+		var base_id := str(base.get("id", ""))
+		return base_id if target == 0 else "%s_t%d" % [base_id, target + 1]
 	return ""
 
 static func equipped_item(class_id: String, owned: Array, slot: String) -> String:
+	var best_id := ""
+	var best_tier := -1
 	for item_id in owned:
 		var data := item_by_id(str(item_id))
-		if not data.is_empty() and str(data.get("class", "")) == class_id and str(data.get("slot", "")) == slot:
-			return str(item_id)
-	return ""
+		if data.is_empty() or str(data.get("class", "")) != class_id or str(data.get("slot", "")) != slot:
+			continue
+		var tier := int(data.get("tier", 0))
+		if tier > best_tier:
+			best_tier = tier
+			best_id = str(item_id)
+	return best_id

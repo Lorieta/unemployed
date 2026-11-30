@@ -1,23 +1,32 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="1_manager"]
 [ext_resource type="PackedScene" path="res://scenes/player/tiny_human.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scenes/demo/follow_camera.gd" id="3_camera"]
 [ext_resource type="PackedScene" path="res://scenes/hud/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="5_ambient"]
 
 [sub_resource type="Environment" id="Environment_dungeon"]
 background_mode = 1
 background_color = Color(0.008, 0.008, 0.014, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.14, 0.15, 0.18, 1)
-ambient_light_energy = 0.42
+ambient_light_energy = 0.4
 tonemap_mode = 2
+tonemap_exposure = 1.05
 glow_enabled = true
-glow_intensity = 0.6
-glow_bloom = 0.08
+glow_intensity = 0.7
+glow_bloom = 0.1
+glow_hdr_threshold = 0.85
+glow_hdr_scale = 2.0
 fog_enabled = true
 fog_light_color = Color(0.02, 0.024, 0.03, 1)
+fog_light_energy = 0.6
 fog_density = 0.03
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.1
+adjustment_saturation = 1.05
 
 [node name="Dungeon" type="Node3D"]
 script = ExtResource("1_manager")
@@ -43,3 +52,9 @@ script = ExtResource("3_camera")
 target_path = NodePath("../Player")
 
 [node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="AmbientDirector" type="Node3D" parent="."]
+script = ExtResource("5_ambient")
+indoor = true
+drive_sun = false
+drive_ambient = false

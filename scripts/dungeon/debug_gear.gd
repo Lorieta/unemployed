@@ -138,6 +138,35 @@ func _run() -> void:
 			int(hud.get("_gold")) > gold_before_duplicate
 		)
 
+	# Level-scaled relic tiers: a high-level hero is offered a stronger heirloom,
+	# and owning both tiers must never stack the lower one underneath it.
+	var high_id := str(GEAR.next_upgrade("ranger", [], "", 10))
+	_check("level 10 offers a tiered relic", not high_id.is_empty() and high_id != "crown_longbow")
+	var high_data: Dictionary = GEAR.item_by_id(high_id)
+	_check(
+		"tiered relic is stronger than the base",
+		float(high_data.get("bonus", {}).get("power", 0.0)) > 17.0
+	)
+	_check("tiered relic is level-gated", int(high_data.get("level", 99)) <= 10)
+	var stacked: Dictionary = GEAR.total_bonus(["crown_longbow", high_id])
+	_check(
+		"only the best tier counts in totals",
+		is_equal_approx(float(stacked.get("power", 0.0)), float(high_data.get("bonus", {}).get("power", 0.0)))
+	)
+
+	# A level-10 token should replace the owned weapon tier instead of adding a
+	# sixth relic in the same slot.
+	var upgraded_id := str(GEAR.next_upgrade("ranger", hud.get("_gear"), "weapon", 10))
+	hud.set("_level", 10)
+	hud.call("grant_dungeon_loot", [{"id": "gear_weapon", "amount": 1}], 0, "tier cache")
+	await _wait_frames(2)
+	var after_upgrade: Array = hud.get("_gear")
+	_check(
+		"high level token replaces the weapon tier",
+		not upgraded_id.is_empty() and after_upgrade.has(upgraded_id) and after_upgrade.size() == 5
+	)
+	_check("upgrade keeps one relic per slot", not after_upgrade.has("crown_longbow"))
+
 	# The save snapshot carries the relics and final totals. Re-applying it must
 	# be idempotent: the same five relics cannot stack their bonuses twice.
 	hud.set("_loading_run", false)

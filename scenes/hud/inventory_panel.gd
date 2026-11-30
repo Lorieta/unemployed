@@ -10,6 +10,8 @@ signal closed
 signal weapon_selected(weapon_id: String)
 signal offhand_selected(offhand_id: String)
 signal item_used(item_id: String)
+## Emitted after the player drags items into a new arrangement.
+signal order_changed
 
 const QUICK_SLOT := preload("res://scenes/hud/quick_slot.tscn")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
@@ -42,7 +44,7 @@ const EQUIPMENT_START_Y := 0.0
 const EQUIPMENT_ROW_HEIGHT := 62.0
 const ARMORY_START_Y := 0.0
 const ARMORY_ROW_HEIGHT := 58.0
-const DEFAULT_ITEM_HINT := "Click a carried item to use it.  Hover to read its description."
+const DEFAULT_ITEM_HINT := "Click to use  ·  hold and drag an item to arrange your satchel  ·  hover for details."
 
 ## Definitions for item ids that shops, caches and dungeon chests can add to the
 ## satchel. Existing stacks are simply topped up; a brand-new entry is added to
@@ -77,7 +79,9 @@ var _equipment := [
 	{"icon": ICON_BOOTS, "name": "Trailboots", "type": "FEET"},
 ]
 
-var _items := [
+## The demo satchel. `_items` itself is a fixed-length grid (GRID_SLOTS) with
+## null holes so the player can drag a stack into any slot and leave gaps.
+const STARTING_ITEMS := [
 	{"id": "health", "icon": ICON_POTION_RED, "name": "Crimson Draught", "stack": 4, "description": "Restores 45 health. Bitter, but it works."},
 	{"id": "mana", "icon": ICON_POTION_BLUE, "name": "Azure Draught", "stack": 2, "description": "Restores 40 mana. Tastes of cold rain."},
 	{"id": "moonpetal", "icon": ICON_HERB, "name": "Moonpetal", "stack": 5, "description": "Chew the pale herb for 20 mana and a short mending surge."},
@@ -90,10 +94,12 @@ var _items := [
 	{"id": "shield", "icon": ICON_SHIELD, "name": "Travel Shield", "stack": 1, "description": "Click to take up the oaken shield in your free hand."},
 ]
 
+var _items: Array = []
 var _tween: Tween
 var _equipped := "sword"
 var _equipped_offhand := "shield"
 var _class_id := "knight"
+var _hero_level := 1
 var _gear_ids: Array[String] = []
 var _armory_tab := "weapons"
 var _allowed_weapons: Array = []
@@ -128,11 +134,14 @@ func _ready() -> void:
 	_item_hint = $Panel/ItemHint
 	$Panel/WeaponTab.pressed.connect(_set_tab.bind("weapons"))
 	$Panel/OffhandTab.pressed.connect(_set_tab.bind("offhand"))
+	if _items.is_empty():
+		_items = STARTING_ITEMS.duplicate(true)
+	_pad_grid()
 	_build_equipment()
 	_build_items()
 	_build_armory()
 	_build_offhands()
-	$Panel/ItemCount.text = "%d / %d" % [_items.size(), GRID_SLOTS]
+	$Panel/ItemCount.text = "%d / %d" % [_item_count(), GRID_SLOTS]
 	$Panel/GoldValue.text = "1,284"
 	_item_hint.text = DEFAULT_ITEM_HINT
 	set_equipped("sword")
@@ -218,6 +227,8 @@ func _build_equipment() -> void:
 		slot.size = Vector2(56.0, 56.0)
 		parent.add_child(slot)
 		slot.tooltip_text = "%s\n%s" % [entry["name"], entry["type"]]
+		slot.hover_started.connect(_on_equipment_hover.bind(i))
+		slot.hover_ended.connect(_on_slot_hover_end)
 
 		var name_label := _make_label(str(entry["name"]), Vector2(66.0, y + 4.0), Vector2(254.0, 22.0), 12, COLOR_PARCHMENT)
 		parent.add_child(name_label)
@@ -240,22 +251,34 @@ func _build_equipment() -> void:
 
 func _build_items() -> void:
 	var grid: GridContainer = $Panel/ItemGrid
+	_item_slots.clear()
 	for i in GRID_SLOTS:
 		var slot := QUICK_SLOT.instantiate() as QuickSlot
-		if i < _items.size():
-			var entry: Dictionary = _items[i]
+		slot.accepts_drop = true
+		slot.hover_started.connect(_on_item_hover.bind(i))
+		slot.hover_ended.connect(_on_slot_hover_end)
+		slot.item_dropped.connect(_on_grid_drop.bind(i))
+		var entry: Variant = _entry_at(i)
+		if entry != null:
 			slot.icon_texture = entry["icon"]
 			slot.item_name = entry["name"]
 			slot.stack = int(entry["stack"])
-			var description := str(entry.get("description", ""))
-			slot.activated.connect(_on_item_slot.bind(str(entry.get("id", "")), description))
-			slot.mouse_entered.connect(_on_item_hover.bind(description))
+			slot.drag_payload = {
+				"origin": "inventory",
+				"kind": "item",
+				"index": i,
+				"id": str(entry.get("id", "")),
+				"name": str(entry.get("name", "")),
+			}
+			slot.activated.connect(_on_item_slot_at.bind(i))
 			var suffix := ""
 			if int(entry["stack"]) > 1:
 				suffix = "  ×%d" % int(entry["stack"])
 			slot.tooltip_text = "%s%s" % [entry["name"], suffix]
-			_item_slots.append(slot)
+		else:
+			slot.tooltip_text = "Empty satchel slot.  Drop an item here to arrange your pack."
 		grid.add_child(slot)
+		_item_slots.append(slot)
 
 func _build_armory() -> void:
 	var parent: Control = $Panel/ArmoryRows
@@ -276,6 +299,8 @@ func _build_armory() -> void:
 		slot.size = Vector2(52.0, 52.0)
 		slot.tooltip_text = "%s\n%s  ·  %s\n%d damage  ·  click to equip" % [data["name"], data["class"], data["skill"], int(data["damage"])]
 		slot.activated.connect(_on_weapon_slot.bind(weapon_id))
+		slot.hover_started.connect(_on_weapon_hover.bind(weapon_id))
+		slot.hover_ended.connect(_on_slot_hover_end)
 		parent.add_child(slot)
 		_weapon_slots[weapon_id] = slot
 
@@ -322,6 +347,8 @@ func _build_offhands() -> void:
 		slot.size = Vector2(52.0, 52.0)
 		slot.tooltip_text = "%s\n%s  ·  %s\n%s\nClick to carry." % [data["name"], data["class"], data["tagline"], data["effect"]]
 		slot.activated.connect(_on_offhand_slot.bind(offhand_id))
+		slot.hover_started.connect(_on_offhand_hover.bind(offhand_id))
+		slot.hover_ended.connect(_on_slot_hover_end)
 		parent.add_child(slot)
 		_offhand_slots[offhand_id] = slot
 
@@ -390,6 +417,12 @@ func set_character_class(class_id: String) -> void:
 	_class_id = class_id
 	_apply_gear_display()
 
+## The satchel reads the hero's level so gear rows can show which relic tier is
+## unlocked and which tier the next dungeon cache will offer.
+func set_hero_level(level: int) -> void:
+	_hero_level = maxi(1, level)
+	_apply_gear_display()
+
 ## Receives the ordered list of owned relic ids and paints each acquired piece
 ## into its slot. Unacquired slots keep the hero's starting kit.
 func set_gear(gear_ids: Array) -> void:
@@ -422,7 +455,11 @@ func _apply_gear_display() -> void:
 			continue
 		var slot := _equipment_slots[index] as QuickSlot
 		var name := str(relic.get("name", item_id))
-		var type_text := "%s  ·  RELIC" % str(relic.get("type", "RELIC"))
+		var tier_name := str(relic.get("tier_name", ""))
+		var type_text := "%s  ·  %s" % [
+			str(relic.get("type", "RELIC")),
+			tier_name.to_upper() if not tier_name.is_empty() and int(relic.get("tier", 0)) > 0 else "RELIC",
+		]
 		slot.set_item(relic["icon"], name, 0)
 		slot.tooltip_text = "%s\n%s\n%s" % [name, type_text, GEAR_LIBRARY.stat_line(item_id)]
 		_equipment_names[index].text = name
@@ -454,19 +491,22 @@ func _refresh_stat_line() -> void:
 
 func consume_item(item_id: String) -> bool:
 	for i in _items.size():
-		var entry: Dictionary = _items[i]
-		if str(entry.get("id", "")) != item_id:
+		var entry: Variant = _entry_at(i)
+		if entry == null or str(entry.get("id", "")) != item_id:
 			continue
 		var count := int(entry["stack"])
 		if count <= 0:
 			return false
 		entry["stack"] = count - 1
 		if count - 1 <= 0:
-			# Empty stacks leave the satchel entirely, freeing the grid slot for
-			# the next cache and keeping the carry count honest.
-			_items.remove_at(i)
+			# Empty stacks become holes, keeping the player's chosen arrangement
+			# intact instead of collapsing every stack to the left.
+			_items[i] = null
+			if i < _item_slots.size():
+				_item_slots[i].clear_item()
+				_item_slots[i].drag_payload = null
+				_item_slots[i].tooltip_text = "Empty satchel slot.  Drop an item here to arrange your pack."
 			refresh_counts()
-			call_deferred("_rebuild_items")
 			return true
 		if i < _item_slots.size():
 			_item_slots[i].set_stack(count - 1)
@@ -483,8 +523,8 @@ func add_item(item_id: String, amount := 1) -> bool:
 	if amount <= 0:
 		return false
 	for i in _items.size():
-		var entry: Dictionary = _items[i]
-		if str(entry.get("id", "")) != item_id:
+		var entry: Variant = _entry_at(i)
+		if entry == null or str(entry.get("id", "")) != item_id:
 			continue
 		var total := int(entry["stack"]) + amount
 		entry["stack"] = total
@@ -493,25 +533,21 @@ func add_item(item_id: String, amount := 1) -> bool:
 			var suffix := "  ×%d" % total if total > 1 else ""
 			_item_slots[i].tooltip_text = "%s%s" % [str(entry["name"]), suffix]
 		return true
-	if _items.size() >= GRID_SLOTS:
+	var free := _first_free_index()
+	if free < 0:
 		return false
 	var definition := _definition_for(item_id)
 	if definition.is_empty():
 		return false
-	_items.append({
-		"id": item_id,
-		"icon": definition["icon"],
-		"name": definition["name"],
-		"stack": amount,
-		"description": definition["description"],
-	})
+	_items[free] = _make_entry(item_id, definition, amount)
 	_rebuild_items()
 	refresh_counts()
 	return true
 
 func get_item_count(item_id: String) -> int:
-	for entry in _items:
-		if str(entry.get("id", "")) == item_id:
+	for i in _items.size():
+		var entry: Variant = _entry_at(i)
+		if entry != null and str(entry.get("id", "")) == item_id:
 			return int(entry["stack"])
 	return 0
 
@@ -519,8 +555,9 @@ func get_item_display_name(item_id: String) -> String:
 	var definition := _definition_for(item_id)
 	if not definition.is_empty():
 		return str(definition["name"])
-	for entry in _items:
-		if str(entry.get("id", "")) == item_id:
+	for i in _items.size():
+		var entry: Variant = _entry_at(i)
+		if entry != null and str(entry.get("id", "")) == item_id:
 			return str(entry.get("name", item_id))
 	return item_id.capitalize()
 
@@ -545,7 +582,10 @@ func _definition_for(item_id: String) -> Dictionary:
 ## recorded; empty grid slots contribute nothing.
 func get_save_items() -> Dictionary:
 	var stacks := {}
-	for entry in _items:
+	for i in _items.size():
+		var entry: Variant = _entry_at(i)
+		if entry == null:
+			continue
 		var item_id := str(entry.get("id", ""))
 		var count := int(entry.get("stack", 0))
 		if item_id.is_empty() or count <= 0:
@@ -553,27 +593,47 @@ func get_save_items() -> Dictionary:
 		stacks[item_id] = count
 	return stacks
 
+## The player-made arrangement, one entry per grid slot with "" marking a hole.
+## Saving it separately keeps old saves (which only stored id → stack) valid.
+func get_item_order() -> Array:
+	var order: Array = []
+	for i in _items.size():
+		var entry: Variant = _entry_at(i)
+		order.append(str(entry.get("id", "")) if entry != null else "")
+	return order
+
 ## Rebuilds the satchel from a save. The initial demo satchel is discarded;
-## whatever the save lists is what the hero is carrying. Offerings the save
-## does not know about are skipped.
-func restore_items(stacks: Dictionary) -> void:
+## whatever the save lists is what the hero is carrying. When an order array is
+## supplied the exact grid positions are restored; otherwise stacks fill the
+## first free slots. Offerings the save does not know about are skipped.
+func restore_items(stacks: Dictionary, order: Array = []) -> void:
 	_items.clear()
-	for item_id in stacks.keys():
-		var count := int(stacks[item_id])
+	_pad_grid()
+	var remaining := stacks.duplicate()
+	if not order.is_empty():
+		for pos in mini(order.size(), GRID_SLOTS):
+			var item_id := str(order[pos])
+			if item_id.is_empty() or not remaining.has(item_id):
+				continue
+			var count := int(remaining[item_id])
+			remaining.erase(item_id)
+			if count <= 0:
+				continue
+			var definition := _definition_for(item_id)
+			if definition.is_empty():
+				continue
+			_items[pos] = _make_entry(item_id, definition, count)
+	for item_id in remaining.keys():
+		var count := int(remaining[item_id])
 		if count <= 0:
 			continue
 		var definition := _definition_for(str(item_id))
 		if definition.is_empty():
 			continue
-		if _items.size() >= GRID_SLOTS:
+		var free := _first_free_index()
+		if free < 0:
 			break
-		_items.append({
-			"id": item_id,
-			"icon": definition["icon"],
-			"name": definition["name"],
-			"stack": count,
-			"description": definition["description"],
-		})
+		_items[free] = _make_entry(str(item_id), definition, count)
 	_rebuild_items()
 	refresh_counts()
 
@@ -581,7 +641,46 @@ func set_gold(value: int) -> void:
 	$Panel/GoldValue.text = _format_number(value)
 
 func refresh_counts() -> void:
-	$Panel/ItemCount.text = "%d / %d" % [_items.size(), GRID_SLOTS]
+	$Panel/ItemCount.text = "%d / %d" % [_item_count(), GRID_SLOTS]
+
+# ---------------------------------------------------------------------------
+# Grid helpers: the satchel is a fixed 20-slot grid with null holes.
+# ---------------------------------------------------------------------------
+
+func _pad_grid() -> void:
+	while _items.size() < GRID_SLOTS:
+		_items.append(null)
+	if _items.size() > GRID_SLOTS:
+		_items.resize(GRID_SLOTS)
+
+func _item_count() -> int:
+	var count := 0
+	for i in _items.size():
+		var entry: Variant = _entry_at(i)
+		if entry != null and int(entry.get("stack", 0)) > 0:
+			count += 1
+	return count
+
+func _entry_at(index: int) -> Variant:
+	if index < 0 or index >= _items.size():
+		return null
+	var entry: Variant = _items[index]
+	return entry if entry is Dictionary else null
+
+func _first_free_index() -> int:
+	for i in _items.size():
+		if _items[i] == null:
+			return i
+	return -1
+
+func _make_entry(item_id: String, definition: Dictionary, amount: int) -> Dictionary:
+	return {
+		"id": item_id,
+		"icon": definition["icon"],
+		"name": definition["name"],
+		"stack": amount,
+		"description": definition["description"],
+	}
 
 func _rebuild_items() -> void:
 	var grid: GridContainer = $Panel/ItemGrid
@@ -615,16 +714,141 @@ func _on_offhand_slot(offhand_id: String) -> void:
 	_offhand_slots[offhand_id].set_selected(true)
 	offhand_selected.emit(offhand_id)
 
-func _on_item_slot(item_id: String, description: String) -> void:
-	if not description.is_empty():
-		_item_hint.text = description
-	if item_id.is_empty():
+func _on_item_slot_at(index: int) -> void:
+	var entry: Variant = _entry_at(index)
+	if entry == null:
 		return
-	item_used.emit(item_id)
-
-func _on_item_hover(description: String) -> void:
+	var description := str(entry.get("description", ""))
 	if not description.is_empty():
 		_item_hint.text = description
+	item_used.emit(str(entry.get("id", "")))
+
+func _on_item_hover(index: int) -> void:
+	var entry: Variant = _entry_at(index)
+	if entry == null:
+		_show_detail(
+			"Empty Slot",
+			"SATCHEL  ·  FREE SPACE",
+			"DROP AN ITEM TO PLACE IT HERE",
+			"Hold and drag any carried item to choose where it lives in your pack. Rearranging never consumes a stack."
+		)
+		return
+	var item_id := str(entry.get("id", ""))
+	var stack := int(entry.get("stack", 1))
+	var subtitle := "CONSUMABLE  ·  ×%d" % stack
+	var stats := "STACK  ×%d   ·   CLICK TO USE" % stack
+	if GEAR_LIBRARY.is_gear(item_id):
+		subtitle = "%s  ·  RELIC" % GEAR_LIBRARY.slot_of(item_id).to_upper()
+		stats = GEAR_LIBRARY.stat_line(item_id)
+	_show_detail(str(entry.get("name", item_id)), subtitle, stats, str(entry.get("description", "")))
+	if not str(entry.get("description", "")).is_empty():
+		_item_hint.text = str(entry["description"])
+
+func _on_grid_drop(data: Variant, target_index: int) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var payload: Dictionary = data
+	if str(payload.get("origin", "")) != "inventory" or str(payload.get("kind", "")) != "item":
+		return
+	var source_index := int(payload.get("index", -1))
+	if source_index < 0 or source_index >= _items.size():
+		return
+	if source_index == target_index:
+		return
+	# Swap (or move into a hole). The player's chosen positions are preserved.
+	var temp: Variant = _items[source_index]
+	_items[source_index] = _items[target_index]
+	_items[target_index] = temp
+	call_deferred("_after_grid_drop")
+
+func _after_grid_drop() -> void:
+	_rebuild_items()
+	refresh_counts()
+	order_changed.emit()
+
+## Hovering the paper-doll or armory paints the right-hand DETAILS card so every
+## piece of gear is readable before it is equipped.
+func _on_equipment_hover(index: int) -> void:
+	if index < 0 or index >= _equipment.size():
+		return
+	if index == 0:
+		var relic_id := GEAR_LIBRARY.equipped_item(_class_id, _gear_ids, "weapon")
+		if not relic_id.is_empty():
+			var relic := GEAR_LIBRARY.item_by_id(relic_id)
+			_show_detail(
+				str(relic.get("name", relic_id)),
+				"MAIN HAND  ·  %s" % _tier_label(relic),
+				GEAR_LIBRARY.stat_line(relic_id),
+				str(relic.get("description", ""))
+			)
+			return
+		_update_weapon_detail(_equipped)
+		return
+	if index == 1:
+		_update_offhand_detail(_equipped_offhand)
+		return
+	var slot_ids := {2: "head", 3: "body", 4: "hands", 5: "feet"}
+	var slot_id := str(slot_ids.get(index, ""))
+	var worn := GEAR_LIBRARY.equipped_item(_class_id, _gear_ids, slot_id)
+	if not worn.is_empty():
+		var relic := GEAR_LIBRARY.item_by_id(worn)
+		_show_detail(
+			str(relic.get("name", worn)),
+			"%s  ·  %s" % [str(relic.get("type", "RELIC")), _tier_label(relic)],
+			GEAR_LIBRARY.stat_line(worn),
+			str(relic.get("description", ""))
+		)
+		return
+	var entry: Dictionary = _equipment[index]
+	_show_detail(
+		str(entry["name"]),
+		str(entry["type"]),
+		"STARTING KIT   ·   NO RELIC BONUS",
+		"%s\n\nFind a %s relic in a dungeon cache to replace this piece." % [
+			_starter_description(slot_id), str(entry["type"]).to_lower(),
+		]
+	)
+
+func _on_weapon_hover(weapon_id: String) -> void:
+	_update_weapon_detail(weapon_id)
+
+func _on_offhand_hover(offhand_id: String) -> void:
+	_update_offhand_detail(offhand_id)
+
+func _on_slot_hover_end() -> void:
+	# Returning the card to the drawn arm keeps the panel from going stale when
+	# the cursor leaves a grid or armory slot.
+	if _armory_tab == "weapons":
+		_update_weapon_detail(_equipped)
+	else:
+		_update_offhand_detail(_equipped_offhand)
+
+func _show_detail(title: String, style: String, stats: String, description: String) -> void:
+	if _weapon_detail_name == null:
+		return
+	_weapon_detail_name.text = title
+	_weapon_detail_style.text = style
+	_weapon_detail_stats.text = stats
+	_weapon_detail_desc.text = description
+
+func _tier_label(relic: Dictionary) -> String:
+	var tier := int(relic.get("tier", 0))
+	var tier_name := str(relic.get("tier_name", ""))
+	if tier <= 0 or tier_name.is_empty():
+		return "CROWN RELIC"
+	return "%s  ·  TIER %d" % [tier_name.to_upper(), tier + 1]
+
+func _starter_description(slot_id: String) -> String:
+	match slot_id:
+		"head":
+			return "A soft leather hood worn thin at the brow. It turns rain and little else."
+		"body":
+			return "A ranger's coat patched at the elbows. Familiar, flexible and only lightly armoured."
+		"hands":
+			return "Worn gloves with callused grips. They have held worse than a hilt."
+		"feet":
+			return "Trailboots resoled twice. They know every rut between here and the shrine."
+	return "A travelling piece from the hero's starting kit."
 
 func _update_main_hand(weapon_id: String) -> void:
 	if _main_hand_slot == null:
@@ -654,8 +878,10 @@ func _update_weapon_detail(weapon_id: String) -> void:
 		return
 	_weapon_detail_name.text = str(data["name"])
 	_weapon_detail_style.text = "%s  ·  SIGNATURE: %s" % [str(data["class"]), str(data["skill"]).to_upper()]
-	_weapon_detail_stats.text = "%d DAMAGE   ·   %.2fs RECOVERY" % [int(data["damage"]), float(data["cooldown"])]
-	_weapon_detail_desc.text = "%s\n\nClick this weapon in the armory to equip it." % str(data["description"])
+	_weapon_detail_stats.text = "%d DAMAGE   ·   %.2fs RECOVERY   ·   HERO LEVEL %d" % [
+		int(data["damage"]), float(data["cooldown"]), _hero_level,
+	]
+	_weapon_detail_desc.text = "%s\n\nClick this weapon in the armory to equip it. Relic arms found below the Hollow Crown replace its bite with a level-scaled heirloom." % str(data["description"])
 
 func _update_off_hand(offhand_id: String) -> void:
 	var data: Dictionary = OFFHAND_LIBRARY.get_offhand(offhand_id)

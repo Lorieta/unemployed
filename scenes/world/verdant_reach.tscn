@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scenes/world/shrine.tscn" id="10_shrine"]
 [ext_resource type="Script" uid="uid://6tux7fnf2qu5" path="res://scenes/world/world_builder.gd" id="11_builder"]
 [ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="12_dungeon"]
+[ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="13_ambient"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_reach"]
 sky_top_color = Color(0.19, 0.28, 0.47, 1)
@@ -31,18 +32,30 @@ sky = SubResource("Sky_reach")
 ambient_light_source = 2
 ambient_light_color = Color(0.65, 0.6, 0.55, 1)
 ambient_light_energy = 0.85
+ambient_light_sky_contribution = 0.35
 tonemap_mode = 3
+tonemap_exposure = 1.04
+tonemap_white = 6.0
 glow_enabled = true
-glow_intensity = 0.6
-glow_bloom = 0.1
+glow_intensity = 0.55
+glow_strength = 1.0
+glow_bloom = 0.08
+glow_blend_mode = 2
+glow_hdr_threshold = 0.95
+glow_hdr_scale = 2.0
 fog_enabled = true
 fog_light_color = Color(0.83, 0.62, 0.44, 1)
-fog_light_energy = 0.75
+fog_light_energy = 0.8
+fog_sun_scatter = 0.25
 fog_density = 0.004
 fog_aerial_perspective = 0.55
-fog_sky_affect = 0.1
+fog_sky_affect = 0.12
 fog_height = 0.0
 fog_height_density = 0.008
+adjustment_enabled = true
+adjustment_brightness = 1.02
+adjustment_contrast = 1.07
+adjustment_saturation = 1.09
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
 render_priority = 0
@@ -653,3 +666,6 @@ script = ExtResource("12_dungeon")
 auto_start = false
 embedded_in_world = true
 vertical_offset = -120.0
+
+[node name="AmbientDirector" type="Node3D" parent="."]
+script = ExtResource("13_ambient")

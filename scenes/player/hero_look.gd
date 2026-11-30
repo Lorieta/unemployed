@@ -167,6 +167,8 @@ func _ready() -> void:
 	_mat = _mats["sword"]
 	_build_common_head()
 	_build_cape()
+	_build_shared_finish()
+	_build_contact_shadow()
 	for weapon_id in WEAPON_ORDER:
 		_mat = _mats[weapon_id]
 		_build_outfit(weapon_id)
@@ -208,8 +210,41 @@ func _build_materials() -> void:
 			elif key == "fur":
 				roughness = 1.0
 			mats[key] = _material(color, roughness, metallic)
+		_apply_material_polish(mats)
 		_mats[weapon_id] = mats
 	_mat = _mats["sword"]
+
+## Modern material finishing: a little clearcoat on metal and leather, and a
+## soft rim light on skin, hair and cloth. The rim keeps the silhouette legible
+## against the new fog, while the clearcoat gives steel and brass a wet sheen
+## without a single texture.
+func _apply_material_polish(mats: Dictionary) -> void:
+	for key in mats:
+		var material: StandardMaterial3D = mats[key]
+		match str(key):
+			"steel", "brass", "accent":
+				material.clearcoat_enabled = true
+				material.clearcoat = 0.65
+				material.clearcoat_roughness = 0.18
+				material.rim_enabled = true
+				material.rim = 0.35
+				material.rim_tint = 0.6
+			"leather", "leather_dark", "boot":
+				material.clearcoat_enabled = true
+				material.clearcoat = 0.28
+				material.clearcoat_roughness = 0.45
+			"hair", "hair_light":
+				material.rim_enabled = true
+				material.rim = 0.24
+				material.rim_tint = 0.7
+			"skin":
+				material.rim_enabled = true
+				material.rim = 0.14
+				material.rim_tint = 0.8
+			"tunic", "tunic_light", "tunic_dark", "cape", "cape_dark", "cloth", "cream", "fur", "pants":
+				material.rim_enabled = true
+				material.rim = 0.16
+				material.rim_tint = 0.55
 
 func _material(color: Color, roughness := 0.9, metallic := 0.0, emission := Color(0, 0, 0, 0), energy := 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -447,6 +482,55 @@ func _build_cape() -> void:
 	_cape_part(lower_pivot, Vector3(0.386, 0.024, 0.022), Vector3(0.0, -0.196, 0.0), "brass")
 	_cape_part(lower_pivot, Vector3(0.030, 0.190, 0.024), Vector3(-0.193, -0.098, 0.0), "cape_dark")
 	_cape_part(lower_pivot, Vector3(0.030, 0.190, 0.024), Vector3(0.193, -0.098, 0.0), "cape_dark")
+
+# ---------------------------------------------------------------------------
+# Shared finishing pieces (neck, collar, shoulder studs, contact shadow)
+# ---------------------------------------------------------------------------
+
+## The join between head and torso was the one place the rig showed its seams.
+## A skin neck, a leather collar with a brass trim and two shoulder studs are
+## built once and recoloured per outfit through the cape-part table.
+func _build_shared_finish() -> void:
+	if _upper == null:
+		return
+	_cylinder(_upper, 0.072, 0.110, Vector3(0.0, 0.452, 0.0), _mat["skin"], Vector3.ZERO, 0.066)
+	var collar := _cylinder(_upper, 0.155, 0.030, Vector3(0.0, 0.436, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.135)
+	_cape_nodes.append({"node": collar, "key": "leather_dark"})
+	var trim := _cylinder(_upper, 0.162, 0.012, Vector3(0.0, 0.452, 0.0), _mat["brass"], Vector3.ZERO, 0.150)
+	_cape_nodes.append({"node": trim, "key": "brass"})
+	for side in [-1.0, 1.0]:
+		var stud := _sphere(_upper, 0.018, Vector3(0.118 * side, 0.446, -0.088), _mat["brass"], Vector3(1.0, 0.8, 1.0))
+		_cape_nodes.append({"node": stud, "key": "brass"})
+
+## A soft, radial contact shadow under the hero. It is a procedural gradient on
+## a flat quad, so it needs no texture and never pops against the ground.
+func _build_contact_shadow() -> void:
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(0.0, 0.0, 0.0, 0.55))
+	gradient.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 64
+	texture.height = 64
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.64, 0.64)
+	var node := MeshInstance3D.new()
+	node.name = "ContactShadow"
+	node.mesh = quad
+	node.material_override = material
+	node.rotation = Vector3(-PI * 0.5, 0.0, 0.0)
+	node.position = Vector3(0.0, 0.018, -0.02)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
 
 # ---------------------------------------------------------------------------
 # Outfits

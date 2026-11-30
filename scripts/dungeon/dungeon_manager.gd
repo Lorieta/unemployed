@@ -761,9 +761,21 @@ func _set_dungeon_lighting(on: bool) -> void:
 			_dungeon_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 			_dungeon_environment.ambient_light_color = Color(0.12, 0.13, 0.18)
 			_dungeon_environment.ambient_light_energy = 0.35
+			_dungeon_environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+			_dungeon_environment.tonemap_exposure = 1.05
+			_dungeon_environment.glow_enabled = true
+			_dungeon_environment.glow_intensity = 0.7
+			_dungeon_environment.glow_bloom = 0.1
+			_dungeon_environment.glow_hdr_threshold = 0.85
+			_dungeon_environment.glow_hdr_scale = 2.0
 			_dungeon_environment.fog_enabled = true
 			_dungeon_environment.fog_light_color = Color(0.05, 0.055, 0.08)
+			_dungeon_environment.fog_light_energy = 0.6
 			_dungeon_environment.fog_density = 0.012
+			_dungeon_environment.adjustment_enabled = true
+			_dungeon_environment.adjustment_brightness = 1.0
+			_dungeon_environment.adjustment_contrast = 1.1
+			_dungeon_environment.adjustment_saturation = 1.05
 		_light_backup.clear()
 		for node in scene.find_children("*", "WorldEnvironment", true, false):
 			var holder := node as WorldEnvironment

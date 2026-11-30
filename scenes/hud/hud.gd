@@ -219,6 +219,7 @@ func _ready() -> void:
 	_resolve_player()
 	_apply_run_data()
 	_inventory.set_character_class(_character_id)
+	_inventory.set_hero_level(_level)
 	_inventory.set_gear(_gear)
 	_refresh_vitals()
 	_refresh_progress()
@@ -232,6 +233,8 @@ func _ready() -> void:
 	_inventory.offhand_selected.connect(_on_inventory_offhand_selected)
 	if _inventory.has_signal("item_used"):
 		_inventory.item_used.connect(_on_inventory_item_used)
+	if _inventory.has_signal("order_changed"):
+		_inventory.order_changed.connect(_on_inventory_order_changed)
 	_skill_list.set_assigned(_assigned_skills())
 	_sync_item_stacks()
 	_refresh_quest_markers()
@@ -815,6 +818,12 @@ func _toggle_inventory() -> void:
 func _on_inventory_closed() -> void:
 	_sync_world_lock()
 	call_deferred("_update_cursor_state")
+	_save_run()
+
+## The player rearranged the satchel. Persist the new order immediately so a
+## crash or quit cannot undo their chosen layout.
+func _on_inventory_order_changed() -> void:
+	_save_run()
 
 func _on_inventory_weapon_selected(weapon_id: String) -> void:
 	if _player == null:
@@ -973,10 +982,24 @@ func _equip_gear(item_id: String, announce := true) -> bool:
 		return false
 	if _gear.has(item_id):
 		return false
+	# Only the best relic per slot counts. Binding a higher tier replaces the
+	# old piece instead of stacking two heirlooms in the same armour slot.
+	var slot := str(data.get("slot", ""))
+	var tier := int(data.get("tier", 0))
+	for owned_id in _gear.duplicate():
+		var old := GEAR_LIBRARY.item_by_id(str(owned_id))
+		if old.is_empty():
+			continue
+		if str(old.get("class", "")) != _character_id or str(old.get("slot", "")) != slot:
+			continue
+		if int(old.get("tier", 0)) >= tier:
+			return false
+		_gear.erase(owned_id)
 	_gear.append(item_id)
 	_apply_gear_stats(data, true)
 	if _inventory != null:
 		_inventory.set_gear(_gear)
+		_inventory.set_hero_level(_level)
 	if announce:
 		_play_sfx("relic")
 		var detail := GEAR_LIBRARY.stat_line(item_id)
@@ -997,33 +1020,45 @@ func _use_gear_item(item_id: String) -> bool:
 		return false
 	return _equip_gear(item_id)
 
-func _apply_gear_stats(data: Dictionary, heal := false) -> void:
-	var bonus: Dictionary = data.get("bonus", {})
-	var power := float(bonus.get("power", 0.0))
-	var mitigation := float(bonus.get("mitigation", 0.0))
-	var health := float(bonus.get("health", 0.0))
-	var mana := float(bonus.get("mana", 0.0))
+## Rebuilds the whole standing bonus from the authoritative sources: level
+## growth, Bran's forge work and the best owned relic per slot. Recomputing
+## instead of adding means tier upgrades can never stack an old heirloom under a
+## new one, and loading a save twice stays idempotent.
+func _recompute_run_stats(heal := false) -> void:
+	var gear_total := GEAR_LIBRARY.total_bonus(_gear)
+	var bran: Dictionary = _purchases.get("bran", {})
+	var whetstones := int(bran.get("whetstone", 0))
+	var rivets := int(bran.get("rivet", 0))
+	var power := POWER_PER_LEVEL * float(_level - 1) \
+		+ 2.0 * float(whetstones) + float(gear_total.get("power", 0.0))
+	var mitigation := MITIGATION_PER_LEVEL * float(_level - 1) \
+		+ 0.03 * float(rivets) + float(gear_total.get("mitigation", 0.0))
 	if _player != null:
-		if power != 0.0:
-			_player.call("upgrade_weapon_power", power)
-		if mitigation != 0.0:
-			_player.call("upgrade_mitigation", mitigation)
-	_max_health += health
-	_max_mana += mana
+		_player.call("set_run_bonuses", power, mitigation)
+	var old_health := _max_health
+	var old_mana := _max_mana
+	_max_health = BASE_MAX_HEALTH + HEALTH_PER_LEVEL * float(_level - 1) \
+		+ float(gear_total.get("health", 0.0))
+	_max_mana = BASE_MAX_MANA + MANA_PER_LEVEL * float(_level - 1) \
+		+ float(gear_total.get("mana", 0.0))
 	if heal:
-		if health > 0.0:
-			_health = minf(_max_health, _health + health)
-		if mana > 0.0:
-			_mana = minf(_max_mana, _mana + mana)
+		_health = minf(_max_health, _health + maxf(0.0, _max_health - old_health))
+		_mana = minf(_max_mana, _mana + maxf(0.0, _max_mana - old_mana))
+	else:
+		_health = minf(_health, _max_health)
+		_mana = minf(_mana, _max_mana)
 	_refresh_vitals()
+
+func _apply_gear_stats(_data: Dictionary, heal := false) -> void:
+	_recompute_run_stats(heal)
 
 ## Resolves a generic chest token such as `gear_head` to the current hero's
 ## next missing relic. If that slot is already filled, the next empty slot wins.
 func _gear_for_token(token: String) -> String:
 	var slot := str(token).trim_prefix("gear_")
-	var item_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear, slot)
+	var item_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear, slot, _level)
 	if item_id.is_empty():
-		item_id = GEAR_LIBRARY.next_upgrade(_character_id, _gear)
+		item_id = GEAR_LIBRARY.next_upgrade(_character_id, _gear, "", _level)
 	return item_id
 
 func _grant_boss_hoard(variant: String) -> Array:
@@ -1040,7 +1075,7 @@ func _grant_boss_hoard(variant: String) -> Array:
 		var item_name := _inventory.get_item_display_name(item_id)
 		if _inventory.add_item(item_id, amount):
 			notes.append("%s ×%d" % [item_name, amount] if amount > 1 else item_name)
-	var relic_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear)
+	var relic_id := GEAR_LIBRARY.next_upgrade(_character_id, _gear, "", _level)
 	if not relic_id.is_empty():
 		_equip_gear(relic_id, false)
 		var relic_name := str(GEAR_LIBRARY.item_by_id(relic_id).get("name", relic_id))
@@ -1894,9 +1929,15 @@ func _apply_level_up() -> void:
 	if _player != null:
 		_player.call("upgrade_weapon_power", POWER_PER_LEVEL)
 		_player.call("upgrade_mitigation", MITIGATION_PER_LEVEL)
+	if _inventory != null:
+		_inventory.set_hero_level(_level)
 	if not _loading_run:
 		_play_sfx("level")
-		show_toast("LEVEL %d!  Health, mana and arm strength grow." % _level, 3.2)
+		var message := "LEVEL %d!  Health, mana and arm strength grow." % _level
+		var tier := GEAR_LIBRARY.max_tier_for_level(_level)
+		if tier > GEAR_LIBRARY.max_tier_for_level(_level - 1):
+			message += "  A new relic tier waits in the deep caches."
+		show_toast(message, 3.6)
 	_refresh_vitals()
 	_refresh_progress()
 	_save_run()
@@ -1932,6 +1973,15 @@ func _apply_run_data() -> void:
 	_max_mana = BASE_MAX_MANA + MANA_PER_LEVEL * float(_level - 1)
 	_max_xp = xp_needed_for_level(_level)
 	_gold = maxi(0, int(data.get("gold", 0)))
+
+	# Shop ledgers must survive a continue so Bran's forge work and Mira's sold
+	# stock are not forgotten when relic totals are recomputed later.
+	var saved_purchases: Dictionary = data.get("purchases", {})
+	_purchases = {"mira": {}, "bran": {}}
+	for shop_id in _purchases.keys():
+		var saved_ledger: Variant = saved_purchases.get(shop_id, {})
+		if saved_ledger is Dictionary:
+			_purchases[shop_id] = (saved_ledger as Dictionary).duplicate(true)
 
 	# Relics are class-bound. A stale or foreign id from another run is ignored
 	# rather than letting a knight wear the arcanist's circlet.
@@ -2022,10 +2072,12 @@ func _apply_run_data() -> void:
 	# save that never recorded items leaves the starting kit in place.
 	if data.has("items"):
 		var items: Dictionary = data.get("items", {})
-		_inventory.restore_items(items)
+		var item_order: Variant = data.get("item_order", [])
+		_inventory.restore_items(items, item_order if item_order is Array else [])
 
 	_inventory.set_allowed_weapons([CharacterLibrary.weapon_of(_character_id)])
 	_inventory.set_character_class(_character_id)
+	_inventory.set_hero_level(_level)
 	_inventory.set_gear(_gear)
 	if _skill_list != null and _skill_list.has_method("set_allowed_school"):
 		_skill_list.call("set_allowed_school", _allowed_school)
@@ -2090,6 +2142,7 @@ func _save_run() -> void:
 		"offhand": offhand,
 		"skills": _skills_snapshot(),
 		"items": _inventory.get_save_items(),
+		"item_order": _inventory.get_item_order(),
 		"gear": _gear.duplicate(),
 		"weapon_power": float(_player.call("weapon_power_bonus")) if _player != null else 0.0,
 		"mitigation": float(_player.call("mitigation_bonus")) if _player != null else 0.0,

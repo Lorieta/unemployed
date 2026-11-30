@@ -1,0 +1,271 @@
+extends Node3D
+
+## The modern-RPG atmosphere layer. It does three cheap, high-impact things:
+##   1. drifts the sun through a slow warm/cool cycle and breathes the ambient
+##      light so the world never looks frozen;
+##   2. flickers every lantern and brazier with its own phase;
+##   3. keeps a field of dust motes wrapped around the active camera, which adds
+##      depth to every shot without loading a single external asset.
+##
+## Everything is deterministic and purely visual, so world generation, combat and
+## save data are untouched. The director re-scans for lights so torches that a
+## dungeon spawns after load still get their own flicker, and it yields control
+## of the sun and ambient light whenever another system swaps the environment
+## (for example the dungeon's darkness pass).
+
+@export var mote_count := 48
+@export var mote_radius := 18.0
+@export var mote_height := 9.0
+@export var mote_size := 0.022
+@export var mote_color := Color(1.0, 0.86, 0.62, 1.0)
+@export var mote_energy := 1.8
+@export var mote_alpha := 0.62
+@export var wind := Vector3(0.24, 0.0, 0.13)
+@export var sun_drift_degrees := 2.6
+@export var day_length := 210.0
+@export var flicker_strength := 0.075
+@export var light_rescan_interval := 2.5
+@export var drive_sun := true
+@export var drive_ambient := true
+@export var indoor := false
+
+const FALLBACK_CAMERA := Vector3(0.0, 2.4, 20.0)
+
+var _sun: DirectionalLight3D
+var _sun_base_rotation := Vector3.ZERO
+var _sun_base_energy := 1.0
+var _sun_warm := Color(1.0, 0.79, 0.52)
+var _sun_cool := Color(0.74, 0.85, 1.0)
+
+var _world_env: WorldEnvironment
+var _env: Environment
+var _ambient_base := 0.85
+
+var _motes: MultiMesh
+var _mote_positions: Array[Vector3] = []
+var _mote_phases: Array[float] = []
+var _mote_scales: Array[float] = []
+
+var _lights := {}
+var _rescan := 0.0
+
+var _time := 0.0
+var _rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	_rng.seed = 424242
+	_resolve_sun()
+	_resolve_environment()
+	_build_motes()
+	_collect_lights(true)
+	_seed_motes(_camera_position())
+
+func _resolve_sun() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	_sun = parent.get_node_or_null("Sun") as DirectionalLight3D
+	if _sun == null:
+		for child in parent.get_children():
+			if child is DirectionalLight3D:
+				_sun = child as DirectionalLight3D
+				break
+	if _sun != null:
+		_sun_base_rotation = _sun.rotation
+		_sun_base_energy = _sun.light_energy
+		_sun_warm = _sun.light_color.lerp(Color(1.0, 0.72, 0.42), 0.35)
+		_sun_cool = _sun.light_color.lerp(Color(0.68, 0.8, 1.0), 0.45)
+
+func _resolve_environment() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	_world_env = parent.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if _world_env == null:
+		for child in parent.get_children():
+			if child is WorldEnvironment:
+				_world_env = child as WorldEnvironment
+				break
+	if _world_env != null and _world_env.environment != null:
+		_env = _world_env.environment
+		_ambient_base = _env.ambient_light_energy
+
+## True while the environment we captured is the one actually rendering. When
+## the dungeon swaps in its own darkness, the director goes quiet so it never
+## undims the crypt.
+func _owns_environment() -> bool:
+	if _world_env == null:
+		return true
+	if _env == null:
+		return false
+	return _world_env.environment == _env
+
+func _build_motes() -> void:
+	if mote_count <= 0:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = mote_size
+	mesh.height = mote_size * 2.0
+	mesh.radial_segments = 5
+	mesh.rings = 3
+	var material := StandardMaterial3D.new()
+	material.albedo_color = mote_color
+	material.emission_enabled = true
+	material.emission = mote_color
+	material.emission_energy_multiplier = mote_energy
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color.a = mote_alpha * (0.8 if indoor else 1.0)
+
+	_motes = MultiMesh.new()
+	_motes.transform_format = MultiMesh.TRANSFORM_3D
+	_motes.mesh = mesh
+	_motes.instance_count = mote_count
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "AmbientMotes"
+	instance.multimesh = _motes
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+
+## Re-scan the parent for omni lights. New lights (dungeon torches, braziers
+## built after load) get their own phase; existing ones keep theirs so the
+## flicker never stutters.
+func _collect_lights(force := false) -> void:
+	if force:
+		_lights.clear()
+	var parent := get_parent()
+	if parent == null:
+		return
+	var live := {}
+	for node in parent.find_children("*", "OmniLight3D", true, false):
+		var light := node as OmniLight3D
+		if light == null or not is_instance_valid(light):
+			continue
+		# Gameplay lights (chest flares, rune pulses, trap warnings) animate
+		# themselves, so the director must never fight them for the value.
+		if light.is_in_group("scripted_light"):
+			continue
+		if light.light_energy <= 0.0 and not _lights.has(light.get_instance_id()):
+			continue
+		var id := light.get_instance_id()
+		live[id] = true
+		if _lights.has(id):
+			var known: Dictionary = _lights[id]
+			known["node"] = light
+			continue
+		_lights[id] = {
+			"node": light,
+			"energy": light.light_energy,
+			"range": light.omni_range,
+			"phase": _rng.randf_range(0.0, TAU),
+		}
+	# Forget lights that have been freed or removed.
+	for id in _lights.keys():
+		if not live.has(id):
+			_lights.erase(id)
+
+func _seed_motes(center: Vector3) -> void:
+	if _motes == null:
+		return
+	_mote_positions.clear()
+	_mote_phases.clear()
+	_mote_scales.clear()
+	for i in mote_count:
+		var offset := Vector3(
+			_rng.randf_range(-mote_radius, mote_radius),
+			_rng.randf_range(0.2, mote_height),
+			_rng.randf_range(-mote_radius, mote_radius)
+		)
+		_mote_positions.append(center + offset)
+		_mote_phases.append(_rng.randf_range(0.0, TAU))
+		_mote_scales.append(_rng.randf_range(0.55, 1.35))
+	_apply_mote_transforms()
+
+func _process(delta: float) -> void:
+	_time += delta
+	_drift_sun()
+	_breathe_environment()
+	_rescan -= delta
+	if _rescan <= 0.0:
+		_rescan = maxf(0.5, light_rescan_interval)
+		_collect_lights()
+	_flicker_lights()
+	_drift_motes(delta)
+
+func _drift_sun() -> void:
+	if _sun == null or not drive_sun or not _owns_environment():
+		return
+	var phase := _time / maxf(1.0, day_length) * TAU
+	var swing := deg_to_rad(sun_drift_degrees)
+	_sun.rotation.y = _sun_base_rotation.y + sin(phase) * swing
+	_sun.rotation.x = _sun_base_rotation.x + sin(phase * 0.47 + 1.2) * swing * 0.22
+	var warmth := 0.5 + 0.5 * sin(phase * 0.61 - 0.4)
+	_sun.light_color = _sun_cool.lerp(_sun_warm, warmth)
+	_sun.light_energy = _sun_base_energy * (0.94 + 0.06 * sin(phase * 1.37 + 0.8))
+
+func _breathe_environment() -> void:
+	if _env == null or not drive_ambient or not _owns_environment():
+		return
+	var breath := 0.5 + 0.5 * sin(_time * 0.11)
+	_env.ambient_light_energy = _ambient_base * (0.96 + 0.08 * breath)
+
+func _flicker_lights() -> void:
+	for id in _lights.keys():
+		var entry: Dictionary = _lights[id]
+		var node: Variant = entry["node"]
+		if not is_instance_valid(node):
+			_lights.erase(id)
+			continue
+		var light := node as OmniLight3D
+		if light == null:
+			_lights.erase(id)
+			continue
+		var phase := float(entry["phase"])
+		var flicker := sin(_time * 7.3 + phase) * 0.55 \
+			+ sin(_time * 13.7 + phase * 1.9) * 0.3 \
+			+ sin(_time * 2.1 + phase * 0.7) * 0.15
+		light.light_energy = float(entry["energy"]) * (1.0 + flicker * flicker_strength)
+		light.omni_range = float(entry["range"]) * (1.0 + flicker * 0.02)
+
+func _drift_motes(delta: float) -> void:
+	if _motes == null:
+		return
+	var center := _camera_position()
+	for i in _mote_positions.size():
+		var position := _mote_positions[i]
+		var phase := _mote_phases[i]
+		position += wind * delta
+		position.y += sin(_time * 0.9 + phase) * 0.11 * delta
+		# Wrap the field around the camera so the air always surrounds the shot.
+		if position.x - center.x > mote_radius:
+			position.x -= mote_radius * 2.0
+		elif position.x - center.x < -mote_radius:
+			position.x += mote_radius * 2.0
+		if position.z - center.z > mote_radius:
+			position.z -= mote_radius * 2.0
+		elif position.z - center.z < -mote_radius:
+			position.z += mote_radius * 2.0
+		var low := center.y - 1.4
+		var high := center.y + mote_height
+		if position.y < low:
+			position.y += mote_height + 1.4
+		elif position.y > high:
+			position.y -= mote_height + 1.4
+		_mote_positions[i] = position
+	_apply_mote_transforms()
+
+func _apply_mote_transforms() -> void:
+	if _motes == null:
+		return
+	for i in _mote_positions.size():
+		var pulse := 0.82 + 0.18 * sin(_time * 1.8 + _mote_phases[i] * 1.7)
+		var scale := _mote_scales[i] * pulse
+		var basis := Basis.IDENTITY.scaled(Vector3.ONE * scale)
+		_motes.set_instance_transform(i, Transform3D(basis, _mote_positions[i]))
+
+func _camera_position() -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		return camera.global_position
+	return FALLBACK_CAMERA

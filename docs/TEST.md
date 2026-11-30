@@ -140,6 +140,31 @@ stay deterministic.
 - [ ] Every boss kill (Barrow King, Frost Wraith, Ember Tyrant, Ashen Sovereign) always grants the next missing relic plus a hoard; once the set is complete, the boss pays a gold fallback instead.
 - [ ] Continuing a save restores the owned relics and the final totals exactly once — reopening the same save does not stack power, ward, health or mana a second time.
 - [ ] A foreign-class relic id in a save is ignored rather than equipped.
+- [ ] Each relic slot offers four tiers (hero levels 1 / 5 / 10 / 16). A cache or boss hoard opened at a higher level binds the stronger tier and replaces the lower one in that slot instead of adding a sixth relic.
+- [ ] Only the best owned tier per slot counts toward power, ward, health and mana; the paper-doll and satchel still show the relic's tier label.
+- [ ] Reaching a new relic tier (5, 10, 16) adds a "new relic tier" line to the level-up toast.
+
+### Inventory, drag-and-drop and hover
+
+- [ ] The satchel is a fixed 20-slot grid with holes; items keep the exact slot they were placed in instead of collapsing to the left.
+- [ ] Dragging an item shows a native drag preview with its icon and name, and the source slot dims while it is held.
+- [ ] Dropping an item on an occupied slot swaps the two stacks; dropping on an empty slot moves it; dropping outside the grid cancels cleanly.
+- [ ] Emptying a stack (using the last potion) leaves a hole rather than shifting the rest of the pack.
+- [ ] Hovering a satchel item, an equipped relic, an armory weapon or an off-hand updates the right-hand DETAILS card with name, tier and stats; leaving the slot restores the default detail.
+- [ ] Manual layout survives quit/continue: `item_order` is written to the save, and an older save without it still loads in the default order.
+- [ ] Clicking a grid slot still uses the item; drag and click do not double-fire.
+
+### Ambiance and the hero
+
+- [ ] The overworld sun drifts slowly, the ambient light breathes, and every lamp, brazier and forge flickers on its own phase.
+- [ ] A field of dust motes follows the camera in the Reach and in the dungeon; motes wrap around the lens instead of popping at the edge of the shot.
+- [ ] Entering the Under-Reach darkens the surface sun and fog without the ambiance director undimming the crypt; climbing out restores the daylight.
+- [ ] Dungeon torches, sconces and braziers spawned after the floor is built still flicker, and freed lights are dropped without errors.
+- [ ] Scripted lights keep their own animation: opening a cache flares its glow, a spent rune pulses and fades, and an arming trap lights up without the ambiance flicker fighting it.
+- [ ] Extra fireflies/pollen drift over the town, gate road, barrows and crown; butterflies and falling leaves read around the field's dead trees.
+- [ ] The hero has a soft contact shadow, a filled neck seam, a collar with brass trim and shoulder studs, and metal/leather catch a subtle clearcoat highlight.
+- [ ] Rim lighting keeps the hero legible against the new fog in all five outfits; no outfit clips through the collar or shadow.
+- [ ] The world remains deterministic: reloading the same save lays out the same town, monsters and loot.
 
 ### Camera, settings and optional sound
 

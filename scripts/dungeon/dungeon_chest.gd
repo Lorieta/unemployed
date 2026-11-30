@@ -164,6 +164,8 @@ func _build() -> void:
 	_light.light_energy = 0.72
 	_light.omni_range = 4.2
 	_light.position = Vector3(0.0, 0.95, 0.05)
+	# The cache runs its own open/flare animation; keep the ambiance director off it.
+	_light.add_to_group("scripted_light")
 	add_child(_light)
 
 	# Solid enough to feel like a real cache, short enough to step around.

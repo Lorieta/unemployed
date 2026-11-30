@@ -818,6 +818,7 @@ func _build_barrows() -> void:
 			bone_bar.rotation.y = _rng.randf() * TAU
 	_firefly_swarm(root, arena + Vector3(0.0, 1.2, 0.0), 10, 6.0, Color(0.55, 0.85, 1.0))
 	_firefly_swarm(root, Vector3(-10.0, 1.0, -122.0), 8, 5.0, Color(1.0, 0.5, 0.2))
+	_firefly_swarm(root, Vector3(-4.0, 1.0, -130.0), 8, 6.5, Color(0.62, 0.9, 1.0))
 
 	# --- Second detail pass -------------------------------------------------
 	# A grave road: paired leaning markers and cold lanterns line the way from
@@ -1026,6 +1027,7 @@ func _build_hollow_crown() -> void:
 		bone_bar.rotation.y = _rng.randf() * TAU
 	_firefly_swarm(root, arena + Vector3(0.0, 1.3, 0.0), 12, 7.0, Color(1.0, 0.48, 0.18))
 	_firefly_swarm(root, Vector3(-17.0, 1.0, -182.0), 8, 6.0, Color(0.85, 0.42, 1.0))
+	_firefly_swarm(root, Vector3(-4.0, 1.0, -180.0), 10, 7.0, Color(1.0, 0.55, 0.22))
 
 	# Horizon-side spires so the far end of the land reads as a skyline, not a
 	# wall of nothing.
@@ -1900,6 +1902,12 @@ func _build_environment_details() -> void:
 	_firefly_swarm(root, Vector3(0.0, 0.0, -96.0), 16, 8.0, Color(0.62, 1.0, 0.6))
 	_firefly_swarm(root, Vector3(-14.0, 0.0, -62.0), 10, 5.5, Color(0.85, 0.95, 0.5))
 	_firefly_swarm(root, Vector3(0.0, 0.0, 14.0), 9, 6.0, Color(0.95, 0.9, 0.55))
+	# A second wave of air: warm pollen over the market, cold spores at the
+	# barrow threshold and violet ash-motes where the Hollow Crown begins.
+	_firefly_swarm(root, Vector3(-9.5, 0.0, 4.5), 10, 6.5, Color(1.0, 0.86, 0.48))
+	_firefly_swarm(root, Vector3(10.0, 0.0, 6.0), 8, 5.5, Color(1.0, 0.9, 0.62))
+	_firefly_swarm(root, Vector3(-4.0, 0.0, -111.0), 9, 6.0, Color(1.0, 0.5, 0.2))
+	_firefly_swarm(root, Vector3(-4.0, 0.0, -160.0), 11, 7.5, Color(0.82, 0.45, 1.0))
 
 func _firefly_swarm(parent: Node3D, position: Vector3, count: int, area: float, color: Color) -> void:
 	var swarm := FIREFLIES.new()
@@ -1950,6 +1958,7 @@ func _build_life_details() -> void:
 	for swarm_spot in [
 		Vector3(0.0, 0.0, 15.0), Vector3(-12.0, 0.0, 14.0),
 		Vector3(10.0, 0.0, -1.5), Vector3(-4.0, 0.0, -42.0),
+		Vector3(-7.0, 0.0, -58.0), Vector3(20.5, 0.0, -82.0),
 	]:
 		var butterflies := BUTTERFLIES.new()
 		butterflies.butterfly_count = 6
@@ -1960,6 +1969,7 @@ func _build_life_details() -> void:
 	for tree_spot in [
 		Vector3(-21.0, 0.0, 18.0), Vector3(23.0, 0.0, 20.0), Vector3(25.0, 0.0, 7.0),
 		Vector3(-16.0, 0.0, -13.5), Vector3(8.0, 0.0, 31.0),
+		Vector3(23.5, 0.0, -89.0), Vector3(-18.0, 0.0, -40.0),
 	]:
 		var leaves := FALLING_LEAVES.new()
 		leaves.leaf_count = 8
