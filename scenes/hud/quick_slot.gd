@@ -22,8 +22,12 @@ const OUTLINE := Color(0.035, 0.028, 0.02, 0.95)
 @export var hotkey := ""
 @export var stack := 0
 @export var selected := false
-## Skill slots accept right-click assignment; inventory slots leave this false.
+## Skill and quick-item slots accept right-click assignment; inventory slots
+## leave this false.
 @export var assignable := false
+## Shown while the slot is empty. Skill slots point at the library, item slots
+## tell the player to drag a consumable out of the satchel.
+@export var empty_tooltip := "Empty skill slot.  Right-click to open the skill library, or press K."
 ## Inventory and armory slots set a payload dictionary to become draggable.
 var drag_payload: Variant = null
 ## Grid slots accept drops so the player can arrange the satchel by hand.
@@ -135,7 +139,7 @@ func is_empty() -> bool:
 
 func _tooltip() -> String:
 	if is_empty():
-		return "Empty skill slot.  Right-click to open the skill library, or press K."
+		return empty_tooltip
 	return item_name
 
 func _update_stack_label() -> void:

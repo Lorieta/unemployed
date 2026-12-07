@@ -154,6 +154,24 @@ stay deterministic.
 - [ ] Manual layout survives quit/continue: `item_order` is written to the save, and an older save without it still loads in the default order.
 - [ ] Clicking a grid slot still uses the item; drag and click do not double-fire.
 
+### Quick item slots (6-0)
+
+- [ ] Item slots 6-0 start empty on a new game and on any older save that has no `item_slots` entry.
+- [ ] Opening the satchel shows a **QUICK BAR · 6-0** strip; dragging a consumable from the grid onto a socket assigns it and shows its icon plus live stack count.
+- [ ] Assigning an item that already sits in another socket vacates the first one, so each consumable has one home.
+- [ ] Right-clicking a quick socket clears it and restores the empty-slot hint.
+- [ ] Clicking a socket (or pressing 6-0) uses the item; a full bar, an empty socket or a zero stack does not start the cooldown.
+- [ ] The satchel mirror and the HUD quick bar stay in sync; a stack that drops to zero shows ×0 instead of clearing the assignment.
+- [ ] Quick assignments persist through quit/continue via `item_slots`, and reloading keeps the same five sockets.
+
+### Combat feel and effects
+
+- [ ] Melee swings, Earth Splitter's furrow and projectile hits throw a brief spray of coloured sparks at the point of impact.
+- [ ] Walking and sprinting kick small dust puffs at the planted foot; landing from a jump or ledge throws a radial burst scaled by fall speed.
+- [ ] Taking a blow shakes the camera (harder hits shake more) and blooms a red rim at the screen edges that fades back into the normal vignette.
+- [ ] Toasts fade and slide into place, and overlays (inventory, journal, skills, map, settings) scale and fade in and out.
+- [ ] The hero blinks at irregular intervals, and drawing a weapon or off-hand springs it into the hand instead of popping.
+
 ### Ambiance and the hero
 
 - [ ] The overworld sun drifts slowly, the ambient light breathes, and every lamp, brazier and forge flickers on its own phase.

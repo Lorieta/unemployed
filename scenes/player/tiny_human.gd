@@ -468,6 +468,8 @@ var _upper_leg_length := 0.0
 var _lower_leg_length := 0.0
 var _foot_drop := 0.0
 var _walk_phase := 0.0
+var _last_step_index := 0
+var _was_grounded := true
 var _move_blend := 0.0
 var _idle_time := 0.0
 
@@ -580,6 +582,7 @@ func _ready() -> void:
 		_offhand_rest[id] = {
 			"position": node.position,
 			"basis": node.transform.basis,
+			"scale": node.scale,
 		}
 	_offhand_bob = randf() * TAU
 	if _bow_string != null:
@@ -645,7 +648,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= gravity * delta
 
+	var fall_speed := -velocity.y
 	move_and_slide()
+
+	# A landing kick: only when the hero was airborne last frame and came down
+	# with real speed, so walking down a slope never puffs dust.
+	var grounded := is_on_floor()
+	if grounded and not _was_grounded and fall_speed > 2.2:
+		_spawn_landing_dust(clampf(fall_speed / 14.0, 0.3, 1.0))
+	_was_grounded = grounded
 
 	if allow_fall_rescue and global_position.y < -5.0:
 		global_position = _spawn_position
@@ -731,6 +742,12 @@ func equip_weapon(weapon_id: String) -> bool:
 	_carry_blend = minf(_carry_blend, 0.30)
 	_offhand_carry_blend = minf(_offhand_carry_blend, 0.30)
 	_apply_weapon_visibility()
+	# A quick draw pop: the new weapon springs up from a compressed scale as the
+	# hand swings into the carry pose. The carry solver never writes scale.
+	var drawn := _combat_nodes.get(weapon_id) as Node3D
+	if drawn != null:
+		var rest: Dictionary = _weapon_rest.get(weapon_id, {})
+		_pop_in(drawn, rest.get("scale", drawn.scale))
 	update_trail_tip()
 	weapon_changed.emit(equipped_weapon)
 	return true
@@ -746,8 +763,19 @@ func equip_offhand(offhand_id: String) -> bool:
 	equipped_offhand = offhand_id
 	_offhand_carry_blend = minf(_offhand_carry_blend, 0.30)
 	_apply_offhand_visibility()
+	var drawn := _offhand_nodes.get(offhand_id) as Node3D
+	if drawn != null:
+		var rest: Dictionary = _offhand_rest.get(offhand_id, {})
+		_pop_in(drawn, rest.get("scale", drawn.scale))
 	offhand_changed.emit(equipped_offhand)
 	return true
+
+## Springy scale-in used when a weapon or off-hand is drawn from rest.
+func _pop_in(node: Node3D, target: Vector3) -> void:
+	node.scale = target * 0.68
+	var tween := create_tween()
+	tween.tween_property(node, "scale", target, 0.26) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func offhand_in_use() -> bool:
 	return equipped_weapon != "bow" and equipped_weapon != "kitsune"
@@ -1284,6 +1312,8 @@ func _melee_strike(reach: float, damage: float, min_dot: float, poison_damage :=
 	var forward := -global_transform.basis.z
 	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("melee")
 	var lingering := (poison_damage + (_weapon_power + _buff_power) * 0.25) * offhand_damage_multiplier("melee")
+	var spark_at := Vector3.ZERO
+	var struck := false
 	for candidate in _hostiles():
 		if not is_instance_valid(candidate) or not candidate.has_method("take_damage"):
 			continue
@@ -1299,13 +1329,21 @@ func _melee_strike(reach: float, damage: float, min_dot: float, poison_damage :=
 		candidate.take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
 		if poison_damage > 0.0 and candidate.has_method("apply_poison"):
 			candidate.call("apply_poison", lingering, poison_duration, global_position)
+		if not struck:
+			struck = true
+			var hit_node := candidate as Node3D
+			spark_at = hit_node.global_position + Vector3(0.0, 0.9, 0.0) if hit_node != null else global_position + forward * 0.8
 		enemy_hit.emit(candidate, dealt)
+	if struck:
+		_spawn_impact_sparks(spark_at)
 
 ## Earth Splitter's furrow: a committed straight line ahead of the hero, hit by
 ## length and width rather than a facing cone.
 func _line_strike(length: float, width: float, damage: float) -> void:
 	var forward := _aim_direction()
 	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("melee")
+	var spark_at := Vector3.ZERO
+	var struck := false
 	for candidate in _hostiles():
 		if not is_instance_valid(candidate) or not candidate is Node3D:
 			continue
@@ -1319,9 +1357,15 @@ func _line_strike(length: float, width: float, damage: float) -> void:
 		var lateral := (offset - forward * along).length()
 		if lateral > width * 0.5:
 			continue
-		(candidate as Node3D).take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+		var hit_node := candidate as Node3D
+		hit_node.take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+		if not struck:
+			struck = true
+			spark_at = hit_node.global_position + Vector3(0.0, 0.9, 0.0)
 		enemy_hit.emit(candidate, dealt)
 	_spawn_furrow(length, width)
+	if struck:
+		_spawn_impact_sparks(spark_at, Color(0.95, 0.66, 0.3))
 
 ## The visual half of Earth Splitter: a torn earthen seam that flares and fades.
 func _spawn_furrow(length: float, width: float) -> void:
@@ -1760,6 +1804,116 @@ func _spawn_dust_burst(length: float, width: float) -> void:
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.55)
 		tween.chain().tween_callback(puff.queue_free)
 
+## A short-lived spray of hot sparks where a blade or spell connects. The
+## streaks read as a bright accent against the muted world, then vanish.
+func _spawn_impact_sparks(point: Vector3, color := Color(1.0, 0.78, 0.42)) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.028, 0.028, 0.085)
+	for i in 8:
+		var spark := MeshInstance3D.new()
+		spark.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = 2.2
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		spark.material_override = material
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(spark)
+		spark.global_position = point
+		spark.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), 0.0)
+		var dir := Vector3(
+			randf_range(-1.0, 1.0),
+			randf_range(0.15, 1.0),
+			randf_range(-1.0, 1.0)
+		).normalized()
+		var reach := point + dir * randf_range(0.35, 0.8)
+		var tween := spark.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(spark, "global_position", reach, 0.20) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(spark, "scale", Vector3.ONE * 0.2, 0.24)
+		tween.tween_property(material, "albedo_color:a", 0.0, 0.26)
+		tween.chain().tween_callback(spark.queue_free)
+
+## Two soft puffs kicked up at each footfall. Sized by gait so a sprint throws a
+## little more ground than a quiet walk.
+func _spawn_footstep_dust(at: Vector3, strength := 1.0) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.11 * strength
+	mesh.height = 0.22 * strength
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	for i in 2:
+		var puff := MeshInstance3D.new()
+		puff.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.52, 0.45, 0.34, 0.5)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = 1.0
+		puff.material_override = material
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(puff)
+		var spot := at + Vector3(
+			randf_range(-0.12, 0.12),
+			randf_range(0.02, 0.09),
+			randf_range(-0.12, 0.12)
+		)
+		puff.global_position = spot
+		puff.scale = Vector3.ONE * randf_range(0.6, 1.0)
+		var tween := puff.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(puff, "scale", Vector3.ONE * randf_range(1.8, 2.5), 0.42)
+		tween.tween_property(puff, "global_position", spot + Vector3(
+			randf_range(-0.1, 0.1), 0.28, randf_range(-0.1, 0.1)), 0.42)
+		tween.tween_property(material, "albedo_color:a", 0.0, 0.42)
+		tween.chain().tween_callback(puff.queue_free)
+
+## A radial burst when the hero drops from a jump or ledge, spread by impact
+## speed so a heavy fall lands with a proper ring of dust.
+func _spawn_landing_dust(strength: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.13
+	mesh.height = 0.26
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var count := 7
+	for i in count:
+		var puff := MeshInstance3D.new()
+		puff.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.48, 0.42, 0.32, 0.6)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = 1.0
+		puff.material_override = material
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(puff)
+		var angle := TAU * float(i) / float(count)
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var spot := global_position + dir * 0.18
+		spot.y = 0.06
+		puff.global_position = spot
+		puff.scale = Vector3.ONE * randf_range(0.5, 0.8)
+		var tween := puff.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(
+			puff, "global_position",
+			spot + dir * (0.7 + 0.4 * strength) + Vector3(0.0, 0.18, 0.0), 0.5)
+		tween.tween_property(puff, "scale", Vector3.ONE * randf_range(1.6, 2.2), 0.5)
+		tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
+		tween.chain().tween_callback(puff.queue_free)
+
 ## The storm's promise: a faint ring burned onto the marked ground while the
 ## lightning gathers, then hammered by the strike itself.
 func _spawn_ground_mark(point: Vector3, radius: float, duration: float) -> void:
@@ -1877,6 +2031,9 @@ func _projectile_color(kind: String) -> Color:
 
 func _on_projectile_hit(target: Node, amount: float) -> void:
 	enemy_hit.emit(target, amount)
+	var hit_node := target as Node3D
+	if hit_node != null:
+		_spawn_impact_sparks(hit_node.global_position + Vector3(0.0, 0.9, 0.0), Color(0.98, 0.86, 0.5))
 
 func _find_nearest_dummy(max_range: float) -> Node3D:
 	var best: Node3D = null
@@ -1967,6 +2124,15 @@ func _animate(delta: float) -> void:
 	var stride := maxf(stride_length * float(body_pose["stride"]), 0.35)
 	if horizontal_speed > 0.05:
 		_walk_phase = fmod(_walk_phase + TAU * (horizontal_speed / stride) * delta, TAU)
+		# A half cycle is one footfall. Alternate the kick to the planted side.
+		var step_index := int(_walk_phase / PI)
+		if step_index != _last_step_index:
+			_last_step_index = step_index
+			if is_on_floor():
+				var side := global_transform.basis.x * (0.09 if step_index % 2 == 0 else -0.09)
+				_spawn_footstep_dust(global_position + side, clampf(_move_blend, 0.45, 1.1))
+	else:
+		_last_step_index = int(_walk_phase / PI)
 
 	var swing := sin(_walk_phase)
 	var idle_weight := 1.0 - clampf(amp, 0.0, 1.0)

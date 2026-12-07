@@ -30,8 +30,14 @@ extends Camera3D
 @export var collision_mask := 1
 @export var lock_mouse := true
 @export var look_ahead := 0.0
+## Trauma-based screen shake. Add trauma on a hit; the offset falls off as the
+## square of the remaining trauma so a big blow thumps and a light one taps.
+@export var shake_strength := 0.20
+@export var shake_decay := 1.9
 
 var _target: Node3D
+var _trauma := 0.0
+var _shake_time := 0.0
 var _yaw := 0.0
 var _pitch := -25.0
 var _target_yaw := 0.0
@@ -70,6 +76,12 @@ func _ui_active() -> bool:
 ## Lets the settings page tune mouse look without editing the scene.
 func set_sensitivity_scale(scale: float) -> void:
 	_sensitivity_scale = clampf(scale, 0.25, 2.5)
+
+## Called by the HUD when a blow lands or is taken. Trauma accumulates and is
+## clamped, so a flurry of hits reads as one sustained rumble rather than a
+## stack of disconnected jolts.
+func add_trauma(amount: float) -> void:
+	_trauma = clampf(_trauma + maxf(0.0, amount), 0.0, 1.0)
 
 func get_sensitivity_scale() -> float:
 	return _sensitivity_scale
@@ -129,6 +141,12 @@ func _process(delta: float) -> void:
 
 	# Never let the lens dip below the local floor (surface or dungeon).
 	next_pos.y = maxf(next_pos.y, target_pos.y + 0.32)
+	_shake_time += delta
+	var shake := _trauma * _trauma
+	if shake > 0.0001:
+		var t := _shake_time
+		next_pos += Vector3(sin(t * 43.0), sin(t * 57.0 + 1.3), sin(t * 71.0 + 2.1)) \
+			* shake_strength * shake
 	global_position = next_pos
 
 	# Look at the hero with a little smoothing of its own.
@@ -136,6 +154,10 @@ func _process(delta: float) -> void:
 	_look_target = _look_target.lerp(focus, look_follow)
 	if global_position.distance_squared_to(_look_target) > 0.0004:
 		look_at(_look_target, Vector3.UP)
+	if shake > 0.0001:
+		# A touch of camera roll sells the impact without spinning the view.
+		rotate_object_local(Vector3.BACK, sin(_shake_time * 49.0) * 0.030 * shake)
+	_trauma = maxf(0.0, _trauma - shake_decay * delta)
 
 	# Make character face the camera's horizontal direction.
 	if _target.has_method("set_camera_yaw"):

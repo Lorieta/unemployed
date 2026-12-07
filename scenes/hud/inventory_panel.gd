@@ -12,6 +12,9 @@ signal offhand_selected(offhand_id: String)
 signal item_used(item_id: String)
 ## Emitted after the player drags items into a new arrangement.
 signal order_changed
+## Emitted when the player assigns or clears one of the five quick consumable
+## slots (6-0). The HUD owns the authoritative copy and mirrors it back.
+signal quick_slots_changed(items: Array)
 
 const QUICK_SLOT := preload("res://scenes/hud/quick_slot.tscn")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
@@ -40,6 +43,8 @@ const COLOR_GOLD := Color(0.84, 0.7, 0.4, 1.0)
 const COLOR_GOLD_BRIGHT := Color(0.97, 0.86, 0.58, 1.0)
 
 const GRID_SLOTS := 20
+const QUICK_SLOT_COUNT := 5
+const QUICK_KEYS := ["6", "7", "8", "9", "0"]
 const EQUIPMENT_START_Y := 0.0
 const EQUIPMENT_ROW_HEIGHT := 62.0
 const ARMORY_START_Y := 0.0
@@ -109,6 +114,8 @@ var _equipment_slots: Array[QuickSlot] = []
 var _equipment_names: Array[Label] = []
 var _equipment_types: Array[Label] = []
 var _item_slots: Array[QuickSlot] = []
+var _quick_slots: Array[QuickSlot] = []
+var _quick_items: Array[String] = ["", "", "", "", ""]
 var _main_hand_slot: QuickSlot
 var _main_hand_name: Label
 var _main_hand_type: Label
@@ -139,6 +146,7 @@ func _ready() -> void:
 	_pad_grid()
 	_build_equipment()
 	_build_items()
+	_build_quick_slots()
 	_build_armory()
 	_build_offhands()
 	$Panel/ItemCount.text = "%d / %d" % [_item_count(), GRID_SLOTS]
@@ -279,6 +287,128 @@ func _build_items() -> void:
 			slot.tooltip_text = "Empty satchel slot.  Drop an item here to arrange your pack."
 		grid.add_child(slot)
 		_item_slots.append(slot)
+
+## The mirrored action bar. Item slots 6-0 begin empty and are filled by hand:
+## drag a consumable out of the satchel onto a socket, or right-click to clear.
+func _build_quick_slots() -> void:
+	var row: HBoxContainer = $Panel/QuickRow
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	_quick_slots.clear()
+	for i in QUICK_SLOT_COUNT:
+		var slot := QUICK_SLOT.instantiate() as QuickSlot
+		slot.accepts_drop = true
+		slot.assignable = true
+		slot.hotkey = QUICK_KEYS[i]
+		slot.empty_tooltip = "Quick slot %s.  Drag a consumable here from the satchel.  Right-click to clear." % QUICK_KEYS[i]
+		slot.item_dropped.connect(_on_quick_drop.bind(i))
+		slot.assign_requested.connect(_on_quick_clear.bind(i))
+		slot.activated.connect(_on_quick_slot_used.bind(i))
+		slot.hover_started.connect(_on_quick_hover.bind(i))
+		slot.hover_ended.connect(_on_slot_hover_end)
+		row.add_child(slot)
+		_quick_slots.append(slot)
+	_refresh_quick_slots()
+
+func set_quick_items(items: Array) -> void:
+	for i in QUICK_SLOT_COUNT:
+		_quick_items[i] = str(items[i]) if i < items.size() else ""
+	_refresh_quick_slots()
+
+func get_quick_items() -> Array:
+	return _quick_items.duplicate()
+
+## Public view of the shared item table, so the HUD can name and icon an assigned
+## quick item without duplicating the definitions.
+func get_item_definition(item_id: String) -> Dictionary:
+	return _definition_for(item_id)
+
+func _refresh_quick_slots() -> void:
+	for i in mini(QUICK_SLOT_COUNT, _quick_slots.size()):
+		var slot := _quick_slots[i] as QuickSlot
+		var item_id := _quick_items[i]
+		if item_id.is_empty():
+			slot.clear_item()
+			slot.tooltip_text = slot.empty_tooltip
+			continue
+		var definition := _definition_for(item_id)
+		if definition.is_empty():
+			_quick_items[i] = ""
+			slot.clear_item()
+			slot.tooltip_text = slot.empty_tooltip
+			continue
+		var count := get_item_count(item_id)
+		slot.set_item(definition["icon"], str(definition["name"]), count)
+		slot.tooltip_text = "%s  ·  ×%d\nClick to use  ·  right-click to clear this quick slot." % [
+			str(definition["name"]), count,
+		]
+
+func _on_quick_drop(data: Variant, index: int) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var payload: Dictionary = data
+	if str(payload.get("origin", "")) != "inventory" or str(payload.get("kind", "")) != "item":
+		return
+	var item_id := str(payload.get("id", ""))
+	if item_id.is_empty() or _definition_for(item_id).is_empty():
+		return
+	_assign_quick_item(index, item_id)
+
+func _assign_quick_item(index: int, item_id: String) -> void:
+	if index < 0 or index >= QUICK_SLOT_COUNT:
+		return
+	# One home per item: moving it onto a second socket vacates the first.
+	for i in QUICK_SLOT_COUNT:
+		if i != index and _quick_items[i] == item_id:
+			_quick_items[i] = ""
+	_quick_items[index] = item_id
+	_refresh_quick_slots()
+	quick_slots_changed.emit(get_quick_items())
+
+func _on_quick_clear(index: int) -> void:
+	if index < 0 or index >= QUICK_SLOT_COUNT:
+		return
+	if _quick_items[index].is_empty():
+		return
+	_quick_items[index] = ""
+	_refresh_quick_slots()
+	quick_slots_changed.emit(get_quick_items())
+
+func _on_quick_slot_used(index: int) -> void:
+	if index < 0 or index >= QUICK_SLOT_COUNT:
+		return
+	var item_id := _quick_items[index]
+	if item_id.is_empty():
+		_item_hint.text = "This quick slot is empty.  Drag a consumable here from the satchel."
+		return
+	if get_item_count(item_id) <= 0:
+		_item_hint.text = "You have no %s left." % get_item_display_name(item_id).to_lower()
+		return
+	item_used.emit(item_id)
+
+func _on_quick_hover(index: int) -> void:
+	if index < 0 or index >= QUICK_SLOT_COUNT:
+		return
+	var item_id := _quick_items[index]
+	if item_id.is_empty():
+		_show_detail(
+			"Quick Slot %s" % QUICK_KEYS[index],
+			"ACTION BAR  ·  EMPTY",
+			"DRAG A CONSUMABLE HERE",
+			"Assign potions, tonics, torches or scrolls to slots 6-0. Click the socket to use it in the field, or right-click to clear it."
+		)
+		return
+	var definition := _definition_for(item_id)
+	var count := get_item_count(item_id)
+	_show_detail(
+		str(definition.get("name", item_id)),
+		"QUICK SLOT %s  ·  ×%d" % [QUICK_KEYS[index], count],
+		"CLICK TO USE   ·   RIGHT-CLICK TO CLEAR",
+		str(definition.get("description", ""))
+	)
+	if not str(definition.get("description", "")).is_empty():
+		_item_hint.text = str(definition["description"])
 
 func _build_armory() -> void:
 	var parent: Control = $Panel/ArmoryRows
@@ -514,6 +644,7 @@ func consume_item(item_id: String) -> bool:
 			if count - 1 > 1:
 				suffix = "  ×%d" % (count - 1)
 			_item_slots[i].tooltip_text = "%s%s" % [str(entry["name"]), suffix]
+		_refresh_quick_slots()
 		return true
 	return false
 
@@ -642,6 +773,7 @@ func set_gold(value: int) -> void:
 
 func refresh_counts() -> void:
 	$Panel/ItemCount.text = "%d / %d" % [_item_count(), GRID_SLOTS]
+	_refresh_quick_slots()
 
 # ---------------------------------------------------------------------------
 # Grid helpers: the satchel is a fixed 20-slot grid with null holes.

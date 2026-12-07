@@ -111,6 +111,8 @@ const PALETTES := {
 	},
 }
 
+const BLINK_DURATION := 0.16
+
 const CAPE_SCALES := {
 	"sword": Vector3(1.0, 1.0, 1.0),
 	"bow": Vector3(0.94, 0.92, 1.0),
@@ -143,6 +145,12 @@ var _hair_light: Array[MeshInstance3D] = []
 var _tail_root: Node3D
 var _tail_segments: Array[Node3D] = []
 var _tail_time := 0.0
+
+## Eye meshes and their authored scales, so a blink can squash them in Y and
+## then restore them exactly.
+var _eye_parts: Array = []
+var _blink_cooldown := 2.4
+var _blink_timer := 0.0
 
 var _current_outfit := ""
 
@@ -418,10 +426,12 @@ func _build_common_head() -> void:
 
 	for side in [-1.0, 1.0]:
 		var x: float = 0.073 * side
-		_sphere(_head, 0.048, Vector3(x, 0.178, -0.177), _mat["eye_white"], Vector3(1.0, 1.18, 0.42))
-		_sphere(_head, 0.026, Vector3(x, 0.176, -0.195), _mat["iris"], Vector3(1.0, 1.12, 0.36))
-		_sphere(_head, 0.014, Vector3(x, 0.174, -0.204), _mat["pupil"], Vector3(1.0, 1.15, 0.30))
-		_sphere(_head, 0.008, Vector3(x - 0.008, 0.190, -0.211), _mat["eye_white"], Vector3(1.0, 1.0, 0.30))
+		var eye_white := _sphere(_head, 0.048, Vector3(x, 0.178, -0.177), _mat["eye_white"], Vector3(1.0, 1.18, 0.42))
+		var iris := _sphere(_head, 0.026, Vector3(x, 0.176, -0.195), _mat["iris"], Vector3(1.0, 1.12, 0.36))
+		var pupil := _sphere(_head, 0.014, Vector3(x, 0.174, -0.204), _mat["pupil"], Vector3(1.0, 1.15, 0.30))
+		var glint := _sphere(_head, 0.008, Vector3(x - 0.008, 0.190, -0.211), _mat["eye_white"], Vector3(1.0, 1.0, 0.30))
+		for part in [eye_white, iris, pupil, glint]:
+			_eye_parts.append({"node": part, "base": part.scale})
 		_hair_box(Vector3(0.068, 0.018, 0.016), Vector3(x, 0.252, -0.178), Vector3(0.0, 0.0, -0.16 * side))
 		_sphere(_head, 0.024, Vector3(x * 1.55, 0.108, -0.166), _mat["mouth"], Vector3(1.0, 0.55, 0.25))
 
@@ -907,7 +917,29 @@ func _build_tail() -> void:
 		_tail_segments.append(pivot)
 		parent = pivot
 
+## A quick, irregular blink. The eyeballs squash on Y through a half-sine so
+## they close and open smoothly, then snap back to their authored scale.
+func _animate_blink(delta: float) -> void:
+	if _eye_parts.is_empty():
+		return
+	if _blink_timer <= 0.0:
+		_blink_cooldown -= delta
+		if _blink_cooldown <= 0.0:
+			_blink_timer = BLINK_DURATION
+			_blink_cooldown = randf_range(2.0, 5.4)
+		return
+	_blink_timer = maxf(0.0, _blink_timer - delta)
+	var closure := sin(PI * clampf(1.0 - _blink_timer / BLINK_DURATION, 0.0, 1.0))
+	for part in _eye_parts:
+		var node := part["node"] as MeshInstance3D
+		var base: Vector3 = part["base"]
+		node.scale = Vector3(base.x, base.y * (1.0 - 0.9 * closure), base.z)
+	if _blink_timer <= 0.0:
+		for part in _eye_parts:
+			(part["node"] as MeshInstance3D).scale = part["base"]
+
 func _process(delta: float) -> void:
+	_animate_blink(delta)
 	if _tail_root == null or not _tail_root.visible:
 		return
 	_tail_time += delta

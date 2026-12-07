@@ -53,6 +53,8 @@ func _build() -> void:
 	_panel.set("border_color", Color(0.8, 0.65, 0.35, 1.0))
 	_panel.set("top_gem", true)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Scale easing pivots from the middle of the frame, not its top-left corner.
+	_panel.pivot_offset = panel_size * 0.5
 	add_child(_panel)
 
 	_title_label = _make_label(title, Vector2(36.0, 16.0), Vector2(panel_size.x - 120.0, 34.0), 24, PARCHMENT)
@@ -227,8 +229,14 @@ func open() -> void:
 	_kill_tween()
 	visible = true
 	modulate = Color(1.0, 1.0, 1.0, 0.0)
+	# The frame swells into place behind the fade, so opening feels placed
+	# rather than simply switched on.
+	_panel.scale = Vector2(0.965, 0.965)
 	_tween = create_tween()
+	_tween.set_parallel(true)
 	_tween.tween_property(self, "modulate:a", 1.0, 0.15)
+	_tween.tween_property(_panel, "scale", Vector2.ONE, 0.20) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	opened.emit()
 
 func close_panel() -> void:
@@ -236,10 +244,13 @@ func close_panel() -> void:
 		return
 	_kill_tween()
 	_tween = create_tween()
+	_tween.set_parallel(true)
 	_tween.tween_property(self, "modulate:a", 0.0, 0.11)
-	_tween.tween_callback(func() -> void:
+	_tween.tween_property(_panel, "scale", Vector2(0.975, 0.975), 0.11)
+	_tween.chain().tween_callback(func() -> void:
 		visible = false
 		modulate = Color(1.0, 1.0, 1.0, 1.0)
+		_panel.scale = Vector2.ONE
 		closed.emit()
 	)
 

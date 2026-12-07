@@ -120,6 +120,7 @@ func _default_run(character_id: String, character_name: String) -> Dictionary:
 		"gold": 60,
 		"skills": {"1": "", "2": "", "3": "", "4": "", "5": ""},
 		"items": {},
+		"item_slots": ["", "", "", "", ""],
 		"quest_stage": 0,
 		"dummies_hit": 0,
 		"story_stage": 0,
