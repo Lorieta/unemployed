@@ -5,6 +5,8 @@ extends StaticBody3D
 ## Elder Rowan, Mira, Bran, Tomas and the ambient villagers can all share one
 ## script while still reading as individuals.
 
+const OUTLINE_SHADER := preload("res://scenes/world/character_outline.gdshader")
+
 @export var npc_id := "villager"
 @export var display_name := "Townsfolk"
 @export var role := "villager"
@@ -23,6 +25,7 @@ var _name_label: Label3D
 var _lantern_light: OmniLight3D
 var _time := 0.0
 var _marker_state := ""
+var _outline_material: ShaderMaterial
 
 func _ready() -> void:
 	add_to_group("interactable")
@@ -234,7 +237,22 @@ func _material(color: Color, roughness: float, metallic := 0.0, emission := 0.0)
 		material.emission = color
 		material.emission_energy_multiplier = emission
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		material.rim_enabled = true
+		material.rim = 0.18
+		material.rim_tint = 0.55
+		material.next_pass = _outline_pass()
 	return material
+
+## Villagers share one ink pass, matching the hero's contour language.
+func _outline_pass() -> ShaderMaterial:
+	if _outline_material == null:
+		_outline_material = ShaderMaterial.new()
+		_outline_material.shader = OUTLINE_SHADER
+		_outline_material.set_shader_parameter("outline_color", Color(0.04, 0.03, 0.04, 1.0))
+		_outline_material.set_shader_parameter("outline_width", 0.004)
+	return _outline_material
 
 func _mesh(parent: Node3D, mesh_type: String, position: Vector3, material: StandardMaterial3D, size: Vector3) -> MeshInstance3D:
 	var node := MeshInstance3D.new()

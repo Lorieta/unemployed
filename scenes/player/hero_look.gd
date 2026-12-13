@@ -11,6 +11,7 @@ extends Node3D
 ## are touched: every decoration hangs off a node that already animates.
 
 const WEAPON_ORDER := ["sword", "bow", "staff", "dagger", "kitsune"]
+const OUTLINE_SHADER := preload("res://scenes/world/character_outline.gdshader")
 
 ## Per-outfit colours for the shared body, cape and cloth pieces.
 const PALETTES := {
@@ -124,6 +125,7 @@ const CAPE_SCALES := {
 var _mats := {}
 var _mat := {}
 var _groups := {}
+var _outline_material: ShaderMaterial
 
 var _body: Node3D
 var _upper: Node3D
@@ -229,13 +231,19 @@ func _build_materials() -> void:
 func _apply_material_polish(mats: Dictionary) -> void:
 	for key in mats:
 		var material: StandardMaterial3D = mats[key]
-		match str(key):
+		var part := str(key)
+		# Eyes and mouth are too small for a hull line — an outline there would
+		# smear the face, so the ink pass stays on garments, skin and hair.
+		if not (part in ["eye_white", "iris", "pupil", "mouth"]):
+			material.next_pass = _outline_pass()
+		match part:
 			"steel", "brass", "accent":
+				material.specular_mode = BaseMaterial3D.SPECULAR_TOON
 				material.clearcoat_enabled = true
 				material.clearcoat = 0.65
 				material.clearcoat_roughness = 0.18
 				material.rim_enabled = true
-				material.rim = 0.35
+				material.rim = 0.42
 				material.rim_tint = 0.6
 			"leather", "leather_dark", "boot":
 				material.clearcoat_enabled = true
@@ -243,22 +251,33 @@ func _apply_material_polish(mats: Dictionary) -> void:
 				material.clearcoat_roughness = 0.45
 			"hair", "hair_light":
 				material.rim_enabled = true
-				material.rim = 0.24
+				material.rim = 0.30
 				material.rim_tint = 0.7
 			"skin":
 				material.rim_enabled = true
-				material.rim = 0.14
+				material.rim = 0.18
 				material.rim_tint = 0.8
 			"tunic", "tunic_light", "tunic_dark", "cape", "cape_dark", "cloth", "cream", "fur", "pants":
 				material.rim_enabled = true
-				material.rim = 0.16
+				material.rim = 0.22
 				material.rim_tint = 0.55
+
+## A single shared inverted-hull material reused by every garment so the hero
+## keeps one crisp ink contour without a texture or a second mesh.
+func _outline_pass() -> ShaderMaterial:
+	if _outline_material == null:
+		_outline_material = ShaderMaterial.new()
+		_outline_material.shader = OUTLINE_SHADER
+		_outline_material.set_shader_parameter("outline_color", Color(0.03, 0.02, 0.05, 1.0))
+		_outline_material.set_shader_parameter("outline_width", 0.0045)
+	return _outline_material
 
 func _material(color: Color, roughness := 0.9, metallic := 0.0, emission := Color(0, 0, 0, 0), energy := 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
 	material.metallic = metallic
+	material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	if emission.a > 0.0:
 		material.emission_enabled = true
 		material.emission = emission

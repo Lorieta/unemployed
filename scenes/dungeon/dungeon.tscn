@@ -8,25 +8,26 @@
 
 [sub_resource type="Environment" id="Environment_dungeon"]
 background_mode = 1
-background_color = Color(0.008, 0.008, 0.014, 1)
+background_color = Color(0.012, 0.012, 0.022, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.14, 0.15, 0.18, 1)
-ambient_light_energy = 0.4
-tonemap_mode = 2
-tonemap_exposure = 1.05
+ambient_light_color = Color(0.17, 0.18, 0.26, 1)
+ambient_light_energy = 0.52
+tonemap_mode = 3
+tonemap_exposure = 1.12
 glow_enabled = true
-glow_intensity = 0.7
-glow_bloom = 0.1
-glow_hdr_threshold = 0.85
+glow_intensity = 0.85
+glow_bloom = 0.14
+glow_blend_mode = 1
+glow_hdr_threshold = 0.78
 glow_hdr_scale = 2.0
 fog_enabled = true
-fog_light_color = Color(0.02, 0.024, 0.03, 1)
-fog_light_energy = 0.6
-fog_density = 0.03
+fog_light_color = Color(0.05, 0.06, 0.1, 1)
+fog_light_energy = 0.7
+fog_density = 0.025
 adjustment_enabled = true
-adjustment_brightness = 1.0
-adjustment_contrast = 1.1
-adjustment_saturation = 1.05
+adjustment_brightness = 1.03
+adjustment_contrast = 1.12
+adjustment_saturation = 1.12
 
 [node name="Dungeon" type="Node3D"]
 script = ExtResource("1_manager")
@@ -36,8 +37,8 @@ environment = SubResource("Environment_dungeon")
 
 [node name="Ambient" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.8776, 0, -0.4794, -0.35996, 0.66, -0.6589, 0.31641, 0.751, 0.5792, 0, 26, 0)
-light_color = Color(0.6, 0.68, 0.85, 1)
-light_energy = 0.22
+light_color = Color(0.62, 0.68, 0.9, 1)
+light_energy = 0.3
 shadow_enabled = false
 
 [node name="Player" parent="." instance=ExtResource("2_player")]

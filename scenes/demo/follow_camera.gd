@@ -20,8 +20,11 @@ extends Camera3D
 @export var zoom_smoothing := 10.0
 @export var mouse_sensitivity := 0.003
 @export var vertical_sensitivity := 0.002
-@export var min_pitch := -60.0
-@export var max_pitch := 45.0
+## Pitch is measured as the camera's height above the hero: a positive value
+## lifts the lens and looks down, a negative one drops it and looks up.
+@export var start_pitch := 12.0
+@export var min_pitch := -38.0
+@export var max_pitch := 62.0
 @export var min_zoom := 2.2
 @export var max_zoom := 9.0
 @export var zoom_step := 0.55
@@ -29,7 +32,13 @@ extends Camera3D
 @export var collision_margin := 0.34
 @export var collision_mask := 1
 @export var lock_mouse := true
-@export var look_ahead := 0.0
+## Seconds of hero velocity the focus point leads by. Keeps a sprint framed
+## instead of letting the hero slide to the edge of the screen.
+@export var look_ahead := 0.14
+## Extra field of view at full sprint. The rig eases into it so the speed reads
+## as motion rather than a snap.
+@export var sprint_fov_kick := 7.0
+@export var fov_smoothing := 6.0
 ## Trauma-based screen shake. Add trauma on a hit; the offset falls off as the
 ## square of the remaining trauma so a big blow thumps and a light one taps.
 @export var shake_strength := 0.20
@@ -39,14 +48,15 @@ var _target: Node3D
 var _trauma := 0.0
 var _shake_time := 0.0
 var _yaw := 0.0
-var _pitch := -25.0
+var _pitch := 0.0
 var _target_yaw := 0.0
-var _target_pitch := -25.0
+var _target_pitch := 0.0
 var _distance := 4.8
 var _target_distance := 4.8
 var _look_target := Vector3.ZERO
 var _camera_offset := Vector3.ZERO
 var _sensitivity_scale := 1.0
+var _base_fov := 70.0
 var _exclude: Array[RID] = []
 
 func _ready() -> void:
@@ -60,10 +70,13 @@ func _ready() -> void:
 	# Initialize yaw from target
 	_yaw = _target.rotation.y
 	_target_yaw = _yaw
+	_pitch = start_pitch
+	_target_pitch = start_pitch
 	_pitch = clampf(_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
 	_target_pitch = _pitch
 	_distance = clampf(camera_distance, min_zoom, max_zoom)
 	_target_distance = _distance
+	_base_fov = fov
 	_look_target = _target.global_position + Vector3(0.0, look_height, 0.0)
 	_cache_excludes()
 
@@ -97,7 +110,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		_target_yaw -= motion.relative.x * mouse_sensitivity * _sensitivity_scale
-		_target_pitch -= motion.relative.y * vertical_sensitivity * _sensitivity_scale
+		# Mouse up must look up: raising the pointer lowers the orbit, so the
+		# pitch value (camera height) decreases rather than increases.
+		_target_pitch += motion.relative.y * vertical_sensitivity * _sensitivity_scale
 		_target_pitch = clampf(_target_pitch, deg_to_rad(min_pitch), deg_to_rad(max_pitch))
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -113,7 +128,15 @@ func _process(delta: float) -> void:
 		return
 
 	var target_pos := _target.global_position
-	var focus := target_pos + Vector3(0.0, look_height, 0.0)
+	var planar_velocity := Vector3.ZERO
+	if _target is CharacterBody3D:
+		var body_velocity: Vector3 = (_target as CharacterBody3D).velocity
+		planar_velocity = Vector3(body_velocity.x, 0.0, body_velocity.z)
+	# Lead the orbit slightly in the direction of travel so a sprint stays
+	# centred in frame instead of pulling away from the lens.
+	var lead := planar_velocity * look_ahead
+	lead = lead.limit_length(1.2)
+	var focus := target_pos + Vector3(0.0, look_height, 0.0) + lead
 
 	# Smooth look angles and zoom independently so the mouse never snaps the
 	# rig and the wheel glides instead of stepping.
@@ -122,6 +145,13 @@ func _process(delta: float) -> void:
 	_pitch = lerpf(_pitch, _target_pitch, turn)
 	_distance = lerpf(_distance, _target_distance, 1.0 - exp(-zoom_smoothing * delta))
 	camera_distance = _distance
+
+	# Widen the lens as the hero picks up speed; the eased kick reads as a
+	# rush of motion without ever distorting a standstill shot.
+	var speed := planar_velocity.length()
+	var sprint := clampf((speed - 3.2) / 2.2, 0.0, 1.0)
+	var target_fov := _base_fov + sprint_fov_kick * sprint
+	fov = lerpf(fov, target_fov, 1.0 - exp(-fov_smoothing * delta))
 
 	# Desired orbit position before collision.
 	var flat := _distance * cos(_pitch)

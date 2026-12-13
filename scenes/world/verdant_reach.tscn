@@ -15,13 +15,13 @@
 [ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="13_ambient"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_reach"]
-sky_top_color = Color(0.19, 0.28, 0.47, 1)
-sky_horizon_color = Color(0.91, 0.63, 0.38, 1)
-sky_curve = 0.14
-ground_bottom_color = Color(0.24, 0.19, 0.14, 1)
-ground_horizon_color = Color(0.76, 0.55, 0.36, 1)
-sun_angle_max = 30.0
-sun_curve = 0.11
+sky_top_color = Color(0.18, 0.34, 0.66, 1)
+sky_horizon_color = Color(0.99, 0.74, 0.47, 1)
+sky_curve = 0.12
+ground_bottom_color = Color(0.22, 0.22, 0.15, 1)
+ground_horizon_color = Color(0.84, 0.62, 0.4, 1)
+sun_angle_max = 24.0
+sun_curve = 0.09
 
 [sub_resource type="Sky" id="Sky_reach"]
 sky_material = SubResource("SkyMaterial_reach")
@@ -30,32 +30,32 @@ sky_material = SubResource("SkyMaterial_reach")
 background_mode = 2
 sky = SubResource("Sky_reach")
 ambient_light_source = 2
-ambient_light_color = Color(0.65, 0.6, 0.55, 1)
-ambient_light_energy = 0.85
-ambient_light_sky_contribution = 0.35
+ambient_light_color = Color(0.72, 0.7, 0.66, 1)
+ambient_light_energy = 0.9
+ambient_light_sky_contribution = 0.45
 tonemap_mode = 3
-tonemap_exposure = 1.04
+tonemap_exposure = 1.08
 tonemap_white = 6.0
 glow_enabled = true
-glow_intensity = 0.55
-glow_strength = 1.0
-glow_bloom = 0.08
-glow_blend_mode = 2
-glow_hdr_threshold = 0.95
+glow_intensity = 0.75
+glow_strength = 1.05
+glow_bloom = 0.12
+glow_blend_mode = 1
+glow_hdr_threshold = 0.85
 glow_hdr_scale = 2.0
 fog_enabled = true
-fog_light_color = Color(0.83, 0.62, 0.44, 1)
-fog_light_energy = 0.8
-fog_sun_scatter = 0.25
-fog_density = 0.004
-fog_aerial_perspective = 0.55
-fog_sky_affect = 0.12
+fog_light_color = Color(0.9, 0.72, 0.55, 1)
+fog_light_energy = 0.9
+fog_sun_scatter = 0.35
+fog_density = 0.0035
+fog_aerial_perspective = 0.7
+fog_sky_affect = 0.1
 fog_height = 0.0
-fog_height_density = 0.008
+fog_height_density = 0.006
 adjustment_enabled = true
-adjustment_brightness = 1.02
-adjustment_contrast = 1.07
-adjustment_saturation = 1.09
+adjustment_brightness = 1.05
+adjustment_contrast = 1.06
+adjustment_saturation = 1.18
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
 render_priority = 0
@@ -81,16 +81,16 @@ environment = SubResource("Environment_reach")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=155995769]
 transform = Transform3D(0.7518057, 0.5246075, -0.3994685, 0, 0.6058201, 0.7956016, 0.65938467, -0.59813786, 0.45545903, 0, 12, 0)
-light_color = Color(1, 0.87, 0.66, 1)
-light_energy = 1.35
+light_color = Color(1, 0.9, 0.72, 1)
+light_energy = 1.4
 shadow_enabled = true
-shadow_blur = 1.4
+shadow_blur = 1.6
 directional_shadow_max_distance = 80.0
 
 [node name="FillLight" type="DirectionalLight3D" parent="." unique_id=1356978116]
 transform = Transform3D(-0.8159128, -0.31261098, 0.48637545, -0.020211762, 0.8561325, 0.5163612, -0.57782185, 0.41147515, -0.70484763, -0.12636006, 0.054728325, 0.034962177)
-light_color = Color(0.66, 0.78, 1, 1)
-light_energy = 0.42
+light_color = Color(0.62, 0.78, 1, 1)
+light_energy = 0.5
 
 [node name="Ground" type="StaticBody3D" parent="." unique_id=132241023]
 

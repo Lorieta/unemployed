@@ -496,6 +496,7 @@ var _attack_active := false
 var _attack_time := 0.0
 var _attack_duration := 0.0
 var _attack_cooldown := 0.0
+var _hit_stop := 0.0
 var _event_flags := {}
 var _wisp_remaining := 0
 var _wisp_timer := 0.0
@@ -1235,6 +1236,13 @@ func attack() -> bool:
 func _update_attack(delta: float) -> void:
 	if not _attack_active:
 		return
+	# A few frames of local hit-stop on contact: the swing, the trail and the
+	# pose all freeze at the moment of impact, then release. This is the single
+	# cheapest way to make a hit feel like it has weight, and it never touches
+	# the global clock or other actors.
+	if _hit_stop > 0.0:
+		_hit_stop = maxf(0.0, _hit_stop - delta)
+		return
 	_attack_time += delta
 	var t := clampf(_attack_time / maxf(_attack_duration, 0.01), 0.0, 1.0)
 	_trigger_attack_event(t)
@@ -1335,7 +1343,25 @@ func _melee_strike(reach: float, damage: float, min_dot: float, poison_damage :=
 			spark_at = hit_node.global_position + Vector3(0.0, 0.9, 0.0) if hit_node != null else global_position + forward * 0.8
 		enemy_hit.emit(candidate, dealt)
 	if struck:
-		_spawn_impact_sparks(spark_at)
+		var spark_color: Color = get_weapon_data().get("trail_color", Color(1.0, 0.78, 0.42, 1.0))
+		_spawn_impact_sparks(spark_at, Color(spark_color.r, spark_color.g, spark_color.b))
+		if _attack_active:
+			_hit_stop = maxf(_hit_stop, _hit_stop_time())
+
+## Heavier weapons hold the impact a beat longer than a dagger flick.
+func _hit_stop_time() -> float:
+	match equipped_weapon:
+		"staff":
+			return 0.09
+		"sword":
+			return 0.065
+		"dagger":
+			return 0.045
+		"kitsune":
+			return 0.055
+		"bow":
+			return 0.05
+	return 0.05
 
 ## Earth Splitter's furrow: a committed straight line ahead of the hero, hit by
 ## length and width rather than a facing cone.
@@ -1949,7 +1975,7 @@ func _spawn_ground_mark(point: Vector3, radius: float, duration: float) -> void:
 
 ## A brief bloom where a shot or spell leaves the hand — small, quick, colored
 ## like the projectile it launches.
-func _spawn_cast_flash(spawn: Vector3, color: Color) -> void:
+func _spawn_cast_flash(spawn: Vector3, color: Color, cast_light := true) -> void:
 	var parent := get_parent()
 	if parent == null or color.a <= 0.01:
 		return
@@ -1977,6 +2003,21 @@ func _spawn_cast_flash(spawn: Vector3, color: Color) -> void:
 	tween.tween_property(flash, "scale", Vector3.ONE * 1.5, 0.22)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.22)
 	tween.chain().tween_callback(flash.queue_free)
+	# A brief point light lets a real cast spill its colour onto the ground
+	# and nearby foes. Cheap arrows skip it so a rain of shots stays light.
+	if not cast_light:
+		return
+	var light := OmniLight3D.new()
+	light.light_color = Color(color.r, color.g, color.b)
+	light.light_energy = 2.4
+	light.omni_range = 4.2
+	light.omni_attenuation = 1.5
+	light.shadow_enabled = false
+	parent.add_child(light)
+	light.global_position = spawn
+	var light_tween := light.create_tween()
+	light_tween.tween_property(light, "light_energy", 0.0, 0.28)
+	light_tween.tween_callback(light.queue_free)
 
 
 func _fire_projectile(kind: String, damage: float, direction_override := Vector3.ZERO, options := {}, color_override := Color(0.0, 0.0, 0.0, 0.0)) -> void:
@@ -2011,7 +2052,7 @@ func _fire_projectile(kind: String, damage: float, direction_override := Vector3
 	if color.a <= 0.01:
 		color = _projectile_color(kind)
 	projectile.configure(kind, direction, target, dealt, color, options)
-	_spawn_cast_flash(spawn, color)
+	_spawn_cast_flash(spawn, color, kind != "arrow" and kind != "rain_arrow")
 
 func _projectile_color(kind: String) -> Color:
 	match kind:
@@ -2495,6 +2536,12 @@ func _animate_weapon(delta: float, t: float, carry: Dictionary, amp: float) -> v
 	var gait := clampf(amp, 0.0, 1.0)
 	var target_pos: Vector3 = carry["weapon_pos"]
 	target_pos.y += absf(sin(_walk_phase)) * 0.008 * gait
+	# Every class keeps its weapon alive at rest: a knight's blade settles, a
+	# rogue's knife bounces, a wizard's staff drifts. Scaled out as the hero
+	# moves or attacks so it never fights the authored swing.
+	var idle_w := clampf(1.0 - gait, 0.0, 1.0) * (1.0 - weight)
+	if idle_w > 0.001:
+		target_pos += _idle_weapon_motion(weapon_id) * idle_w
 	if weight > 0.0:
 		var flourish := _weapon_flourish(weapon_id, t)
 		target_pos += (flourish["position"] as Vector3) * weight * 0.55
@@ -2521,6 +2568,24 @@ func _animate_weapon(delta: float, t: float, carry: Dictionary, amp: float) -> v
 			_staff_light.light_energy = 0.7 + 1.8 * weight + sin(_idle_time * 2.2) * 0.08
 		if _staff_crystal != null:
 			_staff_crystal.scale = _staff_crystal_rest_scale * (1.0 + 0.18 * weight)
+
+## Slow, weapon-specific secondary motion for the idle stance. Keeping these
+## tiny but distinct is what lets a player read the class from body language
+## even when the hero is standing still.
+func _idle_weapon_motion(weapon_id: String) -> Vector3:
+	var t := _idle_time
+	match weapon_id:
+		"sword":
+			return Vector3(sin(t * 0.7) * 0.006, sin(t * 1.3) * 0.008, sin(t * 0.9 + 0.4) * 0.005)
+		"bow":
+			return Vector3(sin(t * 0.5 + 1.0) * 0.004, sin(t * 0.9) * 0.004, 0.0)
+		"staff":
+			return Vector3(sin(t * 0.6) * 0.008, sin(t * 1.1 + 0.3) * 0.012, cos(t * 0.8) * 0.006)
+		"dagger":
+			return Vector3(sin(t * 1.7) * 0.007, absf(sin(t * 1.9)) * 0.010, sin(t * 1.4) * 0.006)
+		"kitsune":
+			return Vector3(sin(t * 0.8) * 0.008, sin(t * 1.4 + 0.5) * 0.010, cos(t * 0.7) * 0.006)
+	return Vector3.ZERO
 
 ## Character-space grip solved from the blade's own +Y direction. `roll` turns
 ## the flat of the blade around that axis, so an edge leads the cut instead of a

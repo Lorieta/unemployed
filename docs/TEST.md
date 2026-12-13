@@ -186,7 +186,9 @@ stay deterministic.
 
 ### Camera, settings and optional sound
 
-- [ ] Mouse look, scroll-wheel zoom and follow motion are smoothed; the camera glides instead of snapping.
+- [ ] Moving the mouse up looks up and moving it down looks down; horizontal look is not inverted.
+- [ ] The rig starts slightly above the hero looking down, mouse look eases rather than snapping, and the pitch clamps short of flipping over.
+- [ ] Sprinting eases the field of view wider and the camera leads the hero; stopping settles both back without a snap.
 - [ ] The camera pulls in when a wall, gate jamb, hill or pillar would come between the lens and the hero, and never sinks through the floor.
 - [ ] Settings → Display: fullscreen toggles immediately and is remembered across restarts.
 - [ ] Settings → Audio: master volume moves in 1% steps and mutes cleanly at 0%.
@@ -201,6 +203,19 @@ stay deterministic.
 - [ ] The large map lists Hearthmere, the Thorned Field, the Under-Reach, the Ashen Barrows and the Hollow Crown, and its zone readout follows the hero into the crown.
 - [ ] The live map camera follows the hero smoothly and shows the new land without clipping the panel.
 - [ ] The minimap draws a compass ring, intercardinal ticks, a north marker and a centred hero arrow.
+
+### Anime art pass and combat juice
+
+- [ ] The hero, villagers and named elites read as cel-shaded: banded diffuse, a soft rim, and a crisp ink contour around garments, skin, hair and boss silhouettes.
+- [ ] Rank-and-file monsters share the toon shading and rim without an outline, keeping a full field cheap on the mobile renderer.
+- [ ] The Reach is brighter and more saturated with a warmer sky, softer aerial haze and stronger magic bloom; the Under-Reach keeps its gloom but purple-blue torchlight and spell glow bloom harder.
+- [ ] Breaking a monster's poise shoves the body away from the blow for a beat, on top of the white flash and floating damage number.
+- [ ] Heavy swings pause the attack clock for a few frames on contact (staff longest, dagger shortest) so hits land with weight without slowing the whole game.
+- [ ] Weapon trails are additive ribbons with a brighter core; a swing leaves a visible arc instead of a thin thread.
+- [ ] Consecutive hits within the window stack the bottom-centre combo counter ("3 HIT · CLEAN" upward); taking damage or waiting clears it.
+- [ ] Weapon idle language differs by class: the knight's blade settles, the rogue's knife bounces, the wizard's staff drifts, the hunter's bow stays quiet and the fox relic floats.
+- [ ] Killing a field beast pops a small green ring; felling a named elite throws a wide gold ring and a heavier camera jolt.
+- [ ] Casting a spell (not a plain arrow) briefly spills its colour onto the ground and nearby foes, then the light fades.
 
 ### Known limitations
 

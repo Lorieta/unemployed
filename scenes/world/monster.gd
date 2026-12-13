@@ -10,6 +10,7 @@ extends CharacterBody3D
 signal defeated(monster: Node)
 
 const HP_BAR_SHADER := preload("res://scenes/world/monster_hp_bar.gdshader")
+const OUTLINE_SHADER := preload("res://scenes/world/character_outline.gdshader")
 
 ## Swing timelines, in seconds, per attack type. Every attack runs one of these
 ## clocks, and pose + damage + effects all key off the same progress.
@@ -92,7 +93,11 @@ var _spawn_rotation := 0.0
 var _player: Node3D
 var _visual: Node3D
 var _flash := 0.0
+var _flash_color := Color(1.0, 0.92, 0.7)
 var _flash_materials: Array[StandardMaterial3D] = []
+var _outline_material: ShaderMaterial
+var _recoil := 0.0
+var _recoil_local := Vector3.ZERO
 var _bar_root: Node3D
 var _bar_material: ShaderMaterial
 var _bar_ratio := 1.0
@@ -125,6 +130,15 @@ func _ready() -> void:
 	_start_dormant = dormant
 	health = max_health
 	_wisp = variant == "wisp" or variant == "cinder_imp" or variant == "hollow_acolyte"
+	match variant:
+		"wisp", "hollow_acolyte":
+			_flash_color = Color(0.72, 1.0, 0.86)
+		"barrow_wight", "barrow_king", "frost_wraith", "ash_revenant":
+			_flash_color = Color(0.76, 0.9, 1.0)
+		"ember_hound", "cinder_imp", "cinder_colossus", "ember_tyrant", "ashen_sovereign", "obsidian_stalker":
+			_flash_color = Color(1.0, 0.7, 0.42)
+		_:
+			_flash_color = Color(1.0, 0.92, 0.7)
 	_collision = get_node_or_null("CollisionShape3D") as CollisionShape3D
 	_visual = Node3D.new()
 	_visual.name = "Visual"
@@ -784,6 +798,16 @@ func _add_mesh(parent: Node3D, mesh_type: String, position: Vector3, color: Colo
 		material.emission = color
 		material.emission_energy_multiplier = 1.8
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	else:
+		# Cel bands plus a cool rim give the beasts the same painted-anime
+		# read as the hero. Named elites also get an ink contour; rank-and-file
+		# mobs skip it so a full field stays cheap on the mobile renderer.
+		material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		material.rim_enabled = true
+		material.rim = 0.24
+		material.rim_tint = 0.6
+		if boss:
+			material.next_pass = _outline_pass()
 	_flash_materials.append(material)
 	mesh.material = material
 	node.mesh = mesh
@@ -794,6 +818,15 @@ func _add_mesh(parent: Node3D, mesh_type: String, position: Vector3, color: Colo
 func _add_glow_eye(position: Vector3, color: Color, parent: Node3D = null) -> void:
 	var eye := _add_mesh(parent if parent != null else _visual, "SphereMesh", position, color, Vector3(0.06, 0.06, 0.055), true)
 	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Shared ink pass for named elites, built once per monster instance.
+func _outline_pass() -> ShaderMaterial:
+	if _outline_material == null:
+		_outline_material = ShaderMaterial.new()
+		_outline_material.shader = OUTLINE_SHADER
+		_outline_material.set_shader_parameter("outline_color", Color(0.05, 0.02, 0.03, 1.0))
+		_outline_material.set_shader_parameter("outline_width", 0.005)
+	return _outline_material
 
 func _build_body() -> void:
 	var shape := CapsuleShape3D.new()
@@ -1466,8 +1499,15 @@ func _animate(delta: float, distance: float) -> void:
 		_flash = maxf(0.0, _flash - delta * 4.5)
 		for material in _flash_materials:
 			material.emission_enabled = _flash > 0.01
-			material.emission = Color(1.0, 0.92, 0.7)
+			material.emission = _flash_color
 			material.emission_energy_multiplier = _flash * 1.4
+	# A short damped shove away from the last blow, layered over the pose so it
+	# works during idle, walk and attack alike.
+	if _recoil > 0.0:
+		_recoil = maxf(0.0, _recoil - delta * 5.2)
+		var punch := _recoil * _recoil
+		_visual.position += _recoil_local * 0.18 * punch
+		_visual.rotation.x -= 0.16 * punch
 	var near := distance < 20.0
 	if _name_label != null:
 		_name_label.visible = boss or near
@@ -1639,6 +1679,17 @@ func take_damage(amount: float, hit_position := Vector3.ZERO) -> void:
 	_last_hit_time = _time
 	health = maxf(0.0, health - amount)
 	_flash = 1.0
+	# Knock the body away from the blow. Even a chip hit reads as a flinch, so
+	# the mob never looks like it is absorbing damage without reacting.
+	var push := Vector3.ZERO
+	if hit_position.length_squared() > 0.0001:
+		push = global_position - hit_position
+		push.y = 0.0
+	if push.length_squared() > 0.0004:
+		_recoil_local = global_transform.basis.inverse() * push.normalized()
+	else:
+		_recoil_local = Vector3(0.0, 0.0, 1.0)
+	_recoil = 1.0
 	_spawn_number(amount, hit_position)
 	_update_health_bar()
 	if health <= 0.0:
@@ -1736,6 +1787,10 @@ func _die() -> void:
 	if hud != null and hud.has_method("on_monster_killed"):
 		hud.call("on_monster_killed", self, variant, boss, xp_reward, gold_reward)
 	_spawn_burst()
+	# A final ring sells the kill: a broad gold bloom for a named elite, a small
+	# green pop for a field beast.
+	var death_ring := Color(1.0, 0.8, 0.38, 0.9) if boss else Color(0.78, 0.95, 0.6, 0.6)
+	_shock_ring(global_position, 3.0 if boss else 1.4, death_ring)
 	var tween := create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(_visual, "scale", Vector3(0.2, 0.05, 0.2), 0.7).set_trans(Tween.TRANS_BACK)

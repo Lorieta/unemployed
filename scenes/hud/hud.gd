@@ -200,6 +200,66 @@ var _sfx: Node
 var _damage_tween: Tween
 var _toast_tween: Tween
 var _toast_home_y := 0.0
+var _combo_count := 0
+var _combo_timer := 0.0
+var _combo_label: Label
+var _combo_tween: Tween
+
+## Bottom-centre combat streak. Hits within the window stack the counter and
+## pop the label; taking a hit or letting the window lapse clears it.
+func _build_combo_label() -> void:
+	_combo_label = Label.new()
+	_combo_label.name = "ComboLabel"
+	_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_combo_label.anchor_left = 0.28
+	_combo_label.anchor_right = 0.72
+	_combo_label.anchor_top = 0.60
+	_combo_label.anchor_bottom = 0.68
+	_combo_label.visible = false
+	_combo_label.add_theme_font_size_override("font_size", 30)
+	_combo_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.38))
+	_combo_label.add_theme_color_override("font_shadow_color", Color(0.12, 0.04, 0.0, 0.9))
+	_combo_label.add_theme_constant_override("shadow_offset_x", 2)
+	_combo_label.add_theme_constant_override("shadow_offset_y", 3)
+	_combo_label.add_theme_constant_override("outline_size", 8)
+	_combo_label.add_theme_color_override("font_outline_color", Color(0.1, 0.03, 0.02, 0.9))
+	($Root as Control).add_child(_combo_label)
+
+func _show_combo() -> void:
+	if _combo_label == null:
+		return
+	var suffix := ""
+	var color := Color(1.0, 0.84, 0.38)
+	if _combo_count >= 10:
+		suffix = "  ·  SAVAGE"
+		color = Color(1.0, 0.36, 0.5)
+	elif _combo_count >= 7:
+		suffix = "  ·  RELENTLESS"
+		color = Color(1.0, 0.55, 0.22)
+	elif _combo_count >= 5:
+		suffix = "  ·  FEROCIOUS"
+		color = Color(1.0, 0.68, 0.26)
+	elif _combo_count >= 3:
+		suffix = "  ·  CLEAN"
+		color = Color(1.0, 0.82, 0.36)
+	_combo_label.text = "%d HIT%s" % [_combo_count, suffix]
+	_combo_label.add_theme_color_override("font_color", color)
+	_combo_label.visible = true
+	_combo_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	_combo_label.scale = Vector2(1.18, 1.18)
+	if _combo_tween != null and _combo_tween.is_valid():
+		_combo_tween.kill()
+	_combo_tween = create_tween()
+	_combo_tween.tween_property(_combo_label, "scale", Vector2.ONE, 0.16) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _reset_combo() -> void:
+	_combo_count = 0
+	_combo_timer = 0.0
+	if _combo_label != null:
+		_combo_label.visible = false
 
 func _ready() -> void:
 	add_to_group("hud")
@@ -208,6 +268,7 @@ func _ready() -> void:
 	_build_slot_data()
 	_build_quickbar()
 	_build_buttons()
+	_build_combo_label()
 	_build_overlays()
 	var prefs := SETTINGS_STORE.load_all()
 	_hint_panel.visible = bool(prefs.get("hints", true))
@@ -864,6 +925,9 @@ func _update_weapon_label(weapon_id: String) -> void:
 
 func _on_enemy_hit(target: Node, amount: float) -> void:
 	_add_camera_trauma(clampf(0.10 + amount * 0.0025, 0.10, 0.26))
+	_combo_count += 1
+	_combo_timer = 1.5
+	_show_combo()
 	if target != null and target.is_in_group("training_dummy") and _quest_stage == 1:
 		_dummies_hit += 1
 		_add_xp(amount * 3.0)
@@ -1873,6 +1937,7 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 
 func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward: float, gold_reward: int) -> void:
 	_play_sfx("boss" if is_boss else "hit")
+	_add_camera_trauma(0.55 if is_boss else 0.14)
 	var xp_gain := xp_reward
 	var gold_gain := gold_reward
 	if _player != null:
@@ -1981,6 +2046,7 @@ func apply_incoming_damage(raw: float, _source_position := Vector3.ZERO) -> void
 	_refresh_vitals()
 	_add_camera_trauma(clampf(0.22 + dealt / maxf(_max_health, 1.0) * 1.4, 0.22, 0.7))
 	_pulse_damage_vignette(clampf(0.35 + dealt / maxf(_max_health, 1.0) * 2.0, 0.35, 1.0))
+	_reset_combo()
 	if _health <= 0.0:
 		_fall()
 	else:
@@ -2498,6 +2564,16 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.55:
 			_toast.modulate.a = clampf(_toast_timer / 0.55, 0.0, 1.0)
+
+	if _combo_timer > 0.0:
+		_combo_timer = maxf(0.0, _combo_timer - delta)
+		if _combo_label != null and _combo_label.visible:
+			_combo_label.pivot_offset = _combo_label.size * 0.5
+			if _combo_timer <= 0.35:
+				_combo_label.modulate.a = _combo_timer / 0.35
+			if _combo_timer <= 0.0:
+				_combo_label.visible = false
+				_combo_count = 0
 
 func _refresh_vitals() -> void:
 	_health_bar.set_values(_health, _max_health)
