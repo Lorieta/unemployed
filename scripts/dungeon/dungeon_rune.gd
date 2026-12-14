@@ -76,6 +76,7 @@ func interact(player: Node) -> void:
 	flash.light_energy = 3.0
 	flash.omni_range = 7.0
 	flash.position = Vector3(0.0, 1.4, 0.0)
+	flash.add_to_group("scripted_light")
 	add_child(flash)
 	var tween := flash.create_tween()
 	tween.tween_property(flash, "light_energy", 0.0, 0.9)
@@ -127,6 +128,8 @@ func _build() -> void:
 	_light.light_energy = 1.1
 	_light.omni_range = 5.0
 	_light.position = Vector3(0.0, 1.1, 0.0)
+	# The rune pulses and dims this light itself.
+	_light.add_to_group("scripted_light")
 	add_child(_light)
 
 func _dim() -> void:

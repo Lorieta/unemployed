@@ -120,15 +120,19 @@ func _check_high_floor_mobs() -> void:
 		mid_mobs[_manager._pick_variant()] = true
 	_check("deep halls roll Grave Knights", mid_mobs.has("grave_knight"))
 	_manager._spawn_rng.seed = 4242
-	_manager.depth = 11
+	_manager.depth = 12
 	var deep_mobs := {}
 	for i in 60:
 		deep_mobs[_manager._pick_variant()] = true
 	_check("deepest halls roll Ash Revenants", deep_mobs.has("ash_revenant"))
+	_check("deepest halls roll Obsidian Stalkers", deep_mobs.has("obsidian_stalker"))
+	_check("deepest halls roll Cinder Colossi", deep_mobs.has("cinder_colossus"))
 	_manager.depth = 6
 	_check("mid boss becomes Frost Wraith", _manager._boss_variant() == "frost_wraith")
 	_manager.depth = 9
 	_check("deep boss becomes Ember Tyrant", _manager._boss_variant() == "ember_tyrant")
+	_manager.depth = 12
+	_check("throne boss becomes the Ashen Sovereign", _manager._boss_variant() == "ashen_sovereign")
 
 func _check_layout_variety() -> void:
 	var styles := {}

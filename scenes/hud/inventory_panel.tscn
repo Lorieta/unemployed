@@ -64,7 +64,7 @@ theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 9
-text = "ALDRIC'S TRAVELS  ·  WEAPONS ARE EQUIPPED IN THE ARMORY"
+text = "ALDRIC'S TRAVELS  ·  DRAG TO ARRANGE  ·  WEAPONS EQUIP IN THE ARMORY"
 horizontal_alignment = 1
 
 [node name="CloseButton" type="Button" parent="Panel"]
@@ -242,15 +242,35 @@ horizontal_alignment = 2
 [node name="ItemHint" type="Label" parent="Panel"]
 layout_mode = 0
 offset_left = 388.0
-offset_top = 424.0
+offset_top = 420.0
 offset_right = 700.0
-offset_bottom = 504.0
+offset_bottom = 468.0
 theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 10
-text = "Click a carried item to use it.  Hover to read its description."
+text = "Click to use  ·  hold and drag an item to arrange your satchel  ·  hover for details."
 autowrap_mode = 3
+
+[node name="QuickHeading" type="Label" parent="Panel"]
+layout_mode = 0
+offset_left = 388.0
+offset_top = 476.0
+offset_right = 700.0
+offset_bottom = 490.0
+theme_override_colors/font_color = Color(0.84, 0.7, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 9
+text = "QUICK BAR  ·  6-0  ·  DRAG TO ASSIGN"
+
+[node name="QuickRow" type="HBoxContainer" parent="Panel"]
+layout_mode = 0
+offset_left = 388.0
+offset_top = 494.0
+offset_right = 700.0
+offset_bottom = 550.0
+theme_override_constants/separation = 8
 
 [node name="StatLine" type="Label" parent="Panel"]
 layout_mode = 0
@@ -362,5 +382,5 @@ theme_override_colors/font_color = Color(0.5, 0.46, 0.38, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 9
-text = "Press I or ESC to close"
+text = "Press I or ESC to close   ·   Drag items to reorder   ·   Hover for details"
 horizontal_alignment = 1

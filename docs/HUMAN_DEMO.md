@@ -29,7 +29,8 @@ The project renders at **1600 x 900** and scales with the window.
 | **Mouse** | Aim: a gilded screen-space cursor follows the pointer everywhere; a dotted line shows the hero's aim, and the hero turns toward it while standing still |
 | **WASD** / **Arrow Keys** | Walk |
 | **Shift** | Run |
-| **Space** / **Left Mouse Button** | Attack with the equipped weapon |
+| **Space** / **Left Mouse Button** | Attack with the equipped weapon; press again inside the window to chain, ending in a class finisher |
+| **Q** | Class dodge with brief invulnerability: knight step, hunter backstep, invoker blink, assassin roll or foxcaller ember glide |
 | **1** - **5** | Use the skill assigned to that slot |
 | **Right-click** a skill slot | Open the skill library already pointed at that slot (assign, swap or clear) |
 | **K** | Open the skill library to browse all five schools |
@@ -136,6 +137,27 @@ Shared pieces (face, hair and the three-segment cape) are recoloured from the
 per-weapon palette, and the cape's size is tuned per outfit, so the silhouette
 changes before a foot even moves. The kitsune tail arcs up and back from the
 right hip and sways continuously; it gains energy as the hero runs.
+
+### Class stance and combat rhythm
+
+`CLASS_STYLE` in `scenes/player/tiny_human.gd` sits beside the animation
+profiles and gives each kit its own control feel, dodge and combo chain. The
+last blow of a chain is always a finisher with an extra effect and a heavier
+camera/impact beat.
+
+| Weapon | Stance | Movement | Dodge | Combo |
+|---|---|---|---|---|
+| Sword | Vanguard | Planted, steady turn, 5% damage reduction while standing still | Braced step with a steel ring | 3 hits; the third sends a wide gold shockwave |
+| Bow | Skirmisher | Nimble and quick to turn, keeps 58% speed while attacking | Backstep with dust and speed lines | 3 shots; the third is a piercing gold arrow |
+| Staff | Invoker | Slow, heavy glide | Short blink through motes | 2 slams; the second reaches 30% further |
+| Dagger | Assassin | Fastest feet, acceleration and turn rate | Long, low roll with the shortest recovery | 4 hits; the fourth adds a lunging stab |
+| Kitsune | Foxcaller | Light, floaty drift with a wide sway | Glide on an ember trail | 3 casts; the third fans five stronger wisps |
+
+Idle personality is layered on top of the authored carry: the knight settles his
+weight and glances, the hunter scans the tree line, the invoker leans on the
+staff, the rogue bounces and flicks the knife, and the foxcaller floats. Later
+combo steps also open from the other quarter, so a chain reads as a sequence of
+arcs instead of one swing repeated.
 
 ### Off-hand arts
 

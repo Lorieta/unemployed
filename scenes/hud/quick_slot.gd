@@ -8,6 +8,10 @@ extends Control
 
 signal activated
 signal assign_requested
+signal hover_started
+signal hover_ended
+## Emitted when a dragged payload is released over an accepting slot.
+signal item_dropped(payload: Variant)
 
 const GOLD := Color(0.84, 0.7, 0.4, 1.0)
 const PARCHMENT := Color(0.93, 0.88, 0.76, 1.0)
@@ -18,8 +22,16 @@ const OUTLINE := Color(0.035, 0.028, 0.02, 0.95)
 @export var hotkey := ""
 @export var stack := 0
 @export var selected := false
-## Skill slots accept right-click assignment; inventory slots leave this false.
+## Skill and quick-item slots accept right-click assignment; inventory slots
+## leave this false.
 @export var assignable := false
+## Shown while the slot is empty. Skill slots point at the library, item slots
+## tell the player to drag a consumable out of the satchel.
+@export var empty_tooltip := "Empty skill slot.  Right-click to open the skill library, or press K."
+## Inventory and armory slots set a payload dictionary to become draggable.
+var drag_payload: Variant = null
+## Grid slots accept drops so the player can arrange the satchel by hand.
+var accepts_drop := false
 
 var cooldown_remaining := 0.0
 var cooldown_duration := 1.0
@@ -28,9 +40,12 @@ var _hotkey_label: Label
 var _stack_label: Label
 var _cooldown_label: Label
 var _hovered := false
+var _press_position := Vector2.ZERO
+var _pressed := false
+var _dragging := false
 
 func _ready() -> void:
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_default_cursor_shape = Control.CURSOR_DRAG if drag_payload != null else Control.CURSOR_POINTING_HAND
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 	tooltip_text = _tooltip()
@@ -124,7 +139,7 @@ func is_empty() -> bool:
 
 func _tooltip() -> String:
 	if is_empty():
-		return "Empty skill slot.  Right-click to open the skill library, or press K."
+		return empty_tooltip
 	return item_name
 
 func _update_stack_label() -> void:
@@ -134,22 +149,62 @@ func _update_stack_label() -> void:
 
 func _on_mouse_entered() -> void:
 	_hovered = true
+	mouse_default_cursor_shape = Control.CURSOR_DRAG if drag_payload != null else Control.CURSOR_POINTING_HAND
+	hover_started.emit()
 	queue_redraw()
 
 func _on_mouse_exited() -> void:
 	_hovered = false
+	hover_ended.emit()
 	queue_redraw()
+
+## Godot's native drag pipeline: returning a payload starts the drag, the slot
+## under the cursor decides whether it accepts it, and the release carries the
+## payload back. Inventory slots call this to reorder the satchel.
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	if drag_payload == null:
+		return null
+	var preview := TextureRect.new()
+	preview.texture = icon_texture
+	preview.custom_minimum_size = Vector2(46.0, 46.0)
+	preview.size = Vector2(46.0, 46.0)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.modulate = Color(1.0, 1.0, 1.0, 0.92)
+	set_drag_preview(preview)
+	return drag_payload
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	return accepts_drop and typeof(data) == TYPE_DICTIONARY and (data as Dictionary).has("kind")
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	item_dropped.emit(data)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN:
+		_dragging = true
+	elif what == NOTIFICATION_DRAG_END:
+		_dragging = false
+		_pressed = false
+		queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mouse_event := event as InputEventMouseButton
-	if not mouse_event.pressed:
-		return
 	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-		activated.emit()
-		accept_event()
-	elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and assignable:
+		if mouse_event.pressed:
+			# Activation waits for release so beginning a drag never consumes the
+			# item the player meant to move.
+			_pressed = true
+			_press_position = mouse_event.position
+			accept_event()
+		elif _pressed:
+			_pressed = false
+			if not _dragging and mouse_event.position.distance_to(_press_position) <= 6.0:
+				activated.emit()
+			accept_event()
+	elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed and assignable:
 		assign_requested.emit()
 		accept_event()
 
@@ -197,6 +252,13 @@ func _draw() -> void:
 				]),
 				Color(0.7, 0.58, 0.34, 0.16)
 			)
+
+	if drag_payload != null:
+		# A tiny four-dot grip marks slots that can be picked up and rearranged.
+		var grip := Color(0.94, 0.84, 0.58, 0.34 if _hovered else 0.22)
+		for dx in 2:
+			for dy in 2:
+				draw_circle(Vector2(8.0 + float(dx) * 4.0, 8.0 + float(dy) * 4.0), 1.05, grip)
 
 	if selected:
 		draw_rect(Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0)), Color(0.96, 0.84, 0.52, 0.35), false, 1.0)

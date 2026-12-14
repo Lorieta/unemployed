@@ -5,8 +5,8 @@ extends MeshInstance3D
 ## written in world space, so the trail can be a child of the character without
 ## inheriting the fast limb rotations.
 
-@export var lifetime := 0.2
-@export var ribbon_width := 0.045
+@export var lifetime := 0.24
+@export var ribbon_width := 0.055
 @export var points_per_frame := 1
 
 var _tip: Node3D
@@ -25,9 +25,12 @@ func _ready() -> void:
 	mesh = _mesh
 	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_material.vertex_color_use_as_albedo = true
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material.no_depth_test = false
+	_material.disable_receive_shadows = true
+	_material.render_priority = 2
 	material_override = _material
 	visible = false
 

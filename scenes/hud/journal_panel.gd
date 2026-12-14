@@ -11,6 +11,7 @@ extends OverlayPanel
 
 const SKILL_LIBRARY := preload("res://scenes/hud/skill_library.gd")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
+const HERO_SCRIPT := preload("res://scenes/player/tiny_human.gd")
 
 const STORY_BEASTS_REQUIRED := 8
 const STORY_SIDE_WOLVES_REQUIRED := 4
@@ -69,6 +70,9 @@ func _build_content() -> void:
 		var data: Dictionary = WeaponLibrary.WEAPONS[weapon_id]
 		add_row("%s  ·  %s" % [data["name"], data["class"]], "%d DMG" % int(data["damage"]))
 		add_paragraph("Outfit: %s." % str(outfits.get(weapon_id, "Traveling clothes")), MUTED, 11)
+		var style: Dictionary = HERO_SCRIPT.CLASS_STYLE.get(weapon_id, {})
+		if not style.is_empty():
+			add_paragraph("Stance: %s. %s" % [str(style["name"]), str(style["passive"])], MUTED, 11)
 		add_paragraph("Signature: %s. %s" % [data["skill"], data["description"]], MUTED, 11)
 	add_rule()
 
@@ -94,7 +98,8 @@ func _build_content() -> void:
 	add_rule()
 
 	add_heading("TRAVELER'S NOTES")
-	add_paragraph("WASD / ARROWS  walk     SHIFT  run     LEFT CLICK or SPACE  attack with the equipped weapon     E  interact", MUTED, 11)
+	add_paragraph("WASD / ARROWS  walk     SHIFT  run     LEFT CLICK or SPACE  attack     Q  class dodge     E  interact", MUTED, 11)
+	add_paragraph("Attacks chain while the rhythm holds; the last blow in each class chain is a finisher. Q dodges with brief invulnerability: the knight steps, the hunter backsteps, the invoker blinks, the assassin rolls and the foxcaller glides on embers.", MUTED, 11)
 	add_paragraph("MOUSE  aim: a gilded cursor follows the pointer across the whole screen, a dotted line shows the hero's aim, and the hero turns to match it while standing still.", MUTED, 11)
 	add_paragraph("1 - 5  cast the assigned talents     RIGHT-CLICK a skill slot or press K for the SKILL LIBRARY     6 - 0  item slots", MUTED, 11)
 	add_paragraph("I  satchel and armory     J  journal     M  map     ESC closes any page     Hearthmere's shops open from Mira and Bran's dialogue.", MUTED, 11)
