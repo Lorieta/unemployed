@@ -217,6 +217,21 @@ stay deterministic.
 - [ ] Killing a field beast pops a small green ring; felling a named elite throws a wide gold ring and a heavier camera jolt.
 - [ ] Casting a spell (not a plain arrow) briefly spills its colour onto the ground and nearby foes, then the light fades.
 
+### Class identity, movement and combos
+
+- [ ] Each class drives differently: the dagger turns and accelerates fastest, the staff is heaviest, the bow keeps 58% speed while attacking, the kitsune glides and the sword brakes while planted.
+- [ ] `Q` dodges in the movement direction, or backsteps when standing still. Distance, recovery and i-frames differ by class, and a hit during the dodge shows "Evaded." instead of a one-point scratch.
+- [ ] Dodge silhouettes differ: the knight steps with a steel ring, the hunter backsteps with dust and speed lines, the invoker blinks through motes, the assassin rolls and the foxcaller glides on embers.
+- [ ] Attacks chain while the rhythm holds, and the last step of each chain is a finisher: a wide gold sword shockwave, an extra dagger lunge stab, a wider staff shockwave, a piercing gold arrow, or a five-wisp kitsune fan.
+- [ ] Idle body language differs out of combat: the knight settles his weight and glances, the hunter scans the tree line, the invoker leans on the staff, the rogue bounces on his toes and flicks the knife, the foxcaller floats and sways.
+- [ ] Sword combos draw three distinct arcs (horizontal opener, rising backhand, overhead finisher), and each hit throws a matching crescent slash.
+- [ ] The archer's off-hand visibly nocks an arrow, draws it with the string, and releases it as the shot flies; the bow stays upright through the whole stance.
+- [ ] The invoker leads the run with an open hand, and every staff attack or spell blooms a spinning rune circle at the caster's feet.
+- [ ] The assassin moves in a low, closed ninja run with a reverse-grip knife, while the foxcaller bounds on out-held forepaws with streaming tail and twitching ears.
+- [ ] The illusion clone copies the dressed hero rig (outfit, weapon, cape, tail) as a ghost, with its own ground rune, instead of a floating capsule.
+- [ ] The journal's WEAPONS OF THE ROAD section lists each class's stance name and passive, and the HUD hint card and journal notes mention `Q`.
+- [ ] Swapping weapons resets the combo chain and dodge state without leaving an active hitbox or weapon trail behind.
+
 ### Known limitations
 
 - No ceilings (third-person camera stays unobstructed); corridors read as open shafts.

@@ -442,6 +442,7 @@ func _resolve_player() -> void:
 	_player.offhand_changed.connect(_on_offhand_changed)
 	_player.attack_started.connect(_on_attack_started)
 	_player.enemy_hit.connect(_on_enemy_hit)
+	_player.combo_finisher.connect(_on_combo_finisher)
 	_player.interaction_changed.connect(_on_interaction_changed)
 	var equipped := str(_player.get("equipped_weapon"))
 	_announced_weapon = equipped
@@ -561,6 +562,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					if not _input_blocked():
 						_attack_with_equipped()
 						get_viewport().set_input_as_handled()
+					return
+				KEY_Q:
+					if _player != null and _player.has_method("dodge"):
+						_player.call("dodge")
+					get_viewport().set_input_as_handled()
 					return
 
 		if event.is_action_pressed("ui_cancel"):
@@ -900,7 +906,11 @@ func _on_weapon_changed(weapon_id: String) -> void:
 		_inventory.set_equipped_offhand(str(_player.get("equipped_offhand")))
 	var data: Dictionary = WeaponLibrary.WEAPONS.get(weapon_id, {})
 	if not data.is_empty() and not _loading_run:
-		show_toast("Equipped %s.  Open the satchel to choose another." % str(data["name"]))
+		var stance := ""
+		if _player != null and _player.has_method("class_style"):
+			var style: Dictionary = _player.call("class_style")
+			stance = "  %s stance." % str(style.get("name", ""))
+		show_toast("Equipped %s.%s" % [str(data["name"]), stance])
 
 func _on_offhand_changed(offhand_id: String) -> void:
 	_inventory.set_equipped_offhand(offhand_id)
@@ -916,12 +926,21 @@ func _on_offhand_changed(offhand_id: String) -> void:
 func _on_attack_started(weapon_id: String) -> void:
 	_update_weapon_label(weapon_id)
 
+## The last blow of a chain gets an extra camera kick so the finisher reads
+## heavier than the opener without slowing the whole game.
+func _on_combo_finisher(_weapon_id: String) -> void:
+	_add_camera_trauma(0.30)
+
 func _update_weapon_label(weapon_id: String) -> void:
 	var data: Dictionary = WeaponLibrary.WEAPONS.get(weapon_id, {})
 	if data.is_empty():
 		_weapon_label.text = ""
 		return
-	_weapon_label.text = "%s  ·  %s" % [str(data["class"]).to_upper(), str(data["name"]).to_upper()]
+	var stance := ""
+	if _player != null and _player.has_method("class_style"):
+		var style: Dictionary = _player.call("class_style")
+		stance = "  ·  %s" % str(style.get("name", "")).to_upper()
+	_weapon_label.text = "%s  ·  %s%s" % [str(data["class"]).to_upper(), str(data["name"]).to_upper(), stance]
 
 func _on_enemy_hit(target: Node, amount: float) -> void:
 	_add_camera_trauma(clampf(0.10 + amount * 0.0025, 0.10, 0.26))
@@ -2038,6 +2057,11 @@ func on_shrine_interact(shrine: Node) -> void:
 
 func apply_incoming_damage(raw: float, _source_position := Vector3.ZERO) -> void:
 	if _dead or _falling or _input_blocked():
+		return
+	# Class evades grant brief i-frames. A clean dodge should read as a dodge,
+	# not as a one-point scratch through the mitigation floor.
+	if _player != null and _player.has_method("is_evading") and bool(_player.call("is_evading")):
+		show_toast("Evaded.", 0.9)
 		return
 	var dealt := raw
 	if _player != null and _player.has_method("mitigate_damage"):

@@ -92,9 +92,12 @@ const PALETTES := {
 		"fur": Color(0.35, 0.30, 0.28, 1.0),
 	},
 	"kitsune": {
-		"tunic": Color(0.90, 0.86, 0.78, 1.0),
-		"tunic_light": Color(0.97, 0.94, 0.88, 1.0),
-		"tunic_dark": Color(0.78, 0.70, 0.58, 1.0),
+		# Pearl rather than paper white: warm sunset light plus bloom turned a
+		# near-white kimono into a featureless blob, so the silk sits a step down
+		# and a touch cool while still reading as white.
+		"tunic": Color(0.82, 0.81, 0.79, 1.0),
+		"tunic_light": Color(0.90, 0.89, 0.87, 1.0),
+		"tunic_dark": Color(0.63, 0.62, 0.61, 1.0),
 		"cape": Color(0.72, 0.20, 0.14, 1.0),
 		"cape_dark": Color(0.45, 0.10, 0.08, 1.0),
 		"pants": Color(0.85, 0.80, 0.70, 1.0),
@@ -105,10 +108,10 @@ const PALETTES := {
 		"brass": Color(0.95, 0.76, 0.35, 1.0),
 		"hair": Color(0.46, 0.24, 0.10, 1.0),
 		"hair_light": Color(0.62, 0.36, 0.15, 1.0),
-		"cream": Color(0.96, 0.93, 0.86, 1.0),
+		"cream": Color(0.88, 0.86, 0.82, 1.0),
 		"accent": Color(0.96, 0.72, 0.34, 1.0),
-		"cloth": Color(0.90, 0.86, 0.78, 1.0),
-		"fur": Color(0.94, 0.90, 0.82, 1.0),
+		"cloth": Color(0.82, 0.81, 0.79, 1.0),
+		"fur": Color(0.86, 0.85, 0.83, 1.0),
 	},
 }
 
@@ -147,6 +150,13 @@ var _hair_light: Array[MeshInstance3D] = []
 var _tail_root: Node3D
 var _tail_segments: Array[Node3D] = []
 var _tail_time := 0.0
+
+## Fox ears are pivoted at the skull so they can perk when running and flick
+## independently on an occasional twitch.
+var _ear_nodes: Array = []
+var _ear_time := 0.0
+var _ear_twitch := 0.0
+var _ear_twitch_cooldown := 1.2
 
 ## Eye meshes and their authored scales, so a blink can squash them in Y and
 ## then restore them exactly.
@@ -369,6 +379,27 @@ func _hair_sphere(radius: float, position: Vector3, scale := Vector3.ONE) -> Mes
 	_hair_main.append(node)
 	return node
 
+## One cape segment, built from a flat centre panel and two angled side panels.
+## The shallow wrap keeps the cloak from reading as a rectangular slab from the
+## over-the-shoulder camera while still being cheap boxes, and the pivots let
+## the existing cape solver swing all three pieces together.
+func _cape_strip(pivot: Node3D, width: float, height: float, y: float) -> void:
+	var angle := 0.42
+	var centre := width * 0.50
+	var side := width * 0.31
+	_cape_part(pivot, Vector3(centre, height, 0.018), Vector3(0.0, y, 0.0), "cape")
+	for dir in [-1.0, 1.0]:
+		var half := side * 0.5
+		var offset_x: float = dir * (centre * 0.5 + half * cos(angle))
+		var offset_z := -half * sin(angle)
+		var lift := height * 0.015
+		_cape_part(pivot, Vector3(side, height * 0.97, 0.018),
+			Vector3(offset_x, y + lift, offset_z), "cape", Vector3(0.0, dir * angle, 0.0))
+		_cape_part(pivot, Vector3(0.024, height * 0.90, 0.020),
+			Vector3(offset_x + dir * (half - 0.012) * cos(angle), y + lift,
+				offset_z - (half - 0.012) * sin(angle)),
+			"cape_dark", Vector3(0.0, dir * angle, 0.0))
+
 func _cape_part(parent: Node3D, size: Vector3, position: Vector3, key: String, rotation := Vector3.ZERO) -> MeshInstance3D:
 	var node := _box(parent, size, position, _mat[key], rotation)
 	_cape_nodes.append({"node": node, "key": key})
@@ -491,26 +522,23 @@ func _build_cape() -> void:
 	upper_pivot.name = "CapeUpper"
 	upper_pivot.rotation = Vector3(-0.10, 0.0, 0.0)
 	_cape_root.add_child(upper_pivot)
-	_cape_part(upper_pivot, Vector3(0.300, 0.205, 0.018), Vector3(0.0, -0.100, 0.0), "cape")
+	_cape_strip(upper_pivot, 0.300, 0.205, -0.100)
 
 	var mid_pivot := Node3D.new()
 	mid_pivot.name = "CapeMid"
 	mid_pivot.position = Vector3(0.0, -0.198, 0.0)
 	mid_pivot.rotation = Vector3(-0.055, 0.0, 0.0)
 	upper_pivot.add_child(mid_pivot)
-	_cape_part(mid_pivot, Vector3(0.340, 0.205, 0.018), Vector3(0.0, -0.100, 0.0), "cape")
-	_cape_part(mid_pivot, Vector3(0.025, 0.200, 0.022), Vector3(-0.173, -0.100, 0.0), "cape_dark")
-	_cape_part(mid_pivot, Vector3(0.025, 0.200, 0.022), Vector3(0.173, -0.100, 0.0), "cape_dark")
+	_cape_strip(mid_pivot, 0.340, 0.205, -0.100)
+	_cape_part(mid_pivot, Vector3(0.150, 0.018, 0.022), Vector3(0.0, -0.198, -0.004), "cape_dark")
 
 	var lower_pivot := Node3D.new()
 	lower_pivot.name = "CapeLower"
 	lower_pivot.position = Vector3(0.0, -0.198, 0.0)
 	lower_pivot.rotation = Vector3(-0.035, 0.0, 0.0)
 	mid_pivot.add_child(lower_pivot)
-	_cape_part(lower_pivot, Vector3(0.382, 0.205, 0.018), Vector3(0.0, -0.100, 0.0), "cape")
-	_cape_part(lower_pivot, Vector3(0.386, 0.024, 0.022), Vector3(0.0, -0.196, 0.0), "brass")
-	_cape_part(lower_pivot, Vector3(0.030, 0.190, 0.024), Vector3(-0.193, -0.098, 0.0), "cape_dark")
-	_cape_part(lower_pivot, Vector3(0.030, 0.190, 0.024), Vector3(0.193, -0.098, 0.0), "cape_dark")
+	_cape_strip(lower_pivot, 0.382, 0.205, -0.100)
+	_cape_part(lower_pivot, Vector3(0.180, 0.020, 0.022), Vector3(0.0, -0.198, -0.004), "brass")
 
 # ---------------------------------------------------------------------------
 # Shared finishing pieces (neck, collar, shoulder studs, contact shadow)
@@ -869,10 +897,15 @@ func _build_kitsune() -> void:
 
 	if _head != null:
 		var fox := _group(_head, "kitsune")
-		_cylinder(fox, 0.066, 0.200, Vector3(-0.110, 0.400, 0.010), _mat["fur"], Vector3(0.0, 0.0, 0.18), 0.008)
-		_cylinder(fox, 0.066, 0.200, Vector3(0.110, 0.400, 0.010), _mat["fur"], Vector3(0.0, 0.0, -0.18), 0.008)
-		_cylinder(fox, 0.035, 0.130, Vector3(-0.108, 0.382, -0.022), _mat["cape"], Vector3(0.0, 0.0, 0.18), 0.006)
-		_cylinder(fox, 0.035, 0.130, Vector3(0.108, 0.382, -0.022), _mat["cape"], Vector3(0.0, 0.0, -0.18), 0.006)
+		for side in [-1.0, 1.0]:
+			var ear := Node3D.new()
+			ear.name = "FoxEarPivot"
+			ear.position = Vector3(0.0921 * side, 0.3016, 0.010)
+			ear.rotation = Vector3(0.0, 0.0, -0.18 * side)
+			fox.add_child(ear)
+			_cylinder(ear, 0.066, 0.200, Vector3(0.0, 0.100, 0.0), _mat["fur"], Vector3.ZERO, 0.008)
+			_cylinder(ear, 0.035, 0.130, Vector3(0.0012 * side, 0.0820, -0.032), _mat["cape"], Vector3.ZERO, 0.006)
+			_ear_nodes.append({"pivot": ear, "side": float(side), "base": ear.rotation})
 		_box(fox, Vector3(0.100, 0.040, 0.080), Vector3(-0.100, 0.310, 0.010), _mat["fur"], Vector3(0.0, 0.0, 0.14))
 		_box(fox, Vector3(0.100, 0.040, 0.080), Vector3(0.100, 0.310, 0.010), _mat["fur"], Vector3(0.0, 0.0, -0.14))
 		_box(fox, Vector3(0.060, 0.022, 0.020), Vector3(0.0, 0.340, -0.196), _mat["brass"])
@@ -959,22 +992,49 @@ func _animate_blink(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_animate_blink(delta)
-	if _tail_root == null or not _tail_root.visible:
+	var kitsune_active := _tail_root != null and _tail_root.visible
+	if not kitsune_active:
 		return
-	_tail_time += delta
 	var speed := 0.0
 	var parent := get_parent()
 	if parent != null:
 		var velocity = parent.get("velocity")
 		if velocity is Vector3:
 			speed = Vector2(velocity.x, velocity.z).length()
+	_animate_ears(delta, speed)
+	_tail_time += delta
 	var energy := 1.0 + minf(speed * 0.14, 0.9)
+	var streaming := clampf(speed * 0.08, 0.0, 1.0)
 	for i in _tail_segments.size():
 		var segment := _tail_segments[i]
 		var phase := _tail_time * (1.7 + 0.24 * float(i)) - 0.48 * float(i)
 		# The root segment lifts the whole brush up and back; later segments only
-		# add a gentle curl, so the tail reads as one arc rather than a whip.
+		# add a gentle curl, so the tail reads as one arc rather than a whip. At
+		# speed the brush lifts toward horizontal and streams behind the runner.
 		var base_x := -0.55 if i == 0 else -0.10
-		segment.rotation.x = base_x + sin(phase * 1.15) * 0.10 * energy
-		segment.rotation.y = sin(phase) * 0.20 * energy
-		segment.rotation.z = cos(phase * 0.9) * 0.16 * energy
+		var stream_lift := 0.35 * streaming if i == 0 else 0.08 * streaming
+		segment.rotation.x = base_x + stream_lift + sin(phase * 1.15) * (0.10 + 0.08 * streaming) * energy
+		segment.rotation.y = sin(phase) * (0.20 + 0.10 * streaming) * energy
+		segment.rotation.z = cos(phase * 0.9) * (0.16 + 0.06 * streaming) * energy
+
+## Ears perk toward the direction of travel when the fox spirit moves, and every
+## few seconds one of them flicks on its own so the silhouette never freezes.
+func _animate_ears(delta: float, speed: float) -> void:
+	if _ear_nodes.is_empty():
+		return
+	_ear_time += delta
+	_ear_twitch_cooldown -= delta
+	if _ear_twitch_cooldown <= 0.0:
+		_ear_twitch = 1.0
+		_ear_twitch_cooldown = randf_range(1.6, 4.2)
+	_ear_twitch = maxf(0.0, _ear_twitch - delta * 4.5)
+	var alert := clampf(speed * 0.10, 0.0, 1.0)
+	var twitch := _ear_twitch * _ear_twitch * sin(_ear_twitch * TAU * 2.0)
+	for entry in _ear_nodes:
+		var pivot := entry["pivot"] as Node3D
+		if pivot == null:
+			continue
+		var side := float(entry["side"])
+		var base: Vector3 = entry["base"]
+		pivot.rotation.x = base.x - 0.16 * alert + 0.09 * twitch
+		pivot.rotation.z = base.z + side * (sin(_ear_time * 1.4) * 0.030 + 0.10 * alert + 0.12 * twitch)

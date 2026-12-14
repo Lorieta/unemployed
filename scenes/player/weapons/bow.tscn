@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=15 format=3]
 
 [sub_resource type="StandardMaterial3D" id="Material_yew"]
 albedo_color = Color(0.38, 0.24, 0.12, 1)
@@ -42,6 +42,32 @@ size = Vector3(0.062, 0.011, 0.066)
 [sub_resource type="BoxMesh" id="BoxMesh_shelf"]
 material = SubResource("Material_brass")
 size = Vector3(0.02, 0.022, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="Material_fletch"]
+albedo_color = Color(0.82, 0.26, 0.18, 1)
+roughness = 0.8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_arrow_shaft"]
+material = SubResource("Material_yew")
+top_radius = 0.005
+bottom_radius = 0.007
+height = 0.54
+radial_segments = 5
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_arrow_tip"]
+material = SubResource("Material_brass")
+top_radius = 0.0
+bottom_radius = 0.02
+height = 0.09
+radial_segments = 4
+
+[sub_resource type="BoxMesh" id="BoxMesh_fletch"]
+material = SubResource("Material_fletch")
+size = Vector3(0.046, 0.09, 0.006)
+
+[sub_resource type="BoxMesh" id="BoxMesh_fletch_cross"]
+material = SubResource("Material_fletch")
+size = Vector3(0.006, 0.09, 0.046)
 
 [node name="Bow" type="Node3D"]
 
@@ -103,3 +129,24 @@ mesh = SubResource("BoxMesh_shelf")
 position = Vector3(0, 0.04, -0.062)
 rotation = Vector3(0.15, 0, 0)
 mesh = SubResource("BoxMesh_shelf")
+
+[node name="Arrow" type="Node3D" parent="."]
+visible = false
+position = Vector3(0, 0.18, 0.045)
+
+[node name="Shaft" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, -0.27, 0)
+mesh = SubResource("CylinderMesh_arrow_shaft")
+
+[node name="Tip" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, -0.58, 0)
+rotation = Vector3(3.141593, 0, 0)
+mesh = SubResource("CylinderMesh_arrow_tip")
+
+[node name="FletchA" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, -0.07, 0)
+mesh = SubResource("BoxMesh_fletch")
+
+[node name="FletchB" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, -0.07, 0)
+mesh = SubResource("BoxMesh_fletch_cross")
