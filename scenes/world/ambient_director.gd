@@ -2,10 +2,12 @@ extends Node3D
 
 ## The modern-RPG atmosphere layer. It does three cheap, high-impact things:
 ##   1. drifts the sun through a slow warm/cool cycle and breathes the ambient
-##      light so the world never looks frozen;
+##      light so the world never looks frozen, leaning the sun, fog, ambient
+##      and sky toward cool overcast whenever the WeatherDirector rolls in;
 ##   2. flickers every lantern and brazier with its own phase;
-##   3. keeps a field of dust motes wrapped around the active camera, which adds
-##      depth to every shot without loading a single external asset.
+##   3. keeps two fields of dust motes and soft glow glints wrapped around the
+##      active camera, which adds depth to every shot without loading a single
+##      external asset.
 ##
 ## Everything is deterministic and purely visual, so world generation, combat and
 ## save data are untouched. The director re-scans for lights so torches that a
@@ -13,13 +15,19 @@ extends Node3D
 ## of the sun and ambient light whenever another system swaps the environment
 ## (for example the dungeon's darkness pass).
 
-@export var mote_count := 48
+@export var mote_count := 64
 @export var mote_radius := 18.0
 @export var mote_height := 9.0
 @export var mote_size := 0.022
 @export var mote_color := Color(1.0, 0.86, 0.62, 1.0)
 @export var mote_energy := 1.8
 @export var mote_alpha := 0.62
+## A second, larger and slower field of soft warm glints. They read as
+## out-of-focus pollen and lantern haze, adding depth in front of the hero.
+@export var glint_count := 16
+@export var glint_color := Color(1.0, 0.9, 0.68, 1.0)
+@export var glint_size := 0.05
+@export var glint_energy := 0.9
 @export var wind := Vector3(0.24, 0.0, 0.13)
 @export var sun_drift_degrees := 2.6
 @export var day_length := 210.0
@@ -40,11 +48,27 @@ var _sun_cool := Color(0.74, 0.85, 1.0)
 var _world_env: WorldEnvironment
 var _env: Environment
 var _ambient_base := 0.85
+var _ambient_base_color := Color(0.72, 0.70, 0.66, 1.0)
+var _fog_base_density := 0.0035
+var _fog_base_color := Color(0.9, 0.72, 0.55, 1.0)
+var _sky_mat: ProceduralSkyMaterial
+var _sky_top_base := Color(0.18, 0.34, 0.66, 1.0)
+var _sky_horizon_base := Color(0.99, 0.74, 0.47, 1.0)
+var _sky_ground_horizon_base := Color(0.84, 0.62, 0.4, 1.0)
 
 var _motes: MultiMesh
 var _mote_positions: Array[Vector3] = []
 var _mote_phases: Array[float] = []
 var _mote_scales: Array[float] = []
+var _glints: MultiMesh
+var _glint_positions: Array[Vector3] = []
+var _glint_phases: Array[float] = []
+var _glint_scales: Array[float] = []
+
+var _weather: Node
+var _weather_cover := 0.0
+var _weather_rain := 0.0
+var _weather_wind := 0.34
 
 var _lights := {}
 var _rescan := 0.0
@@ -89,6 +113,14 @@ func _resolve_environment() -> void:
 	if _world_env != null and _world_env.environment != null:
 		_env = _world_env.environment
 		_ambient_base = _env.ambient_light_energy
+		_ambient_base_color = _env.ambient_light_color
+		_fog_base_density = _env.fog_density
+		_fog_base_color = _env.fog_light_color
+		if _env.sky != null and _env.sky.sky_material is ProceduralSkyMaterial:
+			_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
+			_sky_top_base = _sky_mat.sky_top_color
+			_sky_horizon_base = _sky_mat.sky_horizon_color
+			_sky_ground_horizon_base = _sky_mat.ground_horizon_color
 
 ## True while the environment we captured is the one actually rendering. When
 ## the dungeon swaps in its own darkness, the director goes quiet so it never
@@ -124,6 +156,33 @@ func _build_motes() -> void:
 	var instance := MultiMeshInstance3D.new()
 	instance.name = "AmbientMotes"
 	instance.multimesh = _motes
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	_build_glints()
+
+func _build_glints() -> void:
+	if glint_count <= 0:
+		return
+	var mesh := SphereMesh.new()
+	mesh.radius = glint_size
+	mesh.height = glint_size * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(glint_color.r, glint_color.g, glint_color.b, (0.24 if indoor else 0.34))
+	material.emission_enabled = true
+	material.emission = glint_color
+	material.emission_energy_multiplier = glint_energy
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glints = MultiMesh.new()
+	_glints.transform_format = MultiMesh.TRANSFORM_3D
+	_glints.mesh = mesh
+	_glints.instance_count = glint_count
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "AmbientGlints"
+	instance.multimesh = _glints
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
@@ -180,10 +239,36 @@ func _seed_motes(center: Vector3) -> void:
 		_mote_positions.append(center + offset)
 		_mote_phases.append(_rng.randf_range(0.0, TAU))
 		_mote_scales.append(_rng.randf_range(0.55, 1.35))
+	if _glints != null:
+		_glint_positions.clear()
+		_glint_phases.clear()
+		_glint_scales.clear()
+		for i in glint_count:
+			var offset := Vector3(
+				_rng.randf_range(-mote_radius * 0.85, mote_radius * 0.85),
+				_rng.randf_range(0.8, mote_height * 0.9),
+				_rng.randf_range(-mote_radius * 0.85, mote_radius * 0.85)
+			)
+			_glint_positions.append(center + offset)
+			_glint_phases.append(_rng.randf_range(0.0, TAU))
+			_glint_scales.append(_rng.randf_range(0.55, 1.25))
 	_apply_mote_transforms()
+
+func _read_weather() -> void:
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().get_first_node_in_group("weather")
+	if _weather == null:
+		_weather_cover = 0.0
+		_weather_rain = 0.0
+		_weather_wind = 0.34
+		return
+	_weather_cover = clampf(float(_weather.get("cloud_cover")), 0.0, 1.0)
+	_weather_rain = clampf(float(_weather.get("rain_strength")), 0.0, 1.0)
+	_weather_wind = clampf(float(_weather.get("wind_level")), 0.0, 1.5)
 
 func _process(delta: float) -> void:
 	_time += delta
+	_read_weather()
 	_drift_sun()
 	_breathe_environment()
 	_rescan -= delta
@@ -201,14 +286,28 @@ func _drift_sun() -> void:
 	_sun.rotation.y = _sun_base_rotation.y + sin(phase) * swing
 	_sun.rotation.x = _sun_base_rotation.x + sin(phase * 0.47 + 1.2) * swing * 0.22
 	var warmth := 0.5 + 0.5 * sin(phase * 0.61 - 0.4)
-	_sun.light_color = _sun_cool.lerp(_sun_warm, warmth)
-	_sun.light_energy = _sun_base_energy * (0.94 + 0.06 * sin(phase * 1.37 + 0.8))
+	var sun_color := _sun_cool.lerp(_sun_warm, warmth)
+	# Overcast skies dim and desaturate the key light instead of snapping it
+	# off; a passing shower keeps a soft cool glow.
+	sun_color = sun_color.lerp(Color(0.74, 0.80, 0.90), _weather_cover * 0.62)
+	_sun.light_color = sun_color
+	var dim := 1.0 - 0.52 * _weather_cover - 0.16 * _weather_rain
+	_sun.light_energy = _sun_base_energy * (0.94 + 0.06 * sin(phase * 1.37 + 0.8)) * clampf(dim, 0.26, 1.0)
 
 func _breathe_environment() -> void:
 	if _env == null or not drive_ambient or not _owns_environment():
 		return
 	var breath := 0.5 + 0.5 * sin(_time * 0.11)
-	_env.ambient_light_energy = _ambient_base * (0.96 + 0.08 * breath)
+	_env.ambient_light_energy = _ambient_base * (0.96 + 0.08 * breath) * (1.0 - 0.10 * _weather_cover)
+	# Weather drifts the whole atmosphere toward cool overcast: richer fog,
+	# cooler ambient, and a washed slate sky with a pale horizon.
+	_env.ambient_light_color = _ambient_base_color.lerp(Color(0.62, 0.69, 0.80), _weather_cover * 0.55)
+	_env.fog_density = _fog_base_density * (1.0 + 1.9 * _weather_cover + 1.4 * _weather_rain)
+	_env.fog_light_color = _fog_base_color.lerp(Color(0.62, 0.68, 0.78), clampf(_weather_cover * 0.72 + _weather_rain * 0.1, 0.0, 0.85))
+	if _sky_mat != null:
+		_sky_mat.sky_top_color = _sky_top_base.lerp(Color(0.33, 0.40, 0.52), _weather_cover * 0.78)
+		_sky_mat.sky_horizon_color = _sky_horizon_base.lerp(Color(0.68, 0.70, 0.74), _weather_cover * 0.78)
+		_sky_mat.ground_horizon_color = _sky_ground_horizon_base.lerp(Color(0.56, 0.57, 0.58), _weather_cover * 0.7)
 
 func _flicker_lights() -> void:
 	for id in _lights.keys():
@@ -232,10 +331,15 @@ func _drift_motes(delta: float) -> void:
 	if _motes == null:
 		return
 	var center := _camera_position()
+	# Gusts breathe through the air field; weather wind makes the drift visibly
+	# lean while it rains.
+	var gust := 1.0 + 0.35 * sin(_time * 0.31) + (_weather_wind - 0.34) * 1.5
 	for i in _mote_positions.size():
 		var position := _mote_positions[i]
 		var phase := _mote_phases[i]
-		position += wind * delta
+		position += wind * delta * gust
+		position.x += sin(_time * 0.7 + phase * 1.3) * 0.12 * delta
+		position.z += cos(_time * 0.6 + phase * 0.8) * 0.10 * delta
 		position.y += sin(_time * 0.9 + phase) * 0.11 * delta
 		# Wrap the field around the camera so the air always surrounds the shot.
 		if position.x - center.x > mote_radius:
@@ -253,16 +357,49 @@ func _drift_motes(delta: float) -> void:
 		elif position.y > high:
 			position.y -= mote_height + 1.4
 		_mote_positions[i] = position
+	if _glints != null:
+		var radius := mote_radius * 0.85
+		for i in _glint_positions.size():
+			var position := _glint_positions[i]
+			var phase := _glint_phases[i]
+			position += wind * delta * (0.55 * gust)
+			position.x += sin(_time * 0.45 + phase) * 0.18 * delta
+			position.z += cos(_time * 0.38 + phase * 1.4) * 0.15 * delta
+			position.y += sin(_time * 0.62 + phase * 0.9) * 0.16 * delta
+			if position.x - center.x > radius:
+				position.x -= radius * 2.0
+			elif position.x - center.x < -radius:
+				position.x += radius * 2.0
+			if position.z - center.z > radius:
+				position.z -= radius * 2.0
+			elif position.z - center.z < -radius:
+				position.z += radius * 2.0
+			var low := center.y - 0.6
+			var high := center.y + mote_height * 1.05
+			if position.y < low:
+				position.y += mote_height * 1.05 + 0.6
+			elif position.y > high:
+				position.y -= mote_height * 1.05 + 0.6
+			_glint_positions[i] = position
 	_apply_mote_transforms()
 
 func _apply_mote_transforms() -> void:
 	if _motes == null:
 		return
+	# Motes thin out and shrink under heavy rain so the air reads damp, not dusty.
+	var activity := clampf(1.0 - 0.55 * _weather_rain, 0.3, 1.0)
 	for i in _mote_positions.size():
 		var pulse := 0.82 + 0.18 * sin(_time * 1.8 + _mote_phases[i] * 1.7)
-		var scale := _mote_scales[i] * pulse
+		var scale := _mote_scales[i] * pulse * activity
 		var basis := Basis.IDENTITY.scaled(Vector3.ONE * scale)
 		_motes.set_instance_transform(i, Transform3D(basis, _mote_positions[i]))
+	if _glints != null:
+		var glint_activity := clampf(1.0 - 0.35 * _weather_cover, 0.55, 1.0)
+		for i in _glint_positions.size():
+			var pulse := 0.78 + 0.22 * sin(_time * 0.85 + _glint_phases[i] * 1.4)
+			var scale := _glint_scales[i] * pulse * glint_activity
+			var basis := Basis.IDENTITY.scaled(Vector3.ONE * scale)
+			_glints.set_instance_transform(i, Transform3D(basis, _glint_positions[i]))
 
 func _camera_position() -> Vector3:
 	var camera := get_viewport().get_camera_3d()

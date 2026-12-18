@@ -12,6 +12,7 @@ const SMOKE_RISER := preload("res://scenes/world/smoke_riser.gd")
 const BUTTERFLIES := preload("res://scenes/world/butterflies.gd")
 const SWAY_PATCH := preload("res://scenes/world/sway_patch.gd")
 const FALLING_LEAVES := preload("res://scenes/world/falling_leaves.gd")
+const RELIC_CACHE := preload("res://scenes/world/relic_cache.gd")
 
 const TOWN_CENTER := Vector3(0.0, 0.0, 4.0)
 const GATE_Z := -30.0
@@ -47,6 +48,8 @@ func _ready() -> void:
 	_build_hollow_crown()
 	_build_zone_partitions()
 	_build_zone_details()
+	_build_whisperwood()
+	_build_cinder_barrow()
 	_build_horizon()
 	_build_dungeon_entrance()
 	_build_boundaries()
@@ -57,10 +60,10 @@ func _ready() -> void:
 
 func _build_ground_details() -> void:
 	var root := _group("Roads")
-	var dirt := _mat(Color(0.34, 0.3, 0.22), 1.0)
-	var dirt_light := _mat(Color(0.4, 0.35, 0.25), 1.0)
-	var cobble := _mat(Color(0.38, 0.38, 0.35), 0.98)
-	var cobble_dark := _mat(Color(0.32, 0.32, 0.3), 1.0)
+	var dirt := _mat(Color(0.34, 0.3, 0.22), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var dirt_light := _mat(Color(0.4, 0.35, 0.25), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var cobble := _mat(Color(0.38, 0.38, 0.35), 0.98, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var cobble_dark := _mat(Color(0.32, 0.32, 0.3), 1.0, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
 
 	# The road from the spawn point through the plaza and on to the gate.
 	_mesh(root, "box", Vector3(0.0, 0.02, 5.0), Vector3(5.0, 0.05, 34.0), dirt)
@@ -130,7 +133,7 @@ func _build_plaza() -> void:
 	# A low fountain basin in the middle of the square.
 	var stone := _mat(Color(0.36, 0.36, 0.33), 0.98)
 	var stone_dark := _mat(Color(0.28, 0.29, 0.27), 1.0)
-	var water := _mat(Color(0.24, 0.46, 0.44), 0.25, 0.0)
+	var water := _mat(Color(0.24, 0.46, 0.44), 0.2, 0.1, 0.0, SurfaceKit.KIND_WATER)
 	_mesh(root, "cylinder", TOWN_CENTER + Vector3(0.0, 0.18, 0.0), Vector3(2.25, 2.4, 0.34), stone_dark)
 	_mesh(root, "cylinder", TOWN_CENTER + Vector3(0.0, 0.34, 0.0), Vector3(1.9, 2.05, 0.1), stone)
 	_mesh(root, "cylinder", TOWN_CENTER + Vector3(0.0, 0.39, 0.0), Vector3(1.55, 1.7, 0.06), water)
@@ -1055,7 +1058,7 @@ func _build_zone_partitions() -> void:
 
 ## A solid square pylon with its own collider, used to finish wall runs at map
 ## edges, gateways and corners so no wall simply stops in mid-air.
-func _wall_post(parent: Node3D, position: Vector3, height: float, width: float, material: StandardMaterial3D, cap_material: StandardMaterial3D, yaw := 0.0) -> void:
+func _wall_post(parent: Node3D, position: Vector3, height: float, width: float, material: Material, cap_material: Material, yaw := 0.0) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 1
@@ -1074,7 +1077,7 @@ func _wall_post(parent: Node3D, position: Vector3, height: float, width: float, 
 
 ## A free-standing gate jamb that actually stops the hero, for thresholds where
 ## the road passes between two decorative posts.
-func _gate_jamb(parent: Node3D, position: Vector3, size: Vector3, material: StandardMaterial3D, cap_material: StandardMaterial3D) -> void:
+func _gate_jamb(parent: Node3D, position: Vector3, size: Vector3, material: Material, cap_material: Material) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 1
@@ -1091,7 +1094,7 @@ func _gate_jamb(parent: Node3D, position: Vector3, size: Vector3, material: Stan
 
 ## A solid charred timber wall with its own collider — like _make_wall but with
 ## a scorched cap instead of moss, since nothing green grows in the barrows.
-func _charred_wall(parent: Node3D, center: Vector3, size: Vector3, material: StandardMaterial3D, cap_material: StandardMaterial3D) -> void:
+func _charred_wall(parent: Node3D, center: Vector3, size: Vector3, material: Material, cap_material: Material) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 1
@@ -1311,6 +1314,8 @@ func _build_horizon() -> void:
 	_build_horizon_lake(root)
 	_build_horizon_hamlet(root)
 	_build_horizon_watchtower(root)
+	_build_castle_keep(root)
+	_build_farmlands(root)
 
 func _horizon_band(rng: RandomNumberGenerator, count: int, x_min: float, x_max: float, z_min: float, z_max: float) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
@@ -1327,6 +1332,19 @@ func _horizon_clear_of_landmark(spot: Vector3) -> bool:
 		return true
 	if Vector2(spot.x + 76.0, spot.z - 56.0).length() < 20.0:
 		return true
+	# The eastern castle ridge and its farmed valley keep their sightlines.
+	if Vector2(spot.x - 72.0, spot.z + 18.0).length() < 34.0:
+		return true
+	if spot.x > 36.0 and spot.x < 63.0 and spot.z > -9.0 and spot.z < 30.0:
+		return true
+	# Playable pockets opened east (farmlands + castle causeway) and west
+	# (the Whisperwood): backdrop woods and hills are pushed back beyond
+	# their invisible boundary walls so they never grow inside the vault,
+	# the fae ring or the tilled plots.
+	if spot.x > 24.0 and spot.x < 110.0 and spot.z > -50.0 and spot.z < 47.0:
+		return true
+	if spot.x > -112.0 and spot.x < -24.0 and spot.z > -124.0 and spot.z < -38.0:
+		return true
 	return false
 
 func _build_horizon_woods(root: Node3D) -> void:
@@ -1334,8 +1352,8 @@ func _build_horizon_woods(root: Node3D) -> void:
 	# kept clear north of the town gate so the way out reads as "the road goes
 	# on" rather than "the trees begin here".
 	var spots: Array[Vector3] = []
-	spots.append_array(_horizon_band(_rng, 40, -104.0, -38.0, -215.0, 41.0))
-	spots.append_array(_horizon_band(_rng, 40, 38.0, 104.0, -215.0, 41.0))
+	spots.append_array(_horizon_band(_rng, 72, -126.0, -38.0, -215.0, 41.0))
+	spots.append_array(_horizon_band(_rng, 72, 38.0, 126.0, -215.0, 41.0))
 	spots.append_array(_horizon_band(_rng, 32, -104.0, 104.0, 46.0, 148.0))
 	# A dark southern tree line closes the world beyond the crown gate.
 	spots.append_array(_horizon_band(_rng, 20, -96.0, 96.0, -252.0, -220.0))
@@ -1356,8 +1374,8 @@ func _build_horizon_hills(root: Node3D) -> void:
 	var hill := _mat(Color(0.21, 0.27, 0.17), 1.0)
 	var hill_dark := _mat(Color(0.17, 0.22, 0.14), 1.0)
 	var spots: Array[Vector3] = []
-	spots.append_array(_horizon_band(_rng, 9, -100.0, -52.0, -205.0, 30.0))
-	spots.append_array(_horizon_band(_rng, 9, 52.0, 100.0, -205.0, 30.0))
+	spots.append_array(_horizon_band(_rng, 16, -124.0, -52.0, -205.0, 30.0))
+	spots.append_array(_horizon_band(_rng, 16, 52.0, 124.0, -205.0, 30.0))
 	spots.append_array(_horizon_band(_rng, 5, -90.0, 90.0, 96.0, 142.0))
 	spots.append_array(_horizon_band(_rng, 4, -76.0, 76.0, -248.0, -224.0))
 	for spot in spots:
@@ -1375,6 +1393,8 @@ func _build_horizon_hills(root: Node3D) -> void:
 	var boulder := _mat(Color(0.4, 0.4, 0.37), 1.0)
 	for i in 14:
 		var spot := spots[_rng.randi_range(0, spots.size() - 1)] + Vector3(_rng.randf_range(-6.0, 6.0), 0.0, _rng.randf_range(-6.0, 6.0))
+		if _horizon_clear_of_landmark(spot):
+			continue
 		var rock := _mesh(root, "sphere", spot + Vector3(0.0, 0.25, 0.0), Vector3.ONE * _rng.randf_range(0.7, 1.7), boulder)
 		rock.scale.y = 0.7
 		rock.rotation.y = _rng.randf() * TAU
@@ -1408,12 +1428,8 @@ func _build_horizon_mountains(root: Node3D) -> void:
 		_mesh(root, "prism", position + Vector3(width * 0.55, height * 0.16, 2.0), Vector3(width * 0.6, height * 0.42, width * 0.5), material)
 
 func _build_horizon_lake(root: Node3D) -> void:
-	var water := StandardMaterial3D.new()
-	# Unshaded cool blue: reads as water even under the warm dusk light.
-	water.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	water.albedo_color = Color(0.1, 0.22, 0.32)
-	water.roughness = 1.0
-	var shore := _mat(Color(0.42, 0.38, 0.3), 1.0)
+	var water := _mat(Color(0.1, 0.22, 0.32), 0.22, 0.15, 0.0, SurfaceKit.KIND_WATER)
+	var shore := _mat(Color(0.42, 0.38, 0.3), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
 	var center := Vector3(-60.0, 0.0, 92.0)
 	# _mesh cylinders take (top_radius, bottom_radius, height) — flat discs.
 	var disc := _mesh(root, "cylinder", center + Vector3(0.0, 0.03, 0.0), Vector3(13.0, 13.0, 0.06), water)
@@ -1511,6 +1527,392 @@ func _build_horizon_watchtower(root: Node3D) -> void:
 	light.omni_range = 7.0
 	light.position = center + Vector3(0.0, 7.4, 0.0)
 	root.add_child(light)
+
+## A royal keep crowning the eastern ridge, facing Hearthmere across the
+## farmed valley. Built entirely from primitives so it stays in the same
+## storybook register as the town, but tall enough to anchor the whole skyline.
+func _build_castle_keep(root: Node3D) -> void:
+	var center := Vector3(72.0, 0.0, -18.0)
+	var hill := _mat(Color(0.2, 0.27, 0.16), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var hill_dark := _mat(Color(0.15, 0.21, 0.13), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var stone := _mat(Color(0.58, 0.56, 0.52), 0.95, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_warm := _mat(Color(0.66, 0.62, 0.54), 0.93, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_dark := _mat(Color(0.42, 0.42, 0.4), 1.0, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var roof := _mat(Color(0.36, 0.16, 0.16), 0.86, 0.0, 0.0, SurfaceKit.KIND_SHINGLES)
+	var roof_dark := _mat(Color(0.22, 0.15, 0.2), 0.88, 0.0, 0.0, SurfaceKit.KIND_SHINGLES)
+	var gold := _mat(Color(0.9, 0.7, 0.28), 0.45, 0.55, 0.0, SurfaceKit.KIND_METAL)
+	var banner := _mat(Color(0.68, 0.14, 0.13), 0.92, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
+	var window := _mat(Color(1.0, 0.76, 0.4), 0.45, 0.0, 1.25)
+	var timber := _mat(Color(0.3, 0.2, 0.12), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var iron := _mat(Color(0.18, 0.18, 0.2), 0.45, 0.65, 0.0, SurfaceKit.KIND_METAL)
+	# The motte: a broad flat-topped hill with a darker turf crown.
+	_mesh(root, "cylinder", center + Vector3(0.0, 2.2, 0.0), Vector3(17.5, 21.0, 4.4), hill)
+	_mesh(root, "cylinder", center + Vector3(0.0, 4.45, 0.0), Vector3(13.5, 14.5, 0.5), hill_dark)
+	for i in 10:
+		var angle := float(i) * TAU / 10.0 + 0.3
+		var reach := _rng.randf_range(16.0, 19.5)
+		var spot := center + Vector3(cos(angle) * reach, 0.4, sin(angle) * reach)
+		var rock := _mesh(root, "sphere", spot, Vector3.ONE * _rng.randf_range(0.8, 1.8), stone_dark)
+		rock.scale.y = 0.65
+		rock.rotation.y = _rng.randf() * TAU
+	for spot in [
+		center + Vector3(-16.0, 0.0, 12.0), center + Vector3(4.0, 0.0, 18.0),
+		center + Vector3(16.0, 0.0, 8.0), center + Vector3(15.0, 0.0, -15.0),
+	]:
+		_make_tree(root, spot, _rng.randf_range(1.1, 1.6))
+
+	var castle := Node3D.new()
+	castle.name = "CastleKeep"
+	castle.position = center + Vector3(0.0, 4.7, 0.0)
+	root.add_child(castle)
+
+	# Curtain wall and crenellations.
+	var wall_h := 5.6
+	var half := 11.0
+	for side in [-1.0, 1.0]:
+		_mesh(castle, "box", Vector3(0.0, wall_h * 0.5, half * side), Vector3(half * 2.0 + 2.2, wall_h, 1.25), stone)
+		_mesh(castle, "box", Vector3(0.0, wall_h + 0.1, half * side), Vector3(half * 2.0 + 2.6, 0.45, 1.65), stone_warm)
+		_mesh(castle, "box", Vector3(half * side, wall_h * 0.5, 0.0), Vector3(1.25, wall_h, half * 2.0 + 2.2), stone)
+		_mesh(castle, "box", Vector3(half * side, wall_h + 0.1, 0.0), Vector3(1.65, 0.45, half * 2.0 + 2.6), stone_warm)
+	for i in 15:
+		var along := -half + 0.6 + float(i) * ((half * 2.0 - 1.2) / 14.0)
+		for side in [-1.0, 1.0]:
+			_mesh(castle, "box", Vector3(along, wall_h + 0.62, half * side), Vector3(0.75, 0.75, 0.42), stone)
+			_mesh(castle, "box", Vector3(half * side, wall_h + 0.62, along), Vector3(0.42, 0.75, 0.75), stone)
+
+	# Corner towers with tall conical roofs, pennants and archer windows.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var tower_pos := Vector3(half * sx, 0.0, half * sz)
+			_mesh(castle, "cylinder", tower_pos + Vector3(0.0, 5.2, 0.0), Vector3(2.3, 2.7, 10.4), stone)
+			_mesh(castle, "cylinder", tower_pos + Vector3(0.0, 10.55, 0.0), Vector3(2.65, 2.65, 0.5), stone_warm)
+			var cone := _mesh(castle, "cylinder", tower_pos + Vector3(0.0, 13.1, 0.0), Vector3(0.04, 2.85, 5.2), roof)
+			cone.rotation.y = 0.4
+			_mesh(castle, "cylinder", tower_pos + Vector3(0.0, 15.9, 0.0), Vector3(0.035, 0.045, 1.6), iron)
+			var flag := _mesh(castle, "box", tower_pos + Vector3(0.5, 16.35, 0.0), Vector3(0.95, 0.55, 0.045), banner)
+			flag.rotation.y = 0.2
+			for k in 3:
+				_mesh(castle, "box", tower_pos + Vector3(-1.9, 7.2 + 1.6 * float(k), 0.0), Vector3(0.3, 0.72, 0.18), window)
+
+	# Gatehouse on the west face, turned toward the town.
+	for side in [-1.0, 1.0]:
+		var gate_tower := Vector3(-half - 0.4, 0.0, 3.4 * side)
+		_mesh(castle, "cylinder", gate_tower + Vector3(0.0, 4.9, 0.0), Vector3(2.1, 2.4, 9.8), stone)
+		_mesh(castle, "cylinder", gate_tower + Vector3(0.0, 9.95, 0.0), Vector3(2.4, 2.4, 0.45), stone_warm)
+		_mesh(castle, "cylinder", gate_tower + Vector3(0.0, 12.2, 0.0), Vector3(0.04, 2.55, 4.5), roof_dark)
+		_mesh(castle, "cylinder", gate_tower + Vector3(0.0, 14.6, 0.0), Vector3(0.03, 0.04, 1.2), iron)
+		# Hanging banners either side of the gate.
+		_mesh(castle, "box", gate_tower + Vector3(-2.15, 4.7, 0.0), Vector3(0.08, 2.2, 0.9), banner)
+		_mesh(castle, "box", gate_tower + Vector3(-2.15, 3.5, 0.0), Vector3(0.1, 0.16, 1.0), gold)
+		_mesh(castle, "box", gate_tower + Vector3(-2.17, 4.9, 0.0), Vector3(0.05, 0.6, 0.5), gold)
+	# Open gate arch: two solid piers, a lintel and a raised portcullis so the
+	# hero can march from the causeway straight into the castle courtyard.
+	for side in [-1.0, 1.0]:
+		_mesh(castle, "box", Vector3(-half - 0.3, 3.2, 1.85 * side), Vector3(3.6, 6.4, 1.3), stone)
+		_mesh(castle, "box", Vector3(-half - 0.3, 0.34, 1.85 * side), Vector3(3.9, 0.68, 1.62), stone_dark)
+	_mesh(castle, "box", Vector3(-half - 0.3, 4.7, 0.0), Vector3(3.6, 3.4, 2.4), stone)
+	_mesh(castle, "box", Vector3(-half - 0.3, 6.42, 1.85), Vector3(3.8, 0.36, 1.5), stone_warm)
+	_mesh(castle, "box", Vector3(-half - 0.3, 6.42, -1.85), Vector3(3.8, 0.36, 1.5), stone_warm)
+	# Dark arch soffit and raised iron portcullis teeth.
+	_mesh(castle, "box", Vector3(-half - 0.3, 3.02, 0.0), Vector3(2.2, 0.08, 2.4), _mat(Color(0.08, 0.07, 0.08), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK))
+	for side in [-1.0, 1.0]:
+		_mesh(castle, "box", Vector3(-half - 0.3, 3.05, 1.26 * side), Vector3(3.6, 6.3, 0.12), stone_dark)
+	for i in 5:
+		_mesh(castle, "box", Vector3(-half - 0.62, 3.3, -0.8 + 0.4 * float(i)), Vector3(0.1, 0.5, 0.1), iron)
+	_mesh(castle, "box", Vector3(-half - 0.62, 3.5, 0.0), Vector3(0.12, 0.1, 2.3), iron)
+	# Raised timber gate leaves folded back against the piers.
+	for side in [-1.0, 1.0]:
+		_mesh(castle, "box", Vector3(-half - 1.95, 2.1, 1.15 * side), Vector3(0.16, 2.8, 0.55), timber)
+	_mesh(castle, "box", Vector3(-half - 0.3, 6.55, 0.0), Vector3(3.9, 0.4, 5.4), stone_warm)
+	for i in 5:
+		_mesh(castle, "box", Vector3(-half - 0.3, 6.95, -2.0 + 1.0 * float(i)), Vector3(0.62, 0.62, 0.55), stone)
+	# Gate lanterns outside the arch and a warm braizer pair inside the court.
+	for side in [-1.0, 1.0]:
+		var lamp_pos := Vector3(-half - 2.25, 4.6, 2.3 * side)
+		_mesh(castle, "box", lamp_pos, Vector3(0.34, 0.5, 0.34), window)
+		_mesh(castle, "box", lamp_pos + Vector3(0.0, 0.32, 0.0), Vector3(0.5, 0.12, 0.5), iron)
+		var court_brazier := Vector3(-half + 2.2, 0.0, 2.6 * side)
+		_mesh(castle, "cylinder", court_brazier + Vector3(0.0, 0.75, 0.0), Vector3(0.12, 0.2, 1.5), iron)
+		_mesh(castle, "cylinder", court_brazier + Vector3(0.0, 1.56, 0.0), Vector3(0.42, 0.26, 0.26), iron)
+		var court_flame := _mesh(castle, "sphere", court_brazier + Vector3(0.0, 1.78, 0.0), Vector3(0.24, 0.28, 0.24), window)
+		court_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var court_light := OmniLight3D.new()
+		court_light.light_color = Color(1.0, 0.66, 0.34)
+		court_light.light_energy = 1.6
+		court_light.omni_range = 9.0
+		court_light.position = center + court_brazier + Vector3(0.0, 2.1, 0.0)
+		root.add_child(court_light)
+	# Banners hanging on the courtyard-facing keep wall.
+	for side in [-1.0, 1.0]:
+		_mesh(castle, "box", Vector3(-2.56, 8.2, 2.2 * side + 0.0), Vector3(0.08, 3.2, 1.1), banner)
+		_mesh(castle, "box", Vector3(-2.6, 9.9, 2.2 * side + 0.0), Vector3(0.12, 0.22, 1.3), gold)
+		_mesh(castle, "box", Vector3(-2.62, 7.6, 2.2 * side + 0.0), Vector3(0.05, 1.0, 0.32), gold)
+	# Courtyard paving and a stone well-head.
+	var court_stone := _mat(Color(0.44, 0.42, 0.38), 0.96, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	_mesh(castle, "box", Vector3(-1.6, -0.055, 0.0), Vector3(18.6, 0.18, 20.0), court_stone)
+	_mesh(castle, "cylinder", Vector3(-5.2, 0.52, -4.8), Vector3(0.92, 1.02, 0.9), court_stone)
+	_mesh(castle, "cylinder", Vector3(-5.2, 0.98, -4.8), Vector3(0.74, 0.74, 0.06), _mat(Color(0.16, 0.3, 0.36), 0.15, 0.1, 0.0, SurfaceKit.KIND_WATER))
+	_mesh(castle, "cylinder", Vector3(-5.2, 1.38, -4.8), Vector3(0.07, 0.09, 1.8), timber)
+	_mesh(castle, "box", Vector3(-5.2, 2.2, -4.8), Vector3(1.9, 0.12, 0.12), timber)
+
+	# Solid colliders for the causeway, motte top, curtain walls, towers and keep.
+	# The ramp matches the visual slab exactly so the climb feels like a road.
+	_solid_box(root, Vector3(47.3, 2.14, -18.0), Vector3(11.5, 0.55, 4.8), 0.391)
+	_solid_box(root, Vector3(56.0, 4.38, -18.0), Vector3(7.6, 0.52, 4.8))
+	# Motte top plateau (top surface at y = 4.70, flush with the courtyard).
+	_solid_cylinder(root, Vector3(center.x, 4.45, center.z), 20.7, 0.5)
+	# Curtain walls and battlements.
+	var cy := center.y + 4.7
+	_solid_box(root, Vector3(center.x, cy + wall_h * 0.5, center.z + half), Vector3(half * 2.0 + 2.2, wall_h, 1.25))
+	_solid_box(root, Vector3(center.x, cy + wall_h * 0.5, center.z - half), Vector3(half * 2.0 + 2.2, wall_h, 1.25))
+	_solid_box(root, Vector3(center.x + half, cy + wall_h * 0.5, center.z), Vector3(1.25, wall_h, half * 2.0 + 2.2))
+	_solid_box(root, Vector3(center.x - half, cy + wall_h * 0.5, center.z), Vector3(1.25, wall_h, half * 2.0 + 2.2))
+	# Corner towers.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_solid_cylinder(root, Vector3(center.x + half * sx, cy + 5.2, center.z + half * sz), 2.6, 10.4)
+	# Gatehouse towers, piers and lintel (leaving a 2.4 m archway).
+	for side in [-1.0, 1.0]:
+		_solid_cylinder(root, Vector3(center.x - half - 0.4, cy + 4.9, center.z + 3.4 * side), 2.25, 9.8)
+		_solid_box(root, Vector3(center.x - half - 0.3, cy + 3.2, center.z + 1.85 * side), Vector3(3.6, 6.4, 1.3))
+	_solid_box(root, Vector3(center.x - half - 0.3, cy + 4.7, center.z), Vector3(3.6, 3.4, 2.4))
+	# Central keep block.
+	_solid_box(root, Vector3(center.x + 1.8, cy + 6.7, center.z), Vector3(8.6, 13.4, 8.6))
+	_solid_box(root, Vector3(center.x + 1.8, cy + 0.7, center.z), Vector3(9.3, 1.4, 9.3))
+
+	# Central keep: massive square block, upper hall, corner turrets and spire.
+	var kp := Vector3(1.8, 0.0, 0.0)
+	_mesh(castle, "box", kp + Vector3(0.0, 6.7, 0.0), Vector3(8.6, 13.4, 8.6), stone)
+	_mesh(castle, "box", kp + Vector3(0.0, 0.7, 0.0), Vector3(9.3, 1.4, 9.3), stone_dark)
+	_mesh(castle, "box", kp + Vector3(0.0, 13.55, 0.0), Vector3(9.2, 0.5, 9.2), stone_warm)
+	_mesh(castle, "box", kp + Vector3(0.0, 15.6, 0.0), Vector3(6.6, 4.4, 6.6), stone_warm)
+	_mesh(castle, "box", kp + Vector3(0.0, 17.95, 0.0), Vector3(7.1, 0.5, 7.1), stone)
+	for i in 6:
+		var off := -2.7 + 1.08 * float(i)
+		for side in [-1.0, 1.0]:
+			_mesh(castle, "box", kp + Vector3(off, 18.5, 3.15 * side), Vector3(0.55, 0.75, 0.36), stone)
+			_mesh(castle, "box", kp + Vector3(3.15 * side, 18.5, off), Vector3(0.36, 0.75, 0.55), stone)
+	# Four corner turrets hugging the keep.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var tpos := kp + Vector3(3.75 * sx, 0.0, 3.75 * sz)
+			_mesh(castle, "cylinder", tpos + Vector3(0.0, 7.8, 0.0), Vector3(1.25, 1.5, 15.6), stone)
+			_mesh(castle, "cylinder", tpos + Vector3(0.0, 15.8, 0.0), Vector3(1.55, 1.55, 0.4), stone_warm)
+			_mesh(castle, "cylinder", tpos + Vector3(0.0, 18.1, 0.0), Vector3(0.04, 1.6, 4.2), roof)
+			_mesh(castle, "box", tpos + Vector3(0.0, 11.4, -1.55 if sz < 0.0 else 1.55), Vector3(0.34, 1.2, 0.16), window)
+	# The great spire over the keep.
+	_mesh(castle, "cylinder", kp + Vector3(0.0, 22.0, 0.0), Vector3(0.05, 2.8, 8.6), roof_dark)
+	_mesh(castle, "sphere", kp + Vector3(0.0, 26.45, 0.0), Vector3(0.34, 0.38, 0.34), gold)
+	_mesh(castle, "cylinder", kp + Vector3(0.0, 27.3, 0.0), Vector3(0.04, 0.05, 1.6), iron)
+	_mesh(castle, "box", kp + Vector3(0.62, 27.75, 0.0), Vector3(1.25, 0.7, 0.05), banner)
+	_mesh(castle, "box", kp + Vector3(0.62, 27.48, 0.0), Vector3(1.3, 0.12, 0.07), gold)
+	# Tall lit windows on the keep's west and south faces.
+	for row in 2:
+		for col in 3:
+			var wy := 5.4 + 4.6 * float(row)
+			var wz := -2.2 + 2.2 * float(col)
+			_mesh(castle, "box", kp + Vector3(-4.36, wy, wz), Vector3(0.16, 2.0, 0.8), window)
+			_mesh(castle, "box", kp + Vector3(-4.42, wy, wz), Vector3(0.1, 2.2, 1.0), stone_dark)
+			_mesh(castle, "box", kp + Vector3(-2.2 + 2.2 * float(col), wy, 4.36), Vector3(0.8, 2.0, 0.16), window)
+
+	# A stone causeway climbs from the farm lane to a flat bridge across the
+	# motte crown, ending right at the gatehouse threshold. The ramp itself
+	# sits clear of the hill so its full run is visible from the town.
+	var ramp_angle := 0.391
+	var ramp := _mesh(root, "box", Vector3(47.3, 2.14, -18.0), Vector3(11.5, 0.55, 4.8), stone_warm)
+	ramp.rotation.z = ramp_angle
+	# Viaduct piers carry the ramp up the slope.
+	for k in 3:
+		var pil_x := 44.0 + float(k) * 3.0
+		var pil_top := 0.05 + (pil_x - 42.0) * (4.37 / 10.6)
+		for side in [-1.0, 1.0]:
+			_mesh(root, "box", Vector3(pil_x, pil_top * 0.5, -18.0 + 2.05 * side), Vector3(0.85, pil_top, 0.6), stone_dark)
+	# Low parapets flank the ramp and the bridge deck.
+	for side in [-1.0, 1.0]:
+		var rail := _mesh(root, "box", Vector3(47.2, 2.49, -18.0 + 2.28 * side), Vector3(11.5, 0.72, 0.28), stone)
+		rail.rotation.z = ramp_angle
+		_mesh(root, "box", Vector3(56.0, 4.95, -18.0 + 2.3 * side), Vector3(7.6, 0.65, 0.28), stone)
+	# Flat bridge deck spanning the motte crown to the gatehouse.
+	_mesh(root, "box", Vector3(56.0, 4.38, -18.0), Vector3(7.6, 0.52, 4.8), stone_warm)
+	# Lanterns climb the ramp and line the bridge deck.
+	for side in [-1.0, 1.0]:
+		for px in [43.6, 47.0, 50.4]:
+			var base_y: float = 0.05 + (px - 42.0) * (4.37 / 10.6)
+			var post := _mesh(root, "box", Vector3(px, base_y + 0.75, -18.0 + 2.28 * side), Vector3(0.24, 1.1, 0.24), stone_dark)
+			post.rotation.z = ramp_angle
+			_mesh(root, "sphere", Vector3(px, base_y + 1.42, -18.0 + 2.28 * side), Vector3(0.17, 0.17, 0.17), _mat(Color(1.0, 0.62, 0.24), 0.4, 0.0, 1.5))
+		for px in [54.2, 57.6]:
+			_mesh(root, "box", Vector3(px, 5.25, -18.0 + 2.3 * side), Vector3(0.24, 0.9, 0.24), stone_dark)
+			_mesh(root, "sphere", Vector3(px, 5.82, -18.0 + 2.3 * side), Vector3(0.17, 0.17, 0.17), _mat(Color(1.0, 0.62, 0.24), 0.4, 0.0, 1.5))
+
+	# Warm gate glow and a cool sheen on the great spire.
+	var gate_light := OmniLight3D.new()
+	gate_light.light_color = Color(1.0, 0.68, 0.36)
+	gate_light.light_energy = 2.0
+	gate_light.omni_range = 18.0
+	gate_light.position = center + Vector3(-15.0, 8.2, 0.0)
+	root.add_child(gate_light)
+	var spire_light := OmniLight3D.new()
+	spire_light.light_color = Color(0.72, 0.82, 1.0)
+	spire_light.light_energy = 0.9
+	spire_light.omni_range = 20.0
+	spire_light.position = center + Vector3(1.8, 20.0, 0.0)
+	root.add_child(spire_light)
+
+## Farmed valley east of the town wall: tilled grain strips, fenced paddocks
+## with sheep, a red barn with a silo and haystacks, a spinning windmill, and
+## a farm lane tying it all to Hearthmere's east verge.
+func _build_farmlands(root: Node3D) -> void:
+	var soil_dark := _mat(Color(0.23, 0.16, 0.1), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var wheat := _mat(Color(0.72, 0.58, 0.24), 0.96, 0.0, 0.0, SurfaceKit.KIND_HAY)
+	var wheat_light := _mat(Color(0.84, 0.7, 0.32), 0.94, 0.0, 0.0, SurfaceKit.KIND_HAY)
+	var barley := _mat(Color(0.5, 0.55, 0.24), 0.96, 0.0, 0.0, SurfaceKit.KIND_HAY)
+	var cabbage := _mat(Color(0.28, 0.45, 0.2), 0.98, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var wood := _mat(Color(0.33, 0.23, 0.13), 0.96, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var wood_dark := _mat(Color(0.24, 0.16, 0.09), 0.98, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var barn_red := _mat(Color(0.46, 0.2, 0.15), 0.93, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var barn_roof := _mat(Color(0.25, 0.22, 0.21), 0.9, 0.0, 0.0, SurfaceKit.KIND_SHINGLES)
+	var stone := _mat(Color(0.5, 0.48, 0.43), 0.97, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_dark := _mat(Color(0.36, 0.35, 0.32), 1.0, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var wool := _mat(Color(0.86, 0.82, 0.7), 0.95, 0.0, 0.0, SurfaceKit.KIND_FUR)
+	var hay := _mat(Color(0.74, 0.6, 0.28), 1.0, 0.0, 0.0, SurfaceKit.KIND_HAY)
+	var hay_dark := _mat(Color(0.6, 0.46, 0.2), 1.0, 0.0, 0.0, SurfaceKit.KIND_HAY)
+	var road := _mat(Color(0.38, 0.33, 0.24), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var glow := _mat(Color(1.0, 0.74, 0.36), 0.4, 0.0, 1.35)
+
+	# Farm lane linking the town verge with the fields and farmstead.
+	_mesh(root, "box", Vector3(42.0, 0.02, 9.0), Vector3(15.0, 0.05, 2.2), road)
+	_mesh(root, "box", Vector3(50.0, 0.02, 13.0), Vector3(2.0, 0.05, 12.0), road)
+	_mesh(root, "box", Vector3(54.0, 0.02, 21.5), Vector3(10.0, 0.05, 2.0), road)
+
+	# Raised grain strips with pale seed heads.
+	var plots := [
+		{"center": Vector3(43.0, 0.0, 0.5), "size": Vector2(9.5, 6.0), "crop": wheat, "tip": wheat_light},
+		{"center": Vector3(43.0, 0.0, 15.25), "size": Vector2(9.5, 7.5), "crop": barley, "tip": wheat_light},
+		{"center": Vector3(43.0, 0.0, 24.5), "size": Vector2(9.5, 5.0), "crop": wheat, "tip": wheat_light},
+	]
+	for index in plots.size():
+		var plot: Dictionary = plots[index]
+		var pc: Vector3 = plot["center"]
+		var psize: Vector2 = plot["size"]
+		_mesh(root, "box", pc + Vector3(0.0, 0.06, 0.0), Vector3(psize.x, 0.14, psize.y), soil_dark)
+		var rows := maxi(2, int(psize.y / 0.9))
+		for r in rows:
+			var rz := pc.z - psize.y * 0.5 + 0.55 + float(r) * ((psize.y - 1.1) / maxf(float(rows - 1), 1.0))
+			var row := _mesh(root, "box", Vector3(pc.x, 0.3, rz), Vector3(psize.x - 1.0, 0.34, 0.34), plot["crop"])
+			row.rotation.y = sin(float(r) * 1.7 + float(index)) * 0.012
+			for k in 3:
+				var hx := pc.x - (psize.x - 2.0) * 0.5 + float(k) * ((psize.x - 2.0) / 2.0)
+				_mesh(root, "prism", Vector3(hx, 0.54, rz), Vector3(0.5, 0.26, 0.3), plot["tip"])
+	# A small cabbage patch beside the lane.
+	for row in 4:
+		for col in 5:
+			var pos := Vector3(47.2 + 0.2 * float(col), 0.2, 13.2 + 0.72 * float(row))
+			_mesh(root, "sphere", pos, Vector3(0.2, 0.16, 0.2), cabbage)
+	# Fences along the west and south edges of the grain strips.
+	for fz in [0.0, 6.0, 15.25, 21.0]:
+		_make_fence(root, Vector3(37.5, 0.0, fz), PI * 0.5)
+	for fx in [41.5, 47.5]:
+		_make_fence(root, Vector3(fx, 0.0, -3.0), 0.0)
+
+	# Fenced paddock with a handful of sheep (x 52..60, z 10.5..18.5).
+	_make_fence(root, Vector3(52.0, 0.0, 14.5), PI * 0.5)
+	_make_fence(root, Vector3(60.0, 0.0, 14.5), PI * 0.5)
+	_make_fence(root, Vector3(56.0, 0.0, 10.5), 0.0)
+	_make_fence(root, Vector3(56.0, 0.0, 18.5), 0.0)
+	for spot in [
+		Vector3(54.0, 0.0, 13.2), Vector3(56.6, 0.0, 15.6),
+		Vector3(55.2, 0.0, 17.0), Vector3(58.2, 0.0, 12.8),
+	]:
+		var sheep := Node3D.new()
+		sheep.position = spot
+		sheep.rotation.y = _rng.randf() * TAU
+		root.add_child(sheep)
+		_mesh(sheep, "sphere", Vector3(0.0, 0.56, 0.0), Vector3(0.48, 0.4, 0.62), wool)
+		_mesh(sheep, "sphere", Vector3(0.0, 0.64, -0.62), Vector3(0.22, 0.2, 0.24), wood_dark)
+		for lx in [-0.24, 0.24]:
+			for lz in [-0.3, 0.3]:
+				_mesh(sheep, "box", Vector3(lx, 0.2, lz), Vector3(0.1, 0.4, 0.1), wood_dark)
+
+	# The red barn with a gabled roof, big doors, hayloft and a silo.
+	var barn := Node3D.new()
+	barn.name = "Barn"
+	barn.position = Vector3(56.0, 0.0, 24.4)
+	barn.rotation.y = -0.06
+	root.add_child(barn)
+	_mesh(barn, "box", Vector3(0.0, 2.1, 0.0), Vector3(7.0, 4.2, 5.2), barn_red)
+	_mesh(barn, "box", Vector3(0.0, 0.45, 0.0), Vector3(7.25, 0.9, 5.45), stone_dark)
+	_mesh(barn, "prism", Vector3(0.0, 5.5, 0.0), Vector3(5.8, 2.6, 7.6), barn_roof).rotation.y = PI * 0.5
+	_mesh(barn, "box", Vector3(0.0, 4.22, 0.0), Vector3(7.1, 0.16, 5.3), wood_dark)
+	_mesh(barn, "box", Vector3(-3.53, 1.45, 0.0), Vector3(0.12, 2.9, 2.5), wood_dark)
+	# White cross-braces on the barn doors.
+	var trim := _mat(Color(0.82, 0.78, 0.68), 0.95)
+	_mesh(barn, "box", Vector3(-3.61, 1.45, 0.0), Vector3(0.08, 0.16, 2.5), trim)
+	_mesh(barn, "box", Vector3(-3.61, 2.55, 0.0), Vector3(0.08, 0.5, 0.12), trim)
+	_mesh(barn, "box", Vector3(-3.61, 1.45, -0.64), Vector3(0.08, 2.65, 0.12), trim).rotation.x = 0.5
+	_mesh(barn, "box", Vector3(-3.61, 1.45, 0.64), Vector3(0.08, 2.65, 0.12), trim).rotation.x = -0.5
+	# Hayloft door and loose hay at the gable.
+	_mesh(barn, "box", Vector3(-3.5, 4.4, 0.0), Vector3(0.12, 1.1, 1.1), wood_dark)
+	_mesh(barn, "box", Vector3(-3.62, 4.02, 0.0), Vector3(0.14, 0.26, 0.86), hay)
+	for side in [-1.0, 1.0]:
+		_mesh(barn, "box", Vector3(-3.53, 2.6, 1.75 * side), Vector3(0.12, 0.7, 0.6), glow)
+	# Silo standing beside the barn.
+	_mesh(barn, "cylinder", Vector3(4.55, 2.9, -0.9), Vector3(1.05, 1.15, 5.8), stone)
+	_mesh(barn, "cylinder", Vector3(4.55, 5.8, -0.9), Vector3(1.18, 1.18, 0.3), wood_dark)
+	_mesh(barn, "sphere", Vector3(4.55, 6.3, -0.9), Vector3(1.12, 0.8, 1.12), barn_roof)
+
+	# Haystacks around the barnyard.
+	for spot in [Vector3(50.7, 0.0, 26.4), Vector3(50.2, 0.0, 22.6), Vector3(60.4, 0.0, 22.2)]:
+		_mesh(root, "cylinder", spot + Vector3(0.0, 0.65, 0.0), Vector3(1.15, 1.35, 1.3), hay)
+		_mesh(root, "cylinder", spot + Vector3(0.0, 1.75, 0.0), Vector3(0.06, 1.2, 1.3), hay_dark)
+	# Scarecrow keeping watch over the barley.
+	var scare := Vector3(42.6, 0.0, 15.2)
+	_mesh(root, "cylinder", scare + Vector3(0.0, 1.05, 0.0), Vector3(0.06, 0.08, 2.1), wood)
+	var crossarm := _mesh(root, "cylinder", scare + Vector3(0.0, 1.55, 0.0), Vector3(0.05, 0.06, 1.5), wood)
+	crossarm.rotation.z = PI * 0.5
+	_mesh(root, "box", scare + Vector3(0.0, 1.4, 0.0), Vector3(0.55, 0.8, 0.3), barn_red)
+	_mesh(root, "sphere", scare + Vector3(0.0, 2.0, 0.0), Vector3(0.16, 0.16, 0.16), hay)
+	_mesh(root, "cylinder", scare + Vector3(0.0, 2.26, 0.0), Vector3(0.3, 0.34, 0.06), wood_dark)
+	_mesh(root, "cylinder", scare + Vector3(0.0, 2.12, 0.0), Vector3(0.5, 0.55, 0.03), wood_dark)
+	for side in [-1.0, 1.0]:
+		_mesh(root, "sphere", scare + Vector3(0.72 * side, 1.55, 0.0), Vector3(0.1, 0.08, 0.1), hay)
+
+	# The windmill: tapered stone tower with a turning four-sail hub.
+	var mill := Node3D.new()
+	mill.name = "Windmill"
+	mill.position = Vector3(57.5, 0.0, -1.5)
+	root.add_child(mill)
+	_mesh(mill, "cylinder", Vector3(0.0, 1.2, 0.0), Vector3(2.1, 2.6, 2.4), stone_dark)
+	_mesh(mill, "cylinder", Vector3(0.0, 5.2, 0.0), Vector3(1.15, 1.85, 6.4), stone)
+	_mesh(mill, "cylinder", Vector3(0.0, 8.55, 0.0), Vector3(1.5, 1.5, 0.5), wood_dark)
+	_mesh(mill, "cylinder", Vector3(0.0, 9.9, 0.0), Vector3(0.05, 1.55, 2.4), barn_roof)
+	_mesh(mill, "box", Vector3(-2.2, 1.15, 0.0), Vector3(0.14, 1.9, 1.0), wood_dark)
+	_mesh(mill, "box", Vector3(-1.62, 5.4, 0.0), Vector3(0.14, 0.85, 0.65), glow)
+	var hub := Node3D.new()
+	hub.position = Vector3(-2.15, 7.4, 0.0)
+	hub.rotation.x = 0.4
+	mill.add_child(hub)
+	var axle := _mesh(hub, "cylinder", Vector3.ZERO, Vector3(0.3, 0.36, 0.55), wood_dark)
+	axle.rotation.z = PI * 0.5
+	var cloth := _mat(Color(0.86, 0.82, 0.7), 0.95)
+	for i in 4:
+		var arm := Node3D.new()
+		arm.rotation.x = float(i) * PI * 0.5
+		hub.add_child(arm)
+		_mesh(arm, "box", Vector3(0.0, 2.25, 0.0), Vector3(0.15, 4.5, 0.22), wood)
+		_mesh(arm, "box", Vector3(0.0, 2.35, 0.56), Vector3(0.06, 3.1, 0.85), cloth)
+		_mesh(arm, "box", Vector3(0.04, 3.6, 0.56), Vector3(0.08, 0.1, 0.98), wood_dark)
+		_mesh(arm, "box", Vector3(0.04, 1.1, 0.56), Vector3(0.08, 0.1, 0.98), wood_dark)
+		_mesh(arm, "box", Vector3(0.04, 2.35, 1.0), Vector3(0.08, 3.2, 0.08), wood_dark)
+	var spin := hub.create_tween().set_loops()
+	spin.tween_property(hub, "rotation:x", hub.rotation.x + TAU, 20.0).set_trans(Tween.TRANS_LINEAR)
+
+	var farm_light := OmniLight3D.new()
+	farm_light.light_color = Color(1.0, 0.76, 0.44)
+	farm_light.light_energy = 1.3
+	farm_light.omni_range = 14.0
+	farm_light.position = Vector3(55.8, 5.2, 22.8)
+	root.add_child(farm_light)
 
 func _build_zone_details() -> void:
 	var root := _group("ZoneSignatures")
@@ -1775,7 +2177,7 @@ func _make_grave_row(parent: Node3D, position: Vector3, yaw: float) -> void:
 	var stone := _mat(Color(0.34, 0.34, 0.31), 1.0)
 	var stone_light := _mat(Color(0.43, 0.43, 0.39), 1.0)
 	var moss := _mat(Color(0.26, 0.34, 0.2), 1.0)
-	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6)
+	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var flower := _mat(Color(0.66, 0.6, 0.38), 1.0)
 
 	for i in 5:
@@ -1821,7 +2223,7 @@ func _build_environment_details() -> void:
 		var z := _rng.randf_range(-102.0, 33.0)
 		if not _detail_spot_ok(x, z):
 			continue
-		var material: StandardMaterial3D = petal_colors[_rng.randi_range(0, petal_colors.size() - 1)]
+		var material: Material = petal_colors[_rng.randi_range(0, petal_colors.size() - 1)]
 		var scale := _rng.randf_range(0.8, 1.35)
 		_mesh(root, "cylinder", Vector3(x, 0.09 * scale, z), Vector3(0.012 * scale, 0.015 * scale, 0.18 * scale), stem)
 		_mesh(root, "sphere", Vector3(x, 0.2 * scale, z), Vector3(0.07 * scale, 0.05 * scale, 0.07 * scale), material)
@@ -1832,7 +2234,7 @@ func _build_environment_details() -> void:
 		var z := _rng.randf_range(-104.0, -36.0)
 		if not _detail_spot_ok(x, z):
 			continue
-		var cap: StandardMaterial3D = mushroom_cap if _rng.randf() > 0.45 else mushroom_cap_amber
+		var cap: Material = mushroom_cap if _rng.randf() > 0.45 else mushroom_cap_amber
 		var scale := _rng.randf_range(0.8, 1.5)
 		_mesh(root, "cylinder", Vector3(x, 0.09 * scale, z), Vector3(0.03 * scale, 0.04 * scale, 0.18 * scale), mushroom_stem)
 		var cap_mesh := _mesh(root, "sphere", Vector3(x, 0.2 * scale, z), Vector3(0.11 * scale, 0.07 * scale, 0.11 * scale), cap)
@@ -1889,7 +2291,6 @@ func _build_environment_details() -> void:
 	# Horizon trees beyond the walls: depth past the playable edge.
 	for spot in [
 		Vector3(-36.0, 0.0, -12.0), Vector3(-38.5, 0.0, 6.0), Vector3(-35.0, 0.0, 22.0),
-		Vector3(36.5, 0.0, -8.0), Vector3(38.0, 0.0, 12.0), Vector3(35.5, 0.0, 26.0),
 		Vector3(-34.0, 0.0, -66.0), Vector3(-37.0, 0.0, -88.0),
 		Vector3(34.5, 0.0, -60.0), Vector3(37.5, 0.0, -92.0),
 		Vector3(-14.0, 0.0, 46.0), Vector3(10.0, 0.0, 47.0),
@@ -1954,22 +2355,52 @@ func _build_life_details() -> void:
 	root.add_child(grass)
 	grass.position = Vector3(-20.0, 0.0, 16.0)
 
-	# Butterfly swarms over the green, the garden and the market wares.
+	# Wildflower meadows fringing the castle farmlands and the southern fields.
+	# Spots keep clear of the tilled plots, the farm lane and the road.
+	for meadow_spot in [
+		Vector3(36.0, 0.0, 14.0), Vector3(36.5, 0.0, 26.0), Vector3(49.5, 0.0, 4.0),
+		Vector3(57.0, 0.0, 4.0), Vector3(63.0, 0.0, -4.0), Vector3(6.0, 0.0, -48.0),
+		Vector3(-10.0, 0.0, -98.0),
+	]:
+		var meadow := SWAY_PATCH.new()
+		meadow.blade_count = 11
+		meadow.spread = 1.5
+		meadow.height = 0.62
+		meadow.seed_heads = false
+		meadow.sway = 0.14
+		root.add_child(meadow)
+		meadow.position = meadow_spot
+
+	# Firefly swarms over the farmlands, the castle meadow, the north field and
+	# the roadside hedgerows so the wilds are alive at every hour.
+	_firefly_swarm(root, Vector3(44.0, 0.0, 9.0), 12, 7.0, Color(0.78, 1.0, 0.56))
+	_firefly_swarm(root, Vector3(57.0, 0.0, 22.0), 10, 6.0, Color(0.95, 0.95, 0.52))
+	_firefly_swarm(root, Vector3(63.0, 0.0, -2.0), 11, 6.5, Color(0.9, 0.86, 0.48))
+	_firefly_swarm(root, Vector3(30.0, 0.0, 16.0), 9, 5.5, Color(0.7, 1.0, 0.6))
+	_firefly_swarm(root, Vector3(18.0, 0.0, -108.0), 10, 6.5, Color(0.74, 0.95, 0.56))
+
+	# Butterfly swarms over the green, the garden and the market wares, plus the
+	# farm meadow and the far field.
 	for swarm_spot in [
 		Vector3(0.0, 0.0, 15.0), Vector3(-12.0, 0.0, 14.0),
 		Vector3(10.0, 0.0, -1.5), Vector3(-4.0, 0.0, -42.0),
 		Vector3(-7.0, 0.0, -58.0), Vector3(20.5, 0.0, -82.0),
+		Vector3(46.0, 0.0, 6.0), Vector3(52.0, 0.0, 18.0),
+		Vector3(60.0, 0.0, 8.0), Vector3(38.0, 0.0, -4.0),
+		Vector3(0.0, 0.0, -104.0), Vector3(-30.0, 0.0, 10.0),
 	]:
 		var butterflies := BUTTERFLIES.new()
 		butterflies.butterfly_count = 6
 		root.add_child(butterflies)
 		butterflies.position = swarm_spot
 
-	# Leaves let go near the biggest town trees.
+	# Leaves let go near the biggest town trees and the horizon woods.
 	for tree_spot in [
 		Vector3(-21.0, 0.0, 18.0), Vector3(23.0, 0.0, 20.0), Vector3(25.0, 0.0, 7.0),
 		Vector3(-16.0, 0.0, -13.5), Vector3(8.0, 0.0, 31.0),
 		Vector3(23.5, 0.0, -89.0), Vector3(-18.0, 0.0, -40.0),
+		Vector3(-34.0, 0.0, -66.0), Vector3(34.5, 0.0, -60.0),
+		Vector3(-14.0, 0.0, 46.0), Vector3(37.5, 0.0, -92.0),
 	]:
 		var leaves := FALLING_LEAVES.new()
 		leaves.leaf_count = 8
@@ -2108,7 +2539,7 @@ func _make_woodpile(parent: Node3D, position: Vector3) -> void:
 
 func _make_roadside_lantern(parent: Node3D, position: Vector3) -> void:
 	var wood := _mat(Color(0.24, 0.17, 0.1), 0.95)
-	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6)
+	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var glow := _mat(Color(1.0, 0.72, 0.36), 0.35, 0.0, 1.6)
 	_mesh(parent, "cylinder", position + Vector3(0.0, 0.05, 0.0), Vector3(0.22, 0.26, 0.12), iron)
 	_mesh(parent, "cylinder", position + Vector3(0.0, 1.15, 0.0), Vector3(0.05, 0.06, 2.1), wood)
@@ -2161,11 +2592,10 @@ func _detail_spot_ok(x: float, z: float) -> bool:
 
 ## Materials for tiny props are created fresh (never pooled) so each petal can
 ## keep its own subtle tint without bloating the shared dictionary.
-func _color_mat(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 1.0
-	return material
+func _color_mat(color: Color) -> Material:
+	return SurfaceKit.shared(color, 1.0, 0.0, SurfaceKit.infer_kind(color, 0.85, 0.0), {
+		"detail": 0.55, "bump": 0.12, "pattern_scale": 3.0,
+	})
 
 func _build_dungeon_entrance() -> void:
 	var entrance := StaticBody3D.new()
@@ -2195,7 +2625,7 @@ func _near_field_path(x: float, z: float) -> bool:
 		return true
 	return false
 
-func _dead_tree(parent: Node3D, position: Vector3, scale: float, bark: StandardMaterial3D, bark_light: StandardMaterial3D, thorn: StandardMaterial3D) -> void:
+func _dead_tree(parent: Node3D, position: Vector3, scale: float, bark: Material, bark_light: Material, thorn: Material) -> void:
 	var trunk := _mesh(parent, "cylinder", position + Vector3(0.0, 1.3 * scale, 0.0), Vector3(0.12 * scale, 0.26 * scale, 2.6 * scale), bark)
 	trunk.rotation.z = _rng.randf_range(-0.1, 0.1)
 	for i in 4:
@@ -2207,7 +2637,7 @@ func _dead_tree(parent: Node3D, position: Vector3, scale: float, bark: StandardM
 		var twig := _mesh(parent, "prism", position + Vector3(cos(angle) * 1.1 * scale, height + 0.35 * scale, sin(angle) * 1.1 * scale), Vector3(0.16 * scale, 0.5 * scale, 0.12 * scale), thorn)
 		twig.rotation.z = 0.7 * cos(angle)
 
-func _bramble(parent: Node3D, position: Vector3, scale: float, bark: StandardMaterial3D, thorn: StandardMaterial3D, moss: StandardMaterial3D) -> void:
+func _bramble(parent: Node3D, position: Vector3, scale: float, bark: Material, thorn: Material, moss: Material) -> void:
 	for i in 4:
 		var angle := float(i) * TAU / 4.0 + _rng.randf_range(-0.5, 0.5)
 		var stem := _mesh(parent, "cylinder", position + Vector3(cos(angle) * 0.3 * scale, 0.35 * scale, sin(angle) * 0.3 * scale), Vector3(0.05 * scale, 0.08 * scale, 0.9 * scale), bark)
@@ -2219,10 +2649,398 @@ func _bramble(parent: Node3D, position: Vector3, scale: float, bark: StandardMat
 	var clump := _mesh(parent, "sphere", position + Vector3(0.0, 0.32 * scale, 0.0), Vector3(0.4 * scale, 0.3 * scale, 0.4 * scale), moss)
 	clump.scale = Vector3(1.2, 0.7, 1.1)
 
-func _rock(parent: Node3D, position: Vector3, scale: float, material: StandardMaterial3D) -> void:
+func _rock(parent: Node3D, position: Vector3, scale: float, material: Material) -> void:
 	var rock := _mesh(parent, "sphere", position + Vector3(0.0, 0.35 * scale, 0.0), Vector3(0.65 * scale, 0.45 * scale, 0.55 * scale), material)
 	rock.rotation.y = _rng.randf() * TAU
 	rock.scale = Vector3(1.0, 0.7, 0.9)
+
+# ---------------------------------------------------------------------------
+# The Whisperwood: an elder forest west of the Thorned Field
+# ---------------------------------------------------------------------------
+
+func _place_between(node: Node3D, start: Vector3, end: Vector3) -> void:
+	var dir := end - start
+	var length := dir.length()
+	if length < 0.0001:
+		return
+	var y_axis := dir / length
+	var ref := Vector3.RIGHT if absf(y_axis.dot(Vector3.UP)) > 0.95 else Vector3.UP
+	var x_axis := ref.cross(y_axis).normalized()
+	var z_axis := x_axis.cross(y_axis).normalized()
+	node.transform = Transform3D(Basis(x_axis, y_axis, z_axis), (start + end) * 0.5)
+
+func _limb(parent: Node3D, start: Vector3, end: Vector3, top_radius: float, bottom_radius: float, material: Material) -> MeshInstance3D:
+	var length := (end - start).length()
+	if length < 0.01:
+		return null
+	var node := _mesh(parent, "cylinder", Vector3.ZERO, Vector3(maxf(top_radius, 0.01), maxf(bottom_radius, 0.01), length), material)
+	_place_between(node, start, end)
+	return node
+
+func _ancient_tree(parent: Node3D, position: Vector3, scale: float, bark: Material, bark_light: Material, leaf: Material, leaf_dark: Material, with_collider := true) -> void:
+	var yaw := _rng.randf() * TAU
+	# Twisted trunk built from two leaning limb segments.
+	var knee := position + Vector3(cos(yaw) * 0.35 * scale, 2.6 * scale, sin(yaw) * 0.35 * scale)
+	_limb(parent, position + Vector3(0.0, -0.15, 0.0), knee, 0.62 * scale, 0.95 * scale, bark)
+	_limb(parent, knee, knee + Vector3(-cos(yaw) * 0.3 * scale, 3.0 * scale, -sin(yaw) * 0.3 * scale), 0.42 * scale, 0.62 * scale, bark)
+	# Buttress roots gripping the forest floor.
+	for i in 5:
+		var angle := yaw + TAU * float(i) / 5.0 + 0.2
+		var tip := position + Vector3(cos(angle) * 2.0 * scale, 0.08, sin(angle) * 2.0 * scale)
+		_limb(parent, position + Vector3(cos(angle) * 0.25 * scale, 1.05 * scale, sin(angle) * 0.25 * scale), tip, 0.08 * scale, 0.42 * scale, bark_light)
+	# Heavy boughs reaching out under the canopy.
+	for i in 4:
+		var angle := yaw + TAU * float(i) / 4.0 + 0.5
+		var from := knee + Vector3(0.0, (0.7 + 0.35 * float(i)) * scale, 0.0)
+		var to := from + Vector3(cos(angle) * 2.3 * scale, (0.9 + 0.35 * float(i % 2)) * scale, sin(angle) * 2.3 * scale)
+		var mid := (from + to) * 0.5 + Vector3(0.0, 0.45 * scale, 0.0)
+		_limb(parent, from, mid, 0.26 * scale, 0.4 * scale, bark)
+		_limb(parent, mid, to, 0.09 * scale, 0.24 * scale, bark_light)
+	# Layered canopy clumps with darker undersides.
+	var crown := knee + Vector3(0.0, 3.4 * scale, 0.0)
+	for i in 7:
+		var angle := yaw + float(i) * TAU / 7.0
+		var reach := (0.9 + 0.85 * float(i % 3)) * scale
+		var blob := _mesh(parent, "sphere", crown + Vector3(cos(angle) * reach, sin(float(i) * 1.7) * 0.55 * scale, sin(angle) * reach), Vector3(1.65, 1.15, 1.65) * scale, leaf if i % 2 == 0 else leaf_dark)
+		blob.rotation.y = angle
+		if i % 3 == 0:
+			var top_blob := _mesh(parent, "sphere", crown + Vector3(cos(angle) * reach * 0.55, 1.0 * scale, sin(angle) * reach * 0.55), Vector3(1.25, 0.85, 1.25) * scale, leaf_dark)
+			top_blob.rotation.y = -angle
+	var cap := _mesh(parent, "sphere", crown + Vector3(0.0, 1.25 * scale, 0.0), Vector3(1.85, 1.05, 1.85) * scale, leaf)
+	cap.rotation.y = yaw
+	if with_collider:
+		_solid_cylinder(parent, position + Vector3(0.0, 2.6 * scale, 0.0), 0.68 * scale, 5.2 * scale)
+
+func _whisper_mushroom(parent: Node3D, position: Vector3, scale: float, stem: Material, cap: Material, with_light := false) -> void:
+	_mesh(parent, "cylinder", position + Vector3(0.0, 0.3 * scale, 0.0), Vector3(0.045 * scale, 0.075 * scale, 0.6 * scale), stem)
+	var cap_mesh := _mesh(parent, "sphere", position + Vector3(0.0, 0.62 * scale, 0.0), Vector3(0.26 * scale, 0.16 * scale, 0.26 * scale), cap)
+	cap_mesh.scale = Vector3(1.0, 0.62, 1.0)
+	cap_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if with_light:
+		var light := OmniLight3D.new()
+		light.light_color = Color(0.42, 0.88, 0.78)
+		light.light_energy = 0.7
+		light.omni_range = 5.0
+		light.position = position + Vector3(0.0, 0.85 * scale, 0.0)
+		parent.add_child(light)
+
+func _build_whisperwood() -> void:
+	var root := _group("Whisperwood")
+	var earth := _mat(Color(0.2, 0.16, 0.11), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var moss := _mat(Color(0.14, 0.24, 0.13), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var moss_light := _mat(Color(0.24, 0.36, 0.2), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var bark := _mat(Color(0.19, 0.16, 0.13), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var bark_light := _mat(Color(0.32, 0.27, 0.2), 0.97, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var leaf := _mat(Color(0.13, 0.27, 0.18), 0.96, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var leaf_dark := _mat(Color(0.08, 0.17, 0.12), 0.98, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var stone := _mat(Color(0.35, 0.37, 0.34), 0.96, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var stone_dark := _mat(Color(0.21, 0.23, 0.21), 1.0, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_moss := _mat(Color(0.22, 0.31, 0.21), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var rune_glow := _mat(Color(0.46, 0.96, 0.78), 0.35, 0.0, 1.7)
+	var stem := _mat(Color(0.76, 0.74, 0.64), 0.95, 0.0, 0.0, SurfaceKit.KIND_FUR)
+	var cap_teal := _mat(Color(0.24, 0.74, 0.68), 0.4, 0.0, 1.3)
+	var cap_amber := _mat(Color(0.92, 0.6, 0.22), 0.4, 0.0, 1.3)
+	var cap_violet := _mat(Color(0.6, 0.42, 0.88), 0.4, 0.0, 1.3)
+	var water := _mat(Color(0.12, 0.28, 0.3), 0.12, 0.1, 0.0, SurfaceKit.KIND_WATER)
+	var iron := _mat(Color(0.18, 0.18, 0.2), 0.48, 0.65, 0.0, SurfaceKit.KIND_METAL)
+	var gold_glow := _mat(Color(1.0, 0.76, 0.36), 0.4, 0.0, 1.35)
+
+	# Forest floor glades and the winding trail that enters from the field.
+	_mesh(root, "cylinder", Vector3(-37.0, 0.025, -70.5), Vector3(6.6, 7.6, 0.05), moss)
+	_mesh(root, "cylinder", Vector3(-49.0, 0.025, -72.0), Vector3(7.6, 8.4, 0.05), moss)
+	_mesh(root, "cylinder", Vector3(-56.0, 0.025, -72.5), Vector3(6.4, 7.0, 0.05), moss_light)
+	_mesh(root, "cylinder", Vector3(-66.0, 0.025, -86.0), Vector3(7.4, 8.2, 0.05), moss)
+	_mesh(root, "cylinder", Vector3(-79.0, 0.025, -96.0), Vector3(11.0, 12.0, 0.05), moss)
+	_mesh(root, "box", Vector3(-40.0, 0.045, -69.6), Vector3(18.0, 0.05, 2.1), earth)
+	var trail_b := _mesh(root, "box", Vector3(-49.5, 0.045, -71.2), Vector3(11.0, 0.05, 2.0), earth)
+	trail_b.rotation.y = 0.35
+	var trail_c := _mesh(root, "box", Vector3(-61.0, 0.045, -79.5), Vector3(12.5, 0.05, 1.9), earth)
+	trail_c.rotation.y = -0.65
+	var trail_d := _mesh(root, "box", Vector3(-69.5, 0.045, -91.0), Vector3(13.0, 0.05, 1.9), earth)
+	trail_d.rotation.y = -0.65
+
+	# Ancient trees: dense perimeter plus a handful of giants inside the wood.
+	var perimeter := [
+		[-34.0, -50.0, 1.45], [-35.5, -59.0, 1.2], [-34.8, -83.0, 1.55], [-35.2, -96.0, 1.35],
+		[-37.5, -107.0, 1.5], [-46.0, -108.5, 1.65], [-56.0, -109.0, 1.4], [-67.0, -108.5, 1.7],
+		[-79.0, -108.0, 1.5], [-90.0, -108.0, 1.6], [-93.5, -99.0, 1.35], [-93.8, -79.0, 1.6],
+		[-93.0, -63.0, 1.45], [-87.0, -50.0, 1.55], [-75.0, -47.5, 1.4], [-62.0, -47.0, 1.65],
+		[-50.0, -48.5, 1.35], [-41.0, -47.0, 1.5], [-40.5, -57.0, 1.25],
+	]
+	for entry in perimeter:
+		var pos := Vector3(entry[0], 0.0, entry[1])
+		_ancient_tree(root, pos, entry[2], bark, bark_light, leaf, leaf_dark)
+	var interior := [
+		[-46.0, -60.5, 1.5], [-52.5, -63.5, 1.75], [-59.0, -58.0, 1.35], [-71.5, -61.0, 1.8],
+		[-81.5, -58.5, 1.5], [-86.5, -72.0, 1.9], [-49.0, -88.5, 1.65], [-57.5, -95.0, 1.45],
+		[-66.0, -93.0, 1.5], [-47.0, -99.5, 1.6], [-74.0, -70.0, 1.55], [-86.0, -84.0, 1.25],
+		[-54.0, -80.0, 1.35], [-71.5, -78.0, 1.3],
+	]
+	for entry in interior:
+		var pos := Vector3(entry[0], 0.0, entry[1])
+		_ancient_tree(root, pos, entry[2], bark, bark_light, leaf, leaf_dark)
+
+	# Glowing mushrooms sprinkled through the undergrowth and around the glades.
+	var cap_mats := [cap_teal, cap_amber, cap_violet]
+	var shroom_spots := [
+		[-39.5, -66.0], [-44.0, -73.5], [-50.5, -67.5], [-53.0, -76.0], [-45.5, -77.0],
+		[-60.5, -67.0], [-63.5, -74.5], [-68.0, -80.5], [-63.0, -89.5], [-71.0, -92.5],
+		[-75.5, -88.5], [-72.5, -100.0], [-85.0, -88.5], [-47.5, -94.0], [-55.0, -102.0],
+		[-67.0, -103.5], [-83.5, -66.5], [-89.5, -66.0], [-41.5, -90.5], [-58.5, -62.0],
+	]
+	for i in shroom_spots.size():
+		var spot: Array = shroom_spots[i]
+		var base := Vector3(float(spot[0]), 0.0, float(spot[1]))
+		var cluster := 2 + i % 3
+		for j in cluster:
+			var off := Vector3(cos(float(j) * 2.3 + float(i)) * 0.42, 0.0, sin(float(j) * 2.3 + float(i)) * 0.42)
+			_whisper_mushroom(root, base + off, _rng.randf_range(0.75, 1.45), stem, cap_mats[(i + j) % cap_mats.size()], (i % 6 == 0 and j == 0))
+
+	# The fae ring: a moonlit pool ringed by luminous mushrooms and a soft light.
+	var ring_center := Vector3(-56.0, 0.0, -72.5)
+	_mesh(root, "cylinder", ring_center + Vector3(0.0, 0.05, 0.0), Vector3(1.55, 1.72, 0.07), water)
+	for i in 8:
+		var angle := TAU * float(i) / 8.0 + 0.2
+		var rim := _mesh(root, "box", ring_center + Vector3(cos(angle) * 1.68, 0.12, sin(angle) * 1.68), Vector3(0.55, 0.24, 0.42), stone_moss)
+		rim.rotation.y = -angle
+	for i in 14:
+		var angle := TAU * float(i) / 14.0
+		var reach := 4.15 + 0.25 * sin(float(i) * 2.1)
+		var mpos := ring_center + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+		_whisper_mushroom(root, mpos, 1.05 + 0.25 * float(i % 3), stem, cap_mats[i % 3], i % 5 == 0)
+	var ring_light := OmniLight3D.new()
+	ring_light.light_color = Color(0.42, 0.86, 0.94)
+	ring_light.light_energy = 1.6
+	ring_light.omni_range = 11.0
+	ring_light.position = ring_center + Vector3(0.0, 1.8, 0.0)
+	root.add_child(ring_light)
+	_firefly_swarm(root, ring_center + Vector3(0.0, 1.4, 0.0), 14, 6.5, Color(0.54, 0.95, 0.86))
+
+	# Mossy standing stones: a tilted ring of rune-carved monoliths.
+	var stone_center := Vector3(-66.0, 0.0, -86.0)
+	for i in 8:
+		var angle := TAU * float(i) / 8.0 + 0.35
+		var reach := 5.4
+		var pos := stone_center + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+		var height := 2.7 + 0.55 * float((i * 3) % 4)
+		var stone_node := _mesh(root, "prism", pos + Vector3(0.0, height * 0.5, 0.0), Vector3(0.95, height, 0.58), stone)
+		stone_node.rotation.y = -angle + PI * 0.5
+		stone_node.rotation.z = cos(angle) * 0.12 + sin(float(i) * 1.9) * 0.06
+		stone_node.rotation.x = sin(angle) * 0.12
+		# Glowing rune inlay on the inward face.
+		var inward := (stone_center - pos).normalized()
+		var inlay := _mesh(root, "box", pos + Vector3(0.0, height * 0.62, 0.0) + inward * 0.33, Vector3(0.16, height * 0.38, 0.05), rune_glow)
+		inlay.rotation.y = -angle + PI * 0.5
+		inlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cap_stone := _mesh(root, "sphere", pos + Vector3(0.0, height + 0.1, 0.0), Vector3(0.52, 0.3, 0.42), stone_moss)
+		cap_stone.scale = Vector3(1.1, 0.6, 1.0)
+		_solid_box(root, pos + Vector3(0.0, height * 0.5, 0.0), Vector3(0.8, height, 0.55))
+		# Small offering stones between the monoliths.
+		if i % 2 == 0:
+			var offer_angle := angle + TAU / 16.0
+			_rock(root, stone_center + Vector3(cos(offer_angle) * (reach - 0.6), 0.0, sin(offer_angle) * (reach - 0.6)), 0.55, stone_dark)
+	var stone_light := OmniLight3D.new()
+	stone_light.light_color = Color(0.5, 0.92, 0.8)
+	stone_light.light_energy = 1.35
+	stone_light.omni_range = 12.0
+	stone_light.position = stone_center + Vector3(0.0, 2.4, 0.0)
+	root.add_child(stone_light)
+
+	# The Moss-Crowned Vault: a ruined hall above the roots with a hidden
+	# sanctum behind a hanging root-curtain in its western wall.
+	var v_min_x := -92.0
+	var v_max_x := -74.0
+	var v_min_z := -101.0
+	var v_max_z := -91.0
+	var v_mid_x := (v_min_x + v_max_x) * 0.5
+	var v_mid_z := (v_min_z + v_max_z) * 0.5
+	# Flagstone floor.
+	_mesh(root, "box", Vector3(v_mid_x, 0.07, v_mid_z), Vector3(18.4, 0.14, 10.4), stone_dark)
+	# North and south walls, stepped down into broken silhouettes.
+	for side in [-1.0, 1.0]:
+		var wall_z: float = v_min_z - 0.45 if side < 0.0 else v_max_z + 0.45
+		_solid_box(root, Vector3(v_mid_x, 2.1, wall_z), Vector3(19.0, 4.2, 0.9))
+		for seg in 5:
+			var seg_x := v_min_x + 1.9 + 3.8 * float(seg)
+			var seg_h := 4.0 - 0.5 * float((seg + (0 if side < 0 else 1)) % 3)
+			_mesh(root, "box", Vector3(seg_x, seg_h * 0.5, wall_z), Vector3(3.84, seg_h, 0.9), stone if seg % 2 == 0 else stone_dark)
+			# Moss growth atop each section.
+			_mesh(root, "box", Vector3(seg_x, seg_h + 0.06, wall_z), Vector3(3.86, 0.16, 1.05), stone_moss)
+			if seg % 2 == 1:
+				_mesh(root, "prism", Vector3(seg_x + 1.2, seg_h + 0.4, wall_z), Vector3(0.8, 0.6, 0.95), stone_dark)
+	# West wall (solid) with a carved frieze.
+	_solid_box(root, Vector3(v_min_x - 0.45, 2.1, v_mid_z), Vector3(0.9, 4.2, 12.0))
+	_mesh(root, "box", Vector3(v_min_x - 0.45, 2.1, v_mid_z), Vector3(0.9, 4.2, 12.0), stone)
+	_mesh(root, "box", Vector3(v_min_x + 0.05, 3.4, v_mid_z), Vector3(0.16, 0.28, 9.4), rune_glow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# East wall split around an open doorway (z -97.2..-94.8).
+	var door_c := -96.0
+	for side in [-1.0, 1.0]:
+		var seg_center_z: float = door_c + 3.1 * float(side)
+		_solid_box(root, Vector3(v_max_x + 0.45, 2.1, seg_center_z), Vector3(0.9, 4.2, 3.8))
+		_mesh(root, "box", Vector3(v_max_x + 0.45, 1.75, seg_center_z), Vector3(0.9, 3.5, 3.8), stone)
+		_mesh(root, "box", Vector3(v_max_x + 0.45, 3.56, seg_center_z), Vector3(1.06, 0.18, 3.9), stone_moss)
+		# Door jamb pillars.
+		_mesh(root, "box", Vector3(v_max_x + 0.45, 1.6, door_c + 1.35 * side), Vector3(1.3, 3.2, 0.5), stone_dark)
+		_mesh(root, "box", Vector3(v_max_x + 0.45, 3.34, door_c + 1.35 * side), Vector3(1.5, 0.28, 0.66), stone_moss)
+		_mesh(root, "box", Vector3(v_max_x + 0.12, 2.5, door_c + 1.1 * side), Vector3(0.1, 1.2, 0.16), rune_glow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Lintel above the doorway.
+	_solid_box(root, Vector3(v_max_x + 0.45, 3.5, door_c), Vector3(0.9, 1.4, 2.4))
+	_mesh(root, "box", Vector3(v_max_x + 0.45, 3.2, door_c), Vector3(0.9, 0.8, 2.4), stone_dark)
+	_mesh(root, "box", Vector3(v_max_x + 0.45, 3.68, door_c), Vector3(1.06, 0.2, 2.6), stone_moss)
+	# Dividing wall with a hidden root-curtained passage (z -96.8..-95.2).
+	var div_x := -86.5
+	for side in [-1.0, 1.0]:
+		var seg_z: float = door_c + 2.95 * float(side)
+		_solid_box(root, Vector3(div_x, 2.1, seg_z), Vector3(0.9, 4.2, 4.2))
+		_mesh(root, "box", Vector3(div_x, 1.9, seg_z), Vector3(0.9, 3.8, 4.2), stone)
+		_mesh(root, "box", Vector3(div_x, 3.84, seg_z), Vector3(1.06, 0.16, 4.2), stone_moss)
+	_solid_box(root, Vector3(div_x, 3.4, door_c), Vector3(0.9, 1.6, 1.6))
+	_mesh(root, "box", Vector3(div_x, 3.25, door_c), Vector3(0.9, 1.3, 1.6), stone_dark)
+	_mesh(root, "box", Vector3(div_x, 3.92, door_c), Vector3(1.06, 0.16, 1.7), stone_moss)
+	# A carved false-wall slab stands ajar beside the gap and roots hang across it.
+	var slab := _mesh(root, "box", Vector3(div_x - 0.12, 1.35, door_c - 1.15), Vector3(0.28, 2.5, 1.25), stone)
+	slab.rotation.y = 0.62
+	slab.rotation.z = 0.05
+	for i in 7:
+		var rz := door_c - 0.72 + 0.24 * float(i)
+		var root_curtain := _mesh(root, "prism", Vector3(div_x + 0.25, 1.95 - 0.18 * float(i % 2), rz), Vector3(0.16, 2.5 + 0.35 * float(i % 3), 0.24), moss if i % 2 == 0 else leaf_dark)
+		root_curtain.rotation.z = 0.05 * sin(float(i) * 1.7)
+		root_curtain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 3:
+		_mesh(root, "box", Vector3(div_x + 0.3, 2.9 - 0.35 * float(i), door_c + 0.3 * float(i - 1)), Vector3(0.1, 0.5, 0.1), rune_glow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Columns in the main hall, two intact and two broken.
+	for col in [[-84.0, -99.4, 3.6], [-84.0, -92.6, 2.1], [-77.2, -99.4, 3.4], [-77.2, -92.6, 3.6]]:
+		var cpos := Vector3(col[0], 0.0, col[1])
+		var ch: float = col[2]
+		_mesh(root, "cylinder", cpos + Vector3(0.0, ch * 0.5, 0.0), Vector3(0.4, 0.48, ch), stone)
+		if ch > 3.0:
+			_mesh(root, "box", cpos + Vector3(0.0, 0.16, 0.0), Vector3(1.2, 0.32, 1.2), stone_dark)
+			_mesh(root, "box", cpos + Vector3(0.0, ch + 0.12, 0.0), Vector3(1.25, 0.28, 1.25), stone_moss)
+		_solid_cylinder(root, cpos + Vector3(0.0, ch * 0.5, 0.0), 0.5, ch)
+	# Collapsed roof beams across the main hall, leaving shafts of sky.
+	for beam in [[-83.0, 4.25, -98.2, 0.22, 5.2], [-80.0, 4.1, -94.8, 0.5, 4.4], [-76.2, 4.3, -99.0, -0.15, 4.0], [-78.5, 4.45, -92.9, 0.1, 5.6]]:
+		var beam_node := _mesh(root, "box", Vector3(beam[0], beam[1], beam[2]), Vector3(6.0, 0.28, 0.34), bark)
+		beam_node.rotation.y = PI * 0.5 + float(beam[3])
+		_mesh(root, "box", Vector3(beam[0] - 2.2, float(beam[1]) - 0.12, beam[2] + 0.35), Vector3(1.1, 0.2, 1.6), stone_dark)
+	# Altar dais and the main reliquary in the hall.
+	_mesh(root, "box", Vector3(-84.4, 0.24, door_c), Vector3(2.4, 0.34, 3.0), stone_moss)
+	_mesh(root, "box", Vector3(-84.4, 0.44, door_c), Vector3(1.9, 0.14, 2.4), stone)
+	_mesh(root, "box", Vector3(-86.2, 2.4, door_c), Vector3(0.12, 1.9, 1.3), _mat(Color(0.36, 0.1, 0.1), 0.92, 0.0, 0.0, SurfaceKit.KIND_CLOTH))
+	_mesh(root, "box", Vector3(-86.2, 3.42, door_c), Vector3(0.16, 0.2, 1.5), _mat(Color(0.86, 0.68, 0.3), 0.4, 0.6, 0.0, SurfaceKit.KIND_METAL))
+	var hall_cache := StaticBody3D.new()
+	hall_cache.set_script(RELIC_CACHE)
+	hall_cache.name = "VaultReliquary"
+	hall_cache.position = Vector3(-84.4, 0.51, door_c)
+	hall_cache.set("cache_name", "The Moss-Crowned Reliquary")
+	hall_cache.set("gold", 320)
+	hall_cache.set("loot", ["health_greater", "mana_greater", "soulstone", "elixir"])
+	hall_cache.set("energy_tint", Color(0.46, 0.92, 0.74))
+	root.add_child(hall_cache)
+	var hall_light := OmniLight3D.new()
+	hall_light.light_color = Color(0.45, 0.9, 0.78)
+	hall_light.light_energy = 1.5
+	hall_light.omni_range = 10.0
+	hall_light.position = Vector3(-82.5, 2.4, door_c)
+	root.add_child(hall_light)
+	# The hidden sanctum behind the roots: a second, richer reliquary.
+	_mesh(root, "cylinder", Vector3(-89.6, 0.1, door_c), Vector3(1.9, 2.2, 0.1), stone_moss)
+	var hidden_cache := StaticBody3D.new()
+	hidden_cache.set_script(RELIC_CACHE)
+	hidden_cache.name = "RootboundReliquary"
+	hidden_cache.position = Vector3(-89.6, 0.12, door_c)
+	hidden_cache.set("cache_name", "The Rootbound Reliquary")
+	hidden_cache.set("gold", 520)
+	hidden_cache.set("loot", ["gear_weapon", "gear_relic", "elixir", "elixir"])
+	hidden_cache.set("energy_tint", Color(1.0, 0.8, 0.42))
+	hidden_cache.set("pedestal_height", 0.42)
+	root.add_child(hidden_cache)
+	var sanctum_light := OmniLight3D.new()
+	sanctum_light.light_color = Color(1.0, 0.76, 0.42)
+	sanctum_light.light_energy = 1.4
+	sanctum_light.omni_range = 6.5
+	sanctum_light.position = Vector3(-89.4, 2.1, door_c)
+	root.add_child(sanctum_light)
+	for i in 4:
+		var a := TAU * float(i) / 4.0 + 0.4
+		_mesh(root, "box", Vector3(-89.6 + cos(a) * 2.0, 0.38, door_c + sin(a) * 1.55), Vector3(0.38, 0.55, 0.38), stone)
+		_mesh(root, "sphere", Vector3(-89.6 + cos(a) * 2.0, 0.72, door_c + sin(a) * 1.55), Vector3(0.12, 0.14, 0.12), cap_amber)
+	# Vines and roots spilling over the vault's outer walls.
+	for i in 9:
+		var vx := v_min_x + 1.0 + 2.0 * float(i % 5)
+		var vz := v_min_z - 0.45 if i % 2 == 0 else v_max_z + 0.45
+		_mesh(root, "prism", Vector3(vx, 2.1 + 0.4 * float(i % 3), vz), Vector3(0.22, 2.6, 0.18), leaf_dark).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# A weathered signpost by the glade crossing.
+	_sign(root, "THE WHISPERWOOD", Vector3(-36.5, 0.0, -67.2), 0.0, 54)
+	_mesh(root, "cylinder", Vector3(-36.5, 1.25, -67.2), Vector3(0.09, 0.12, 2.5), bark_light)
+	# Warm waylamp at the vault threshold so the doorway reads from the trail.
+	for side in [-1.0, 1.0]:
+		_mesh(root, "cylinder", Vector3(v_max_x + 1.2, 1.1, door_c + 1.65 * side), Vector3(0.06, 0.1, 2.2), iron)
+		_mesh(root, "box", Vector3(v_max_x + 1.2, 2.32, door_c + 1.65 * side), Vector3(0.32, 0.38, 0.32), gold_glow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var door_light := OmniLight3D.new()
+	door_light.light_color = Color(1.0, 0.74, 0.4)
+	door_light.light_energy = 1.5
+	door_light.omni_range = 9.0
+	door_light.position = Vector3(v_max_x + 1.4, 2.5, door_c)
+	root.add_child(door_light)
+
+# ---------------------------------------------------------------------------
+# The Cinder Barrow: a scorched stone ring east of the farmlands
+# ---------------------------------------------------------------------------
+
+func _build_cinder_barrow() -> void:
+	var root := _group("CinderBarrow")
+	var center := Vector3(78.0, 0.0, 20.0)
+	var ash := _mat(Color(0.32, 0.28, 0.25), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var char_earth := _mat(Color(0.16, 0.12, 0.1), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var ember_soil := _mat(Color(0.24, 0.13, 0.09), 0.98, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var basalt := _mat(Color(0.1, 0.09, 0.1), 0.92, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var basalt_light := _mat(Color(0.2, 0.17, 0.16), 0.95, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var ember := _mat(Color(1.0, 0.46, 0.16), 0.4, 0.0, 1.5)
+	var ember_gold := _mat(Color(1.0, 0.7, 0.28), 0.4, 0.0, 1.25)
+	# Scorched ground: an ash skirt fading into a charred heart.
+	_mesh(root, "cylinder", center + Vector3(0.0, 0.03, 0.0), Vector3(7.6, 8.2, 0.06), ash)
+	_mesh(root, "cylinder", center + Vector3(0.0, 0.045, 0.0), Vector3(5.4, 6.0, 0.07), ember_soil)
+	_mesh(root, "cylinder", center + Vector3(0.0, 0.06, 0.0), Vector3(2.6, 3.0, 0.08), char_earth)
+	# Low scorched dais where the Tyrant keeps its watch.
+	_mesh(root, "cylinder", center + Vector3(0.0, 0.2, 0.0), Vector3(1.45, 1.7, 0.4), basalt)
+	_mesh(root, "cylinder", center + Vector3(0.0, 0.38, 0.0), Vector3(1.2, 1.35, 0.1), char_earth)
+	_solid_cylinder(root, center + Vector3(0.0, 0.2, 0.0), 1.55, 0.4)
+	for i in 7:
+		var angle := TAU * float(i) / 7.0 + 0.3
+		_mesh(root, "sphere", center + Vector3(cos(angle) * 1.95, 0.14, sin(angle) * 1.95), Vector3(0.17, 0.1, 0.17), ember if i % 2 == 0 else ember_gold).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Leaning ring of fire-scarred monoliths with glowing seams on the inner face.
+	for i in 8:
+		var angle := TAU * float(i) / 8.0 + 0.28
+		var reach := 5.6 + 0.35 * sin(float(i) * 2.1)
+		var pos := center + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+		var height := 2.5 + 0.6 * float((i * 3) % 4)
+		var mono := _mesh(root, "prism", pos + Vector3(0.0, height * 0.5, 0.0), Vector3(0.95, height, 0.62), basalt if i % 2 == 0 else basalt_light)
+		mono.rotation.y = -angle + PI * 0.5
+		mono.rotation.z = cos(angle) * 0.16 + sin(float(i) * 1.7) * 0.07
+		var inward := (center - pos).normalized()
+		var seam := _mesh(root, "box", pos + Vector3(0.0, height * 0.58, 0.0) + inward * 0.34, Vector3(0.16, height * 0.34, 0.05), ember if i % 2 == 0 else ember_gold)
+		seam.rotation.y = -angle + PI * 0.5
+		seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_solid_box(root, pos + Vector3(0.0, height * 0.5, 0.0), Vector3(0.85, height, 0.6))
+	# Charred stumps and fallen branches marking the old fire line.
+	for sp in [center + Vector3(-6.9, 0.0, -2.4), center + Vector3(6.4, 0.0, 3.8), center + Vector3(-4.2, 0.0, 6.9)]:
+		var sph: Vector3 = sp
+		var trunk := _mesh(root, "cylinder", sph + Vector3(0.0, 0.9, 0.0), Vector3(0.14, 0.3, 1.8), basalt)
+		trunk.rotation.z = 0.1
+		var bough := _mesh(root, "cylinder", sph + Vector3(0.35, 1.55, 0.1), Vector3(0.05, 0.1, 1.3), basalt)
+		bough.rotation.z = -0.9
+		_solid_cylinder(root, sph + Vector3(0.0, 0.9, 0.0), 0.34, 1.8)
+	# Ember light and drifting cinders over the whole ring.
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.46, 0.2)
+	light.light_energy = 1.5
+	light.omni_range = 11.0
+	light.position = center + Vector3(0.0, 1.9, 0.0)
+	root.add_child(light)
+	_firefly_swarm(root, center + Vector3(0.0, 1.3, 0.0), 12, 5.5, Color(1.0, 0.5, 0.2))
+	# A warning signpost beside the farm lane heading east towards the ring.
+	_sign(root, "THE CINDER BARROW", Vector3(66.5, 1.85, 21.5), -0.35, 42)
+	_mesh(root, "cylinder", Vector3(66.5, 1.0, 21.5), Vector3(0.07, 0.1, 2.0), basalt)
 
 # ---------------------------------------------------------------------------
 # Boundaries
@@ -2231,15 +3049,32 @@ func _rock(parent: Node3D, position: Vector3, scale: float, material: StandardMa
 func _build_boundaries() -> void:
 	var root := _group("Boundaries")
 	var hidden := _mat(Color(0.2, 0.2, 0.2), 1.0)
-	# The playable Reach now runs from the north road (z = 41) all the way past
-	# the barrows to the Hollow Crown's far edge (z = -215). The old invisible
-	# wall at z = -157 is gone: the crown-gate partition is the real threshold.
+	# The playable Reach runs from the north road (z = 41) all the way past
+	# the barrows to the Hollow Crown's far edge (z = -215). Its old east and
+	# west walls now have real gates: the east wall opens onto the farmlands
+	# and castle causeway (z -26..31), the west wall opens into the Whisperwood
+	# (z -112..-44). Everything else stays sealed to the map's edges.
 	var reach_length := 41.0 - HOLLOW_CROWN_FAR_EDGE
 	var reach_center := (41.0 + HOLLOW_CROWN_FAR_EDGE) * 0.5
-	_make_wall(root, Vector3(-31.0, 2.5, reach_center), Vector3(1.0, 5.0, reach_length), hidden, false)
-	_make_wall(root, Vector3(31.0, 2.5, reach_center), Vector3(1.0, 5.0, reach_length), hidden, false)
+	# West wall: south of Whisperwood, and north of Whisperwood.
+	_make_wall(root, Vector3(-31.0, 2.5, -163.5), Vector3(1.0, 5.0, 103.0), hidden, false)
+	_make_wall(root, Vector3(-31.0, 2.5, -1.5), Vector3(1.0, 5.0, 85.0), hidden, false)
+	# East wall: south of the farm gate, and north of it.
+	_make_wall(root, Vector3(31.0, 2.5, -120.5), Vector3(1.0, 5.0, 189.0), hidden, false)
+	_make_wall(root, Vector3(31.0, 2.5, 36.0), Vector3(1.0, 5.0, 10.0), hidden, false)
 	_make_wall(root, Vector3(0.0, 2.5, 41.0), Vector3(62.0, 5.0, 1.0), hidden, false)
+	# Farmlands pocket: north edge, east edge, south edge (x 31..100, z -42..41).
+	_make_wall(root, Vector3(65.5, 2.5, 41.0), Vector3(69.0, 5.0, 1.0), hidden, false)
+	_make_wall(root, Vector3(100.0, 2.5, -0.5), Vector3(1.0, 5.0, 83.0), hidden, false)
+	_make_wall(root, Vector3(65.5, 2.5, -42.0), Vector3(69.0, 5.0, 1.0), hidden, false)
 	_make_wall(root, Vector3(0.0, 2.5, HOLLOW_CROWN_FAR_EDGE), Vector3(62.0, 5.0, 1.0), hidden, false)
+	# Whisperwood pocket: west edge, north edge, south edge (x -96..-31, z -112..-44).
+	_make_wall(root, Vector3(-96.0, 2.5, -78.0), Vector3(1.0, 5.0, 68.0), hidden, false)
+	_make_wall(root, Vector3(-63.5, 2.5, -44.0), Vector3(65.0, 5.0, 1.0), hidden, false)
+	_make_wall(root, Vector3(-63.5, 2.5, -112.0), Vector3(65.0, 5.0, 1.0), hidden, false)
+	# Keep the far southern corners watertight.
+	_make_wall(root, Vector3(-96.0, 2.5, -163.5), Vector3(1.0, 5.0, 103.0), hidden, false)
+	_make_wall(root, Vector3(-63.5, 2.5, HOLLOW_CROWN_FAR_EDGE), Vector3(65.0, 5.0, 1.0), hidden, false)
 
 # ---------------------------------------------------------------------------
 # Shared props
@@ -2251,11 +3086,11 @@ func _make_house(parent: Node3D, position: Vector3, size: Vector3, wall_color: C
 	pivot.rotation.y = yaw
 	parent.add_child(pivot)
 
-	var stone := _mat(Color(0.35, 0.34, 0.31), 0.98)
-	var wood := _mat(Color(0.24, 0.16, 0.09), 0.95)
-	var wall_mat := _mat(wall_color, 0.96)
-	var roof_mat := _mat(roof_color, 0.92)
-	var trim := _mat(trim_color, 0.7, 0.1)
+	var stone := _mat(Color(0.35, 0.34, 0.31), 0.98, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var wood := _mat(Color(0.24, 0.16, 0.09), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var wall_mat := _mat(wall_color, 0.96, 0.0, 0.0, SurfaceKit.KIND_MASONRY if wall_color.v > 0.42 else SurfaceKit.KIND_PLANKS)
+	var roof_mat := _mat(roof_color, 0.92, 0.0, 0.0, SurfaceKit.KIND_SHINGLES)
+	var trim := _mat(trim_color, 0.7, 0.1, 0.0, SurfaceKit.KIND_PLANKS if trim_color.v < 0.5 else SurfaceKit.KIND_METAL)
 	var glow := _mat(Color(1.0, 0.74, 0.36), 0.4, 0.0, 1.5)
 
 	_mesh(pivot, "box", Vector3(0.0, 0.15, 0.0), Vector3(size.x + 0.6, 0.3, size.z + 0.6), stone)
@@ -2298,7 +3133,7 @@ func _make_house(parent: Node3D, position: Vector3, size: Vector3, wall_color: C
 	# Door lanterns, window flower boxes and a split-log pile: the small signs
 	# that a house is lived in rather than merely built.
 	var front := size.z * 0.5
-	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6)
+	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var petal_options := [
 		Color(0.86, 0.46, 0.5), Color(0.9, 0.78, 0.32),
 		Color(0.66, 0.8, 0.92), Color(0.74, 0.5, 0.8),
@@ -2347,10 +3182,10 @@ func _make_stall(parent: Node3D, position: Vector3, yaw: float, cloth_color: Col
 	pivot.position = position
 	pivot.rotation.y = yaw
 	parent.add_child(pivot)
-	var wood := _mat(Color(0.33, 0.22, 0.12), 0.95)
-	var cloth := _mat(cloth_color, 0.92)
-	var cloth_light := _mat(cloth_color.lightened(0.16), 0.92)
-	var trim := _mat(Color(0.66, 0.52, 0.27), 0.7)
+	var wood := _mat(Color(0.33, 0.22, 0.12), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var cloth := _mat(cloth_color, 0.92, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
+	var cloth_light := _mat(cloth_color.lightened(0.16), 0.92, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
+	var trim := _mat(Color(0.66, 0.52, 0.27), 0.7, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
 
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
@@ -2377,8 +3212,8 @@ func _make_stall(parent: Node3D, position: Vector3, yaw: float, cloth_color: Col
 	for i in 3:
 		_mesh(pivot, "box", Vector3(-0.7 + 0.7 * float(i), 2.1, 1.18), Vector3(0.5, 0.5, 0.05), cloth_light)
 	# Hanging herb bundles and a shallow basket of wares on the counter.
-	var herb := _mat(Color(0.3, 0.46, 0.22), 0.95)
-	var wicker := _mat(Color(0.54, 0.4, 0.21), 0.98)
+	var herb := _mat(Color(0.3, 0.46, 0.22), 0.95, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var wicker := _mat(Color(0.54, 0.4, 0.21), 0.98, 0.0, 0.0, SurfaceKit.KIND_HAY)
 	for i in 3:
 		_mesh(pivot, "cylinder", Vector3(-0.85 + 0.85 * float(i), 1.94, 1.02), Vector3(0.06, 0.05, 0.36), herb)
 		_mesh(pivot, "box", Vector3(-0.85 + 0.85 * float(i), 2.13, 1.02), Vector3(0.16, 0.03, 0.03), trim)
@@ -2390,8 +3225,8 @@ func _make_stall(parent: Node3D, position: Vector3, yaw: float, cloth_color: Col
 	return pivot
 
 func _make_lamp(parent: Node3D, position: Vector3) -> void:
-	var wood := _mat(Color(0.24, 0.17, 0.1), 0.95)
-	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6)
+	var wood := _mat(Color(0.24, 0.17, 0.1), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var iron := _mat(Color(0.2, 0.2, 0.2), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var glow := _mat(Color(1.0, 0.72, 0.36), 0.35, 0.0, 1.8)
 	_mesh(parent, "cylinder", position + Vector3(0.0, 1.55, 0.0), Vector3(0.07, 0.1, 3.1), wood)
 	_mesh(parent, "box", position + Vector3(0.0, 3.08, 0.0), Vector3(0.9, 0.1, 0.1), iron)
@@ -2422,8 +3257,8 @@ func _make_notice_board(parent: Node3D, position: Vector3, yaw: float) -> void:
 	pivot.position = position
 	pivot.rotation.y = yaw
 	parent.add_child(pivot)
-	var wood := _mat(Color(0.28, 0.18, 0.1), 0.95)
-	var paper := _mat(Color(0.85, 0.8, 0.66), 0.95)
+	var wood := _mat(Color(0.28, 0.18, 0.1), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var paper := _mat(Color(0.85, 0.8, 0.66), 0.95, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
 	for sx in [-1, 1]:
 		_mesh(pivot, "cylinder", Vector3(0.75 * float(sx), 1.25, 0.0), Vector3(0.07, 0.09, 2.5), wood)
 	_mesh(pivot, "box", Vector3(0.0, 1.6, 0.0), Vector3(1.9, 1.2, 0.12), wood)
@@ -2435,13 +3270,41 @@ func _make_fence(parent: Node3D, position: Vector3, yaw: float) -> void:
 	pivot.position = position
 	pivot.rotation.y = yaw
 	parent.add_child(pivot)
-	var wood := _mat(Color(0.33, 0.23, 0.12), 0.98)
+	var wood := _mat(Color(0.33, 0.23, 0.12), 0.98, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
 	_mesh(pivot, "box", Vector3(-3.0, 0.55, 0.0), Vector3(0.14, 1.1, 0.14), wood)
 	_mesh(pivot, "box", Vector3(3.0, 0.55, 0.0), Vector3(0.14, 1.1, 0.14), wood)
 	_mesh(pivot, "box", Vector3(0.0, 0.85, 0.0), Vector3(6.0, 0.1, 0.08), wood)
 	_mesh(pivot, "box", Vector3(0.0, 0.5, 0.0), Vector3(6.0, 0.1, 0.08), wood)
 
-func _make_wall(parent: Node3D, center: Vector3, size: Vector3, material: StandardMaterial3D, visible_mesh: bool) -> void:
+func _solid_box(parent: Node3D, center: Vector3, size: Vector3, rot_z := 0.0) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	body.position = center
+	body.rotation.z = rot_z
+	parent.add_child(body)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	return body
+
+func _solid_cylinder(parent: Node3D, center: Vector3, radius: float, height: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 1
+	body.position = center
+	parent.add_child(body)
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	return body
+
+func _make_wall(parent: Node3D, center: Vector3, size: Vector3, material: Material, visible_mesh: bool) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 1
@@ -2465,8 +3328,8 @@ func _make_tree(parent: Node3D, position: Vector3, scale: float) -> void:
 	parent.add_child(tree)
 
 func _barrel(parent: Node3D, position: Vector3, scale: float) -> void:
-	var wood := _mat(Color(0.35, 0.23, 0.12), 0.95)
-	var hoop := _mat(Color(0.3, 0.31, 0.32), 0.5, 0.5)
+	var wood := _mat(Color(0.35, 0.23, 0.12), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var hoop := _mat(Color(0.3, 0.31, 0.32), 0.5, 0.5, 0.0, SurfaceKit.KIND_METAL)
 	var barrel := _mesh(parent, "cylinder", position + Vector3(0.0, 0.5 * scale, 0.0), Vector3(0.32 * scale, 0.28 * scale, 1.0 * scale), wood)
 	barrel.scale = Vector3(1.0, 1.0, 0.92)
 	for y in [0.2, 0.5, 0.8]:
@@ -2474,14 +3337,14 @@ func _barrel(parent: Node3D, position: Vector3, scale: float) -> void:
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _crate(parent: Node3D, position: Vector3, scale: float, yaw: float) -> void:
-	var wood := _mat(Color(0.42, 0.3, 0.16), 0.95)
-	var trim := _mat(Color(0.28, 0.19, 0.1), 0.98)
+	var wood := _mat(Color(0.42, 0.3, 0.16), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var trim := _mat(Color(0.28, 0.19, 0.1), 0.98, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
 	var crate := _mesh(parent, "box", position + Vector3(0.0, 0.32 * scale, 0.0), Vector3(0.64 * scale, 0.64 * scale, 0.64 * scale), wood)
 	crate.rotation.y = yaw
 	_mesh(parent, "box", position + Vector3(0.0, 0.65 * scale, 0.0), Vector3(0.68 * scale, 0.05, 0.68 * scale), trim).rotation.y = yaw
 
 func _hay(parent: Node3D, position: Vector3, scale: float) -> void:
-	var straw := _mat(Color(0.7, 0.58, 0.3), 1.0)
+	var straw := _mat(Color(0.7, 0.58, 0.3), 1.0, 0.0, 0.0, SurfaceKit.KIND_HAY)
 	var bale := _mesh(parent, "cylinder", position + Vector3(0.0, 0.3 * scale, 0.0), Vector3(0.55 * scale, 0.55 * scale, 0.8 * scale), straw)
 	bale.rotation.z = PI * 0.5
 	bale.rotation.y = _rng.randf() * TAU
@@ -2507,7 +3370,7 @@ func _group(group_name: String) -> Node3D:
 	add_child(node)
 	return node
 
-func _mesh(parent: Node3D, shape: String, position: Vector3, size: Vector3, material: StandardMaterial3D) -> MeshInstance3D:
+func _mesh(parent: Node3D, shape: String, position: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh: PrimitiveMesh
 	match shape:
@@ -2540,18 +3403,23 @@ func _mesh(parent: Node3D, shape: String, position: Vector3, size: Vector3, mate
 	parent.add_child(node)
 	return node
 
-func _mat(color: Color, roughness: float, metallic := 0.0, emission := 0.0) -> StandardMaterial3D:
-	var key := "%s|%.2f|%.2f|%.2f" % [color.to_html(), roughness, metallic, emission]
+func _mat(color: Color, roughness: float, metallic := 0.0, emission := 0.0, kind := -1) -> Material:
+	var resolved_kind := kind
+	if resolved_kind < 0:
+		resolved_kind = SurfaceKit.infer_kind(color, roughness, metallic)
+	var key := "%s|%.2f|%.2f|%.2f|%d" % [color.to_html(), roughness, metallic, emission, resolved_kind]
 	if _materials.has(key):
 		return _materials[key]
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
+	var material: Material
+	var opts := {"noise_offset": float(resolved_kind) * 1.37}
 	if emission > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = emission
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		# Emissive world props (mushroom caps, rune seams, coals, lamps) keep their
+		# procedural grain and glow through the shared shader instead of flattening
+		# into unshaded solid discs.
+		opts["emission"] = color
+		opts["emission_energy"] = emission * 0.82
+		material = SurfaceKit.make(color * 0.5, roughness, metallic, resolved_kind, opts)
+	else:
+		material = SurfaceKit.make(color, roughness, metallic, resolved_kind, opts)
 	_materials[key] = material
 	return material

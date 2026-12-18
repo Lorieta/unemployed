@@ -85,12 +85,12 @@ func _process(delta: float) -> void:
 		)
 
 func _build() -> void:
-	var rock := _material(Color(0.28, 0.27, 0.24), 0.98)
-	var rock_dark := _material(Color(0.17, 0.165, 0.15), 1.0)
-	var rock_light := _material(Color(0.36, 0.34, 0.29), 0.96)
-	var moss := _material(Color(0.24, 0.31, 0.18), 1.0)
-	var wood := _material(Color(0.29, 0.2, 0.11), 0.95)
-	var iron := _material(Color(0.19, 0.18, 0.17), 0.5, 0.65)
+	var rock := _material(Color(0.28, 0.27, 0.24), 0.98, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var rock_dark := _material(Color(0.17, 0.165, 0.15), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var rock_light := _material(Color(0.36, 0.34, 0.29), 0.96, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var moss := _material(Color(0.24, 0.31, 0.18), 1.0, 0.0, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var wood := _material(Color(0.29, 0.2, 0.11), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var iron := _material(Color(0.19, 0.18, 0.17), 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL)
 	var torch := _material(Color(1.0, 0.68, 0.28), 0.3, 0.0, 1.9)
 	var glow := _material(Color(0.62, 0.86, 0.55), 0.4, 0.0, 1.4)
 
@@ -239,7 +239,7 @@ func _build() -> void:
 			"speed": 0.55 + float(i % 3) * 0.18,
 		})
 
-func _torch(offset: Vector3, wood: StandardMaterial3D, iron: StandardMaterial3D, flame_material: StandardMaterial3D) -> void:
+func _torch(offset: Vector3, wood: Material, iron: Material, flame_material: Material) -> void:
 	_mesh("cylinder", offset + Vector3(0.0, 0.65, 0.0), Vector3(0.075, 0.1, 1.3), wood)
 	_mesh("cylinder", offset + Vector3(0.0, 1.33, 0.0), Vector3(0.18, 0.13, 0.2), iron)
 	var flame := _mesh("sphere", offset + Vector3(0.0, 1.55, 0.0), Vector3(0.18, 0.22, 0.18), flame_material)
@@ -320,18 +320,24 @@ func _find_manager() -> Node:
 			return candidate
 	return null
 
-func _material(color: Color, roughness: float, metallic := 0.0, emission := 0.0) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
+func _material(color: Color, roughness: float, metallic := 0.0, emission := 0.0, kind := -1) -> Material:
 	if emission > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = emission
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_glow_materials.append(material)
-	return material
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = color
+		glow.roughness = roughness
+		glow.metallic = metallic
+		glow.emission_enabled = true
+		glow.emission = color
+		glow.emission_energy_multiplier = emission
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow_materials.append(glow)
+		return glow
+	var resolved := kind
+	if resolved < 0:
+		resolved = SurfaceKit.infer_kind(color, roughness, metallic)
+	return SurfaceKit.shared(color, roughness, metallic, resolved, {
+		"noise_offset": float(resolved) * 1.37,
+	})
 
 func _collider(position: Vector3, size: Vector3, rotation_y := 0.0) -> CollisionShape3D:
 	var shape := BoxShape3D.new()
@@ -343,7 +349,7 @@ func _collider(position: Vector3, size: Vector3, rotation_y := 0.0) -> Collision
 	add_child(collision)
 	return collision
 
-func _mesh(shape: String, position: Vector3, size: Vector3, material: StandardMaterial3D, parent: Node3D = null) -> MeshInstance3D:
+func _mesh(shape: String, position: Vector3, size: Vector3, material: Material, parent: Node3D = null) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var host: Node3D = parent if parent != null else self
 	var mesh: PrimitiveMesh

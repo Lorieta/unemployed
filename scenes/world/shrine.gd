@@ -21,11 +21,14 @@ func _ready() -> void:
 	_build()
 
 func _build() -> void:
-	var stone := _material(Color(0.3, 0.32, 0.29), 0.98)
-	var stone_dark := _material(Color(0.19, 0.21, 0.19), 1.0)
-	var moss := _material(Color(0.24, 0.36, 0.2), 0.98)
-	var iron := _material(Color(0.2, 0.19, 0.17), 0.6, 0.55)
-	_glow_material = _material(Color(0.46, 0.85, 0.58), 0.3, 0.0, 1.4)
+	var stone := _material(Color(0.3, 0.32, 0.29), 0.98, 0.0, SurfaceKit.KIND_MASONRY)
+	var rune_stone := _material(Color(0.31, 0.33, 0.29), 0.96, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var stone_dark := _material(Color(0.19, 0.21, 0.19), 1.0, 0.0, SurfaceKit.KIND_ROCK)
+	var moss := _material(Color(0.24, 0.36, 0.2), 0.98, 0.0, SurfaceKit.KIND_FOLIAGE)
+	var iron := _material(Color(0.2, 0.19, 0.17), 0.6, 0.55, SurfaceKit.KIND_METAL)
+	_glow_material = StandardMaterial3D.new()
+	_glow_material.albedo_color = Color(0.46, 0.85, 0.58)
+	_glow_material.roughness = 0.3
 	_glow_material.emission_enabled = false
 
 	# A stepped plinth, ringed with old runes.
@@ -38,7 +41,7 @@ func _build() -> void:
 	for i in 4:
 		var angle := float(i) * TAU / 4.0 + 0.4
 		var offset := Vector3(cos(angle) * 1.25, 0.0, sin(angle) * 1.25)
-		var stone_node := _mesh("prism", offset + Vector3(0.0, 1.15, 0.0), Vector3(0.42, 1.5, 0.34), stone)
+		var stone_node := _mesh("prism", offset + Vector3(0.0, 1.15, 0.0), Vector3(0.42, 1.5, 0.34), rune_stone)
 		stone_node.rotation.y = -angle
 		stone_node.rotation.z = cos(angle) * 0.1
 		stone_node.rotation.x = sin(angle) * 0.1
@@ -157,19 +160,15 @@ func _spawn_pulse() -> void:
 		tween.tween_property(material, "albedo_color:a", 0.0, 1.2)
 		tween.chain().tween_callback(mote.queue_free)
 
-func _material(color: Color, roughness: float, metallic := 0.0, emission := 0.0) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	if emission > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = emission
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return material
+func _material(color: Color, roughness: float, metallic := 0.0, kind := -1) -> ShaderMaterial:
+	var resolved := kind
+	if resolved < 0:
+		resolved = SurfaceKit.infer_kind(color, roughness, metallic)
+	return SurfaceKit.shared(color, roughness, metallic, resolved, {
+		"noise_offset": float(resolved) * 1.37,
+	})
 
-func _mesh(shape: String, position: Vector3, size: Vector3, material: StandardMaterial3D) -> MeshInstance3D:
+func _mesh(shape: String, position: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh: PrimitiveMesh
 	match shape:

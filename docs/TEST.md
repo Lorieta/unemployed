@@ -1,5 +1,74 @@
 ### QA
 
+## ELDER SIGIL smoke checks
+
+In addition to the dungeon checks below, the project keeps headless smoke
+harnesses for the ELDER SIGIL main menu, save/continue flow and world boot:
+
+```
+godot --headless --path . res://tests/boot_smoke_test.tscn      # prints "BOOT SMOKE OK", exits 0 on success
+godot --headless --path . res://tests/continue_smoke_test.tscn  # prints "CONT SMOKE OK", exits 0 on success
+godot --headless -s res://tests/save_smoke_test.gd              # save round-trip checks (optional)
+```
+
+`boot_smoke_test` boots through the title into a new run, checks class
+application, locks, level/appearance plumbing and HUD boot; `continue_smoke_test`
+starts from a prepared save and checks restored class, stats, gear, quest,
+inventory and realm state. Both clear their test save on exit.
+
+Class loading: after adding scripts with new `class_name`s (e.g. `RealmCatalog`,
+`RealmPortal`, `RealmBoon`, `RealmPortals`), refresh Godot's global class cache
+once with:
+
+```
+godot --headless --editor --quit --path .
+```
+
+### ELDER SIGIL manual QA
+
+- [ ] Boot shows the title **ELDER SIGIL** on the procedural 3D stage with
+  **NEW JOURNEY**, **CONTINUE** (when a save exists), **SETTINGS** and **QUIT**;
+  no missing icon/splash errors print on startup.
+- [ ] **NEW JOURNEY** opens class selection with WARRIOR, ARCHER, MAGE, ASSASSIN
+  and KITSUNE; clicking each class updates its blurb, forte, weapon/school line
+  and the live 3D hero preview (distinct outfit, weapon, palette and silhouette).
+- [ ] Dragging the stage or using the turn buttons rotates the preview; the
+  **AUTO-TURN** toggle pauses/resumes the turntable.
+- [ ] Changing hairstyle (Cropped/Flowing/Braided/Topknot), hair colour, skin
+  tone, eye colour, face (Clear/Battle Scar/War Paint/Bearded) and stature
+  updates the preview immediately; **RANDOMISE LOOK** and **CLASS DEFAULT**
+  work and stay within class-consistent cosmetics.
+- [ ] **BEGIN THE JOURNEY** spawns in Hearthmere with the chosen name, class,
+  outfit and appearance; **CONTINUE** restores the same look from the save
+  (`appearance` key) after quitting to the title.
+- [ ] The heroic class list/floating preview stands on the dais facing the
+  camera, with no physics/collision leaking from the menu preview.
+- [ ] Walking to any of the eight realm waygates shows a `[ E ] Enter the
+  waygate to <REALM>` prompt; pressing **E** opens the travel chart with eight
+  cards, the current realm marked **YOU ARE HERE**, and HUD input/cursor locked
+  to the chart.
+- [ ] Clicking every realm card fades out and lands the hero at that realm's
+  arrival point inside the correct zone, facing the waygate, with the waygate
+  visible against the horizon and the follow camera not buried in geometry.
+- [ ] **Esc** or **x** closes the chart without travelling and releases HUD
+  input/cursor; movement, attacks, overlays and camera work again.
+- [ ] Each realm's ritual boon (Oath Brazier, Harvest Wreath, Keep Banner, Fae
+  Ring, Mossbound Font, Ember Chain Brazier, Grave Lantern, Echo Obelisk) shows
+  its `[ E ] <Verb> - <Name>` prompt, claims for its listed gold/XP/healing,
+  plays claim VFX and a toast, enters its cooldown, dims to a resting state and
+  refuses a second claim until the timer runs out.
+- [ ] Quit to title after visiting realms and claiming a boon, then **CONTINUE**:
+  visited realms and boon cooldown are restored from the save timestamps.
+- [ ] HUD zone banner and large map (`M`) name all eight realms correctly,
+  including **THE CINDER BARROW** around the ember boon and **THE
+  MOSS-CROWNED VAULT** around its glade/relic hall; the map reads **THE EIGHT
+  REALMS OF ELDER SIGIL** and lists the waygate network.
+- [ ] Combat, dodge, skill casts, portals and boons show layered procedural VFX
+  (sparks, embers, dust, motes, rings, flashes) without external textures or
+  audio files.
+- [ ] Running with `--headless` performs no `VFXKit` work and prints no script or
+  RID errors for waygates, boons or world effects.
+
 ## Infinite Dungeon (Under-Reach)
 
 The dungeon runs embedded inside Verdant Reach: a briar-sealed cave mouth in
@@ -170,7 +239,7 @@ stay deterministic.
 - [ ] Walking and sprinting kick small dust puffs at the planted foot; landing from a jump or ledge throws a radial burst scaled by fall speed.
 - [ ] Taking a blow shakes the camera (harder hits shake more) and blooms a red rim at the screen edges that fades back into the normal vignette.
 - [ ] Toasts fade and slide into place, and overlays (inventory, journal, skills, map, settings) scale and fade in and out.
-- [ ] The hero blinks at irregular intervals, and drawing a weapon or off-hand springs it into the hand instead of popping.
+- [ ] The hero blinks at irregular intervals, and drawing a weapon springs it into the hand instead of popping.
 
 ### Ambiance and the hero
 
@@ -223,6 +292,9 @@ stay deterministic.
 - [ ] `Q` dodges in the movement direction, or backsteps when standing still. Distance, recovery and i-frames differ by class, and a hit during the dodge shows "Evaded." instead of a one-point scratch.
 - [ ] Dodge silhouettes differ: the knight steps with a steel ring, the hunter backsteps with dust and speed lines, the invoker blinks through motes, the assassin rolls and the foxcaller glides on embers.
 - [ ] Attacks chain while the rhythm holds, and the last step of each chain is a finisher: a wide gold sword shockwave, an extra dagger lunge stab, a wider staff shockwave, a piercing gold arrow, or a five-wisp kitsune fan.
+- [ ] A press made during recovery is remembered and fires as soon as the class can act again; rapid clicks never vanish into a cooldown.
+- [ ] A strike can be dodged out of after its hit beat, cancelling the recovery without losing the damage already dealt.
+- [ ] Off-hand gear keeps its stat bonuses but stays stowed on the model, so no shield, tome, glove, charm or lantern clips the hero or the weapon.
 - [ ] Idle body language differs out of combat: the knight settles his weight and glances, the hunter scans the tree line, the invoker leans on the staff, the rogue bounces on his toes and flicks the knife, the foxcaller floats and sways.
 - [ ] Sword combos draw three distinct arcs (horizontal opener, rising backhand, overhead finisher), and each hit throws a matching crescent slash.
 - [ ] The archer's off-hand visibly nocks an arrow, draws it with the string, and releases it as the shot flies; the bow stays upright through the whole stance.
@@ -231,6 +303,33 @@ stay deterministic.
 - [ ] The illusion clone copies the dressed hero rig (outfit, weapon, cape, tail) as a ghost, with its own ground rune, instead of a floating capsule.
 - [ ] The journal's WEAPONS OF THE ROAD section lists each class's stance name and passive, and the HUD hint card and journal notes mention `Q`.
 - [ ] Swapping weapons resets the combo chain and dodge state without leaving an active hitbox or weapon trail behind.
+
+### Ultimates, class animation identity and world finish
+
+- [ ] Each of the five schools has one ultimate in the skill library (`ULTIMATE` tag, `ultimate: true`): Sovereign's Verdict (sword), Starfall (bow), Arcane Cataclysm (staff), Thousand Shadows (dagger) and Nine-Tail Requiem (kitsune).
+- [ ] Ultimate cards in the skill library use the gold-bordered style and lit icon, and HUD slot tooltips show an `[ULTIMATE]` heading.
+- [ ] Casting an ultimate plays a bespoke cast animation per class (two-handed overhead slam, braced sky draw, skyward staff lift, rapid slash crouch, relic raise and push) with the weapon grip matching the pose and the staff releasing its support hand during Arcane Cataclysm.
+- [ ] Ultimate effects telegraph then land in multiple stages: a giant spectral sword and wide slash rings for the sword, a sky volley and thirteen crashing stars for the bow, a huge pillar plus three echo detonations for the staff, five tinted shadow clones and a blade-arc storm for the dagger, and nine sweeping foxfire tails with a later echo for the kitsune.
+- [ ] Ultimate additive VFX stay saturated in colour under filmic tonemapping rather than clipping to flat white.
+- [ ] Walks and runs read differently per class: sword wide planted stomp, bow short loaded-knee lope, staff soft-knee glide, dagger deep crouched ninja sprint, kitsune high-knee bounding prance with tail stream.
+- [ ] East of Hearthmere a finished hilltop castle keep rises on a motte with curtain walls, corner towers, gatehouse and central spire, reached by a lantern-lit stone causeway from the farm lane.
+- [ ] The farmlands between town and castle show fenced grain plots, a cabbage patch, a sheep paddock, a red barn with silo, haystacks, a scarecrow and a windmill with turning sails.
+- [ ] Horizon landmarks (castle, farmlands, lake, hamlet, watchtower) do not clip trees, boulders or hills, and all read clearly from town and field camera angles.
+
+### Weather, ambience and the nine-tailed foxcaller
+
+- [ ] Over one weather cycle the Reach moves through clear sunset, cloudy skies, a sun shower, steady rain and a storm, then clears again; clouds dim and cool the sun, thicken/cool the fog and wash the sky toward overcast slate.
+- [ ] Rain shows slanted streaks that wrap around the camera and ripple rings on the ground; density rises from sun shower to storm.
+- [ ] Rose petals drift in the wind (thinner under heavy rain); soft mist banks swell with cloud cover and rain and never show hard quad edges.
+- [ ] Fireflies and butterflies shelter or roost in heavy rain, grass leans and whips with wind gusts, and falling leaves drift downwind.
+- [ ] Ambient motes and larger glow glints follow the camera, breathe with wind gusts and thin under rain.
+- [ ] Extra firefly and butterfly swarms, meadow grass patches and horizon leaf trees populate the farmlands, castle meadow, north field and hedgerows without covering crop plots, lanes or roads.
+- [ ] Entering the Under-Reach suppresses rain, petals and mist (weather yields to the dungeon environment) and shows no weather below ground; climbing out restores them.
+- [ ] Setting `WeatherDirector.weather_override` to `clear`, `cloudy`, `sun_shower`, `rain` or `storm` pins that mood immediately and `current_weather` reports it (`storm` only at storm strength).
+- [ ] The foxcaller has nine distinct, layered tails with smooth fur-tufted silhouettes and ivory tips (not stacked spheres); they sway in staggered waves, stream back on a run and flare wide with glowing tips during Nine-Tail Requiem.
+- [ ] The archer's bow sits upright beside the left flank in idle, walk and run, then squares to the cheek as the off-hand draws and releases; no bow clipping through the face, body or ground.
+- [ ] The assassin's dagger sits cleanly in the forward grip, pumps with the arm on a run and snaps through both quick thrusts without detaching from the hand.
+- [ ] The foxcaller's relic hovers a hand's breadth above the open left palm in idle, walk, run, attacks and the ultimate, with the supporting hand raised in casts and no relic clipping the hand or chest.
 
 ### Known limitations
 

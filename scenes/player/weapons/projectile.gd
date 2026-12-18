@@ -85,6 +85,33 @@ func configure(kind: String, direction: Vector3, target: Node3D, damage: float, 
 			_hit_radius = 0.8
 			_turn_rate = 8.5
 			_build_wisp()
+	_attach_vfx_trail()
+
+## Layered GPUParticles3D trail behind the flying body. World-space particles
+## smear out into the familiar glowing wake while the mesh keeps its shape.
+func _attach_vfx_trail() -> void:
+	if not VFXKit.enabled() or not is_inside_tree():
+		return
+	var c := _color
+	var soft := Color(c.r, c.g, c.b, 0.45)
+	var softer := Color(c.r, c.g, c.b, 0.3)
+	match _kind:
+		"arrow", "rain_arrow":
+			VFXKit.trail(self, c, {"amount": 7, "lifetime": 0.2, "scale": 0.07, "speed": 0.05, "gravity": Vector3(0.0, 0.2, 0.0), "ramp_mid": soft})
+		"dagger":
+			VFXKit.trail(self, c, {"amount": 12, "lifetime": 0.28, "scale": 0.15, "speed": 0.1, "gravity": Vector3(0.0, 0.15, 0.0), "ramp_mid": soft, "spin": 60.0})
+		"wave":
+			VFXKit.trail(self, c, {"amount": 24, "lifetime": 0.34, "scale": 0.34, "speed": 0.28, "gravity": Vector3(0.0, 0.35, 0.0), "spread": 160.0, "ramp_mid": Color(c.r, c.g, c.b, 0.7)})
+		"bolt":
+			VFXKit.trail(self, c, {"amount": 15, "lifetime": 0.34, "scale": 0.17, "speed": 0.22, "gravity": Vector3(0.0, 0.55, 0.0), "turbulence": 0.7, "ramp_mid": soft})
+		"fireball":
+			VFXKit.trail(self, c, {"amount": 26, "lifetime": 0.48, "scale": 0.27, "speed": 0.3, "gravity": Vector3(0.0, 1.5, 0.0), "turbulence": 1.2, "spin": 45.0, "color_end": Color(0.55, 0.12, 0.04, 0.0), "ramp_mid": Color(1.0, 0.62, 0.22, 0.9)})
+			VFXKit.trail(self, c, {"blend": "mix", "color": Color(0.2, 0.17, 0.15), "amount": 12, "lifetime": 0.65, "scale": 0.5, "speed": 0.22, "quad": "smoke", "gravity": Vector3(0.0, 0.9, 0.0), "alpha": 0.34, "scale_curve": "grow"})
+		"ice_lance":
+			VFXKit.trail(self, c, {"amount": 17, "lifetime": 0.36, "scale": 0.16, "speed": 0.12, "gravity": Vector3(0.0, -0.15, 0.0), "turbulence": 0.35, "spin": 30.0, "ramp_mid": soft})
+			VFXKit.trail(self, c, {"blend": "mix", "color": Color(0.74, 0.88, 1.0), "amount": 8, "lifetime": 0.38, "scale": 0.26, "speed": 0.1, "quad": "smoke", "gravity": Vector3(0.0, -0.1, 0.0), "alpha": 0.24, "scale_curve": "grow"})
+		_:
+			VFXKit.trail(self, c, {"amount": 17, "lifetime": 0.42, "scale": 0.17, "speed": 0.2, "gravity": Vector3(0.0, 0.45, 0.0), "turbulence": 1.0, "spin": 30.0, "ramp_mid": softer, "ramp_start": Color(c.r, c.g, c.b, 0.9)})
 
 func _face(direction: Vector3) -> void:
 	if direction.length_squared() > 0.001:
@@ -135,6 +162,7 @@ func _build_arrow(direction: Vector3) -> void:
 	light.omni_range = 1.2
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(0.24, _color, 0.14)
 
 	global_position = global_position - direction * 0.0
 	look_at(global_position + direction * 4.0, Vector3.UP)
@@ -171,6 +199,7 @@ func _build_dagger(direction: Vector3) -> void:
 	light.omni_range = 1.5
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(0.42, _color, 0.35)
 	_face(direction)
 
 func _build_wave(direction: Vector3) -> void:
@@ -196,6 +225,7 @@ func _build_wave(direction: Vector3) -> void:
 	light.omni_range = 2.8
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(1.9, _color, 0.30)
 	_face(direction)
 
 func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
@@ -241,6 +271,7 @@ func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
 	light.omni_range = 2.6 * energy
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(radius * 5.5, _color, 0.50)
 
 func _build_ice_lance(direction: Vector3) -> void:
 	var shaft := MeshInstance3D.new()
@@ -273,6 +304,7 @@ func _build_ice_lance(direction: Vector3) -> void:
 	light.omni_range = 2.2
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(0.7, _color, 0.45)
 	_face(direction)
 
 func _build_wisp() -> void:
@@ -317,6 +349,7 @@ func _build_wisp() -> void:
 	light.omni_range = 2.4
 	light.shadow_enabled = false
 	add_child(light)
+	_add_bloom(0.6, _color, 0.50)
 
 func _make_emissive(color: Color, energy: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -336,8 +369,46 @@ func _make_glow(color: Color) -> StandardMaterial3D:
 	material.albedo_color = Color(color.r, color.g, color.b, 0.6)
 	material.emission_enabled = true
 	material.emission = color
-	material.emission_energy_multiplier = 1.4
+	material.emission_energy_multiplier = 0.6
 	return material
+
+## Soft camera-facing bloom attached to a projectile. The additive halo is what
+## makes an orb or arrowhead read as a light source instead of a bare mesh.
+func _add_bloom(size: float, color: Color, alpha := 0.55) -> MeshInstance3D:
+	var quad := MeshInstance3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(size, size)
+	quad.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.albedo_color = Color(color.r, color.g, color.b, alpha)
+	material.albedo_texture = _radial_texture()
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	quad.material_override = material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(quad)
+	return quad
+
+func _radial_texture() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.68, 1.0])
+	gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.58),
+		Color(1.0, 1.0, 1.0, 0.15),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 128
+	texture.height = 128
+	return texture
 
 func _physics_process(delta: float) -> void:
 	if _impacted:
@@ -464,6 +535,25 @@ func _spawn_flash() -> void:
 	tween.tween_property(flash, "scale", Vector3.ONE * 2.8, 0.22)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.22)
 	tween.chain().tween_callback(flash.queue_free)
+	var vfx_scale := 0.75
+	var vfx_opts := {"direction": -_velocity.normalized() if _velocity.length_squared() > 0.01 else Vector3.UP}
+	match _kind:
+		"fireball":
+			vfx_scale = 1.35
+			vfx_opts["dust"] = true
+			vfx_opts["embers"] = true
+		"bolt":
+			vfx_scale = 0.95
+			vfx_opts["embers"] = true
+		"wave":
+			vfx_scale = 0.85
+		"ice_lance":
+			vfx_scale = 0.8
+			vfx_opts["dust"] = true
+			vfx_opts["dust_color"] = Color(0.74, 0.86, 0.96)
+		"wisp":
+			vfx_opts["embers"] = true
+	VFXKit.impact(parent, global_position, _color, vfx_scale, vfx_opts)
 
 func _spawn_burst(radius: float) -> void:
 	if radius <= 0.0:
@@ -489,3 +579,7 @@ func _spawn_burst(radius: float) -> void:
 	tween.tween_property(burst, "scale", Vector3.ONE * (radius * 1.7), 0.26).set_trans(Tween.TRANS_QUAD)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.30)
 	tween.chain().tween_callback(burst.queue_free)
+	var opts := {}
+	if _kind == "fireball":
+		opts["dust_color"] = Color(0.3, 0.26, 0.22)
+	VFXKit.explosion(parent, global_position, _color, radius * 1.75, opts)

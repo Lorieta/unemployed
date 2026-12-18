@@ -23,6 +23,9 @@ var _right_wings: Array[Node3D] = []
 var _seeds: Array[float] = []
 var _previous: Array[Vector3] = []
 var _materials: Array[StandardMaterial3D] = []
+var _weather: Node
+var _weather_rain := 0.0
+var _weather_wind := 0.34
 
 
 func _ready() -> void:
@@ -75,14 +78,28 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().get_first_node_in_group("weather")
+	if _weather != null:
+		_weather_rain = float(_weather.get("rain_strength"))
+		_weather_wind = float(_weather.get("wind_level"))
+	# Butterflies roost when the rain gets heavy; in breezy weather they drift
+	# further downwind and flap harder.
+	var roost := clampf(1.0 - _weather_rain * 1.5, 0.0, 1.0)
+	var breeze := Vector3(0.55, 0.0, 0.3) * (_weather_wind - 0.34) * 2.4
 	for i in _flies.size():
 		var seed_value := _seeds[i]
 		var fly := _flies[i]
+		if roost <= 0.02:
+			fly.visible = false
+			_previous[i] = fly.position
+			continue
+		fly.visible = true
 		var wander := Vector3(
 			sin(_time * 0.42 + seed_value) * (radius * 0.6) + sin(_time * 0.9 + seed_value * 2.1) * 0.4,
-			height * 0.55 + sin(_time * 1.4 + seed_value * 1.3) * 0.45,
+			lerpf(0.35, height * 0.55, roost) + sin(_time * 1.4 + seed_value * 1.3) * 0.45 * roost,
 			cos(_time * 0.36 + seed_value * 0.7) * (radius * 0.6) + cos(_time * 0.8 + seed_value) * 0.4
-		)
+		) + breeze
 		var next := wander
 		var heading := next - _previous[i]
 		_previous[i] = next
@@ -90,6 +107,6 @@ func _process(delta: float) -> void:
 		if Vector2(heading.x, heading.z).length_squared() > 0.0001:
 			fly.rotation.y = atan2(-heading.x, -heading.z)
 		# The flap: mirrored hinges scissor out of phase around flat glide.
-		var flap := sin(_time * flap_speed + seed_value * 3.0) * 0.95
+		var flap := sin(_time * (flap_speed + _weather_wind * 6.0) + seed_value * 3.0) * 0.95 * roost
 		_left_wings[i].rotation.z = flap * 0.6
 		_right_wings[i].rotation.z = -flap

@@ -146,10 +146,25 @@ var _cape_root: Node3D
 var _cape_nodes: Array = []
 var _hair_main: Array[MeshInstance3D] = []
 var _hair_light: Array[MeshInstance3D] = []
+var _hair_extras: Array = []
+var _face_extras: Array = []
+var appearance: Dictionary = {}
+
+const TAIL_COUNT := 9
+const TAIL_SEGMENTS := 3
 
 var _tail_root: Node3D
-var _tail_segments: Array[Node3D] = []
+var _tail_chains: Array = []
 var _tail_time := 0.0
+var _tail_flare := 0.0
+var _tail_flare_target := 0.0
+var _tail_fur_mat: ShaderMaterial
+var _tail_tip_mat: ShaderMaterial
+
+## Drives the nine-tail flare used by the Nine-Tail Requiem cast: the fan opens
+## wider, lifts, and the cream tips glow warm gold. Value is 0..1.
+func set_tail_flare(value: float) -> void:
+	_tail_flare_target = clampf(value, 0.0, 1.0)
 
 ## Fox ears are pivoted at the skull so they can perk when running and flick
 ## independently on an occasional twitch.
@@ -200,9 +215,61 @@ func _ready() -> void:
 	_apply_outfit(equipped)
 	if parent != null and parent.has_signal("weapon_changed"):
 		parent.weapon_changed.connect(_on_weapon_changed)
+	if not appearance.is_empty():
+		_apply_appearance_now()
 
 func _on_weapon_changed(weapon_id: String) -> void:
 	_apply_outfit(weapon_id)
+
+## Appearance customisation (skin, hair colour/style, eyes, face feature and
+## stature). Accepts colours either as Color or "#rrggbb" strings so the same
+## dictionary can come straight from the menu or the JSON save file.
+func apply_appearance(data: Dictionary) -> void:
+	appearance = data.duplicate(true)
+	if _body != null:
+		_apply_appearance_now()
+
+func _color_from(value: Variant, fallback: Color) -> Color:
+	if value is Color:
+		return value as Color
+	if typeof(value) == TYPE_STRING and Color.html_is_valid(str(value)):
+		return Color.html(str(value))
+	return fallback
+
+func _set_albedo(material: Material, color: Color) -> void:
+	if material is ShaderMaterial:
+		(material as ShaderMaterial).set_shader_parameter("albedo_color", color)
+
+func _apply_appearance_now() -> void:
+	if appearance.is_empty() or _body == null:
+		return
+	var skin := _color_from(appearance.get("skin", Color(0.93, 0.71, 0.56)), Color(0.93, 0.71, 0.56))
+	var hair := _color_from(appearance.get("hair", Color(0.3, 0.155, 0.065)), Color(0.3, 0.155, 0.065))
+	var hair_light := hair.lightened(0.18)
+	var eyes := _color_from(appearance.get("eyes", Color(0.17, 0.52, 0.40)), Color(0.17, 0.52, 0.40))
+	for weapon_id in WEAPON_ORDER:
+		var mats: Dictionary = _mats.get(weapon_id, {})
+		if mats.is_empty():
+			continue
+		_set_albedo(mats.get("skin"), skin)
+		_set_albedo(mats.get("hair"), hair)
+		_set_albedo(mats.get("hair_light"), hair_light)
+		var iris := mats.get("iris") as ShaderMaterial
+		if iris != null:
+			iris.set_shader_parameter("albedo_color", eyes)
+			iris.set_shader_parameter("emission_color", Color(eyes.r * 0.55, eyes.g * 0.55, eyes.b * 0.55, 1.0))
+	var style := str(appearance.get("hair_style", "short"))
+	for entry in _hair_extras:
+		var node := entry["node"] as Node3D
+		if node != null:
+			node.visible = str(entry["tag"]) == style
+	var face := str(appearance.get("face", "none"))
+	for entry in _face_extras:
+		var node := entry["node"] as Node3D
+		if node != null:
+			node.visible = str(entry["tag"]) == face
+	var stature := clampf(float(appearance.get("stature", 1.0)), 0.92, 1.08)
+	_body.scale = Vector3.ONE * stature
 
 func _build_materials() -> void:
 	for weapon_id in WEAPON_ORDER:
@@ -239,38 +306,41 @@ func _build_materials() -> void:
 ## against the new fog, while the clearcoat gives steel and brass a wet sheen
 ## without a single texture.
 func _apply_material_polish(mats: Dictionary) -> void:
+	var polish := {
+		"steel": {"kind": SurfaceKit.KIND_METAL, "rim": 0.42, "rim_tint": 0.6, "pattern_scale": 3.4, "detail": 0.9, "patina": 0.35, "secondary": Color(0.46, 0.36, 0.24)},
+		"brass": {"kind": SurfaceKit.KIND_METAL, "rim": 0.42, "rim_tint": 0.68, "pattern_scale": 4.2, "detail": 0.85, "patina": 0.45, "secondary": Color(0.3, 0.44, 0.36)},
+		"accent": {"kind": SurfaceKit.KIND_METAL, "rim": 0.42, "rim_tint": 0.68, "pattern_scale": 4.0, "detail": 0.85, "patina": 0.45},
+		"leather": {"kind": SurfaceKit.KIND_LEATHER, "rim": 0.16, "rim_tint": 0.5, "pattern_scale": 3.0, "detail": 0.9},
+		"leather_dark": {"kind": SurfaceKit.KIND_LEATHER, "rim": 0.16, "rim_tint": 0.5, "pattern_scale": 3.0, "detail": 0.9},
+		"boot": {"kind": SurfaceKit.KIND_LEATHER, "rim": 0.18, "rim_tint": 0.5, "pattern_scale": 3.0, "detail": 0.95},
+		"hair": {"kind": SurfaceKit.KIND_FUR, "rim": 0.3, "rim_tint": 0.7, "pattern_scale": 3.6, "detail": 0.85, "bump": 0.3},
+		"hair_light": {"kind": SurfaceKit.KIND_FUR, "rim": 0.3, "rim_tint": 0.7, "pattern_scale": 3.6, "detail": 0.85, "bump": 0.3},
+		"skin": {"kind": SurfaceKit.KIND_SKIN, "rim": 0.18, "rim_tint": 0.8, "pattern_scale": 4.0, "detail": 0.45, "bump": 0.08},
+		"fur": {"kind": SurfaceKit.KIND_FUR, "rim": 0.24, "rim_tint": 0.6, "pattern_scale": 3.0, "detail": 0.95, "bump": 0.32},
+		"cream": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.22, "rim_tint": 0.55, "pattern_scale": 3.2, "detail": 0.6, "bump": 0.14},
+		"cloth": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.22, "rim_tint": 0.55, "pattern_scale": 3.0, "detail": 0.75, "bump": 0.18},
+		"pants": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.2, "rim_tint": 0.5, "pattern_scale": 2.8, "detail": 0.8, "bump": 0.2},
+		"tunic": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.22, "rim_tint": 0.55, "pattern_scale": 2.4, "detail": 0.85, "bump": 0.22},
+		"tunic_light": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.22, "rim_tint": 0.55, "pattern_scale": 2.4, "detail": 0.8, "bump": 0.2},
+		"tunic_dark": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.2, "rim_tint": 0.5, "pattern_scale": 2.4, "detail": 0.85, "bump": 0.22},
+		"cape": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.26, "rim_tint": 0.55, "pattern_scale": 2.0, "detail": 0.95, "bump": 0.26},
+		"cape_dark": {"kind": SurfaceKit.KIND_CLOTH, "rim": 0.24, "rim_tint": 0.5, "pattern_scale": 2.0, "detail": 0.95, "bump": 0.26},
+		"eye_white": {"kind": SurfaceKit.KIND_PLAIN, "rim": 0.0, "detail": 0.0, "bump": 0.0},
+		"iris": {"kind": SurfaceKit.KIND_CRYSTAL, "rim": 0.0, "detail": 0.35, "bump": 0.0, "pattern_scale": 9.0},
+		"pupil": {"kind": SurfaceKit.KIND_PLAIN, "rim": 0.0, "detail": 0.0, "bump": 0.0},
+		"mouth": {"kind": SurfaceKit.KIND_PLAIN, "rim": 0.0, "detail": 0.15, "bump": 0.0},
+	}
 	for key in mats:
-		var material: StandardMaterial3D = mats[key]
+		var material := mats[key] as ShaderMaterial
+		if material == null:
+			continue
 		var part := str(key)
 		# Eyes and mouth are too small for a hull line — an outline there would
 		# smear the face, so the ink pass stays on garments, skin and hair.
 		if not (part in ["eye_white", "iris", "pupil", "mouth"]):
 			material.next_pass = _outline_pass()
-		match part:
-			"steel", "brass", "accent":
-				material.specular_mode = BaseMaterial3D.SPECULAR_TOON
-				material.clearcoat_enabled = true
-				material.clearcoat = 0.65
-				material.clearcoat_roughness = 0.18
-				material.rim_enabled = true
-				material.rim = 0.42
-				material.rim_tint = 0.6
-			"leather", "leather_dark", "boot":
-				material.clearcoat_enabled = true
-				material.clearcoat = 0.28
-				material.clearcoat_roughness = 0.45
-			"hair", "hair_light":
-				material.rim_enabled = true
-				material.rim = 0.30
-				material.rim_tint = 0.7
-			"skin":
-				material.rim_enabled = true
-				material.rim = 0.18
-				material.rim_tint = 0.8
-			"tunic", "tunic_light", "tunic_dark", "cape", "cape_dark", "cloth", "cream", "fur", "pants":
-				material.rim_enabled = true
-				material.rim = 0.22
-				material.rim_tint = 0.55
+		if polish.has(part):
+			SurfaceKit.retune(material, polish[part])
 
 ## A single shared inverted-hull material reused by every garment so the hero
 ## keeps one crisp ink contour without a texture or a second mesh.
@@ -282,26 +352,21 @@ func _outline_pass() -> ShaderMaterial:
 		_outline_material.set_shader_parameter("outline_width", 0.0045)
 	return _outline_material
 
-func _material(color: Color, roughness := 0.9, metallic := 0.0, emission := Color(0, 0, 0, 0), energy := 0.0) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+func _material(color: Color, roughness := 0.9, metallic := 0.0, emission := Color(0, 0, 0, 0), energy := 0.0) -> ShaderMaterial:
+	var opts := {"local_space": true, "detail": 0.8, "bump": 0.2}
 	if emission.a > 0.0:
-		material.emission_enabled = true
-		material.emission = emission
-		material.emission_energy_multiplier = energy
-	return material
+		opts["emission"] = emission
+		opts["emission_energy"] = energy
+	return SurfaceKit.make(color, roughness, metallic, SurfaceKit.KIND_PLAIN, opts)
 
-func _paint(parent: Node3D, path: String, material: StandardMaterial3D, visible := true) -> MeshInstance3D:
+func _paint(parent: Node3D, path: String, material: Material, visible := true) -> MeshInstance3D:
 	var node := parent.get_node_or_null(path) as MeshInstance3D
 	if node != null:
 		node.material_override = material
 		node.visible = visible
 	return node
 
-func _box(parent: Node3D, size: Vector3, position: Vector3, material: StandardMaterial3D, rotation := Vector3.ZERO) -> MeshInstance3D:
+func _box(parent: Node3D, size: Vector3, position: Vector3, material: Material, rotation := Vector3.ZERO) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var node := MeshInstance3D.new()
@@ -312,7 +377,7 @@ func _box(parent: Node3D, size: Vector3, position: Vector3, material: StandardMa
 	parent.add_child(node)
 	return node
 
-func _sphere(parent: Node3D, radius: float, position: Vector3, material: StandardMaterial3D, scale := Vector3.ONE, rotation := Vector3.ZERO) -> MeshInstance3D:
+func _sphere(parent: Node3D, radius: float, position: Vector3, material: Material, scale := Vector3.ONE, rotation := Vector3.ZERO) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
@@ -327,7 +392,7 @@ func _sphere(parent: Node3D, radius: float, position: Vector3, material: Standar
 	parent.add_child(node)
 	return node
 
-func _cylinder(parent: Node3D, radius: float, height: float, position: Vector3, material: StandardMaterial3D, rotation := Vector3.ZERO, top_radius := -1.0) -> MeshInstance3D:
+func _cylinder(parent: Node3D, radius: float, height: float, position: Vector3, material: Material, rotation := Vector3.ZERO, top_radius := -1.0) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius if top_radius < 0.0 else top_radius
 	mesh.bottom_radius = radius
@@ -341,7 +406,7 @@ func _cylinder(parent: Node3D, radius: float, height: float, position: Vector3, 
 	parent.add_child(node)
 	return node
 
-func _capsule(parent: Node3D, radius: float, height: float, position: Vector3, material: StandardMaterial3D, rotation := Vector3.ZERO) -> MeshInstance3D:
+func _capsule(parent: Node3D, radius: float, height: float, position: Vector3, material: Material, rotation := Vector3.ZERO) -> MeshInstance3D:
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
@@ -499,6 +564,41 @@ func _build_common_head() -> void:
 	_hair_sphere(0.170, Vector3(0.0, 0.180, 0.092), Vector3(1.10, 0.92, 0.78))
 	_hair_box(Vector3(0.130, 0.090, 0.050), Vector3(0.0, 0.292, 0.075), Vector3(-0.12, 0.0, 0.0), true)
 	_hair_box(Vector3(0.072, 0.168, 0.070), Vector3(0.045, 0.095, 0.175), Vector3(-0.32, 0.0, -0.16))
+
+	# Style extensions ("long", "braid", "topknot") — all share the hair
+	# materials and are toggled by apply_appearance().
+	var long_a := _hair_box(Vector3(0.075, 0.30, 0.060), Vector3(-0.125, 0.03, 0.085), Vector3(-0.10, 0.0, 0.10))
+	_hair_extras.append({"node": long_a, "tag": "long"})
+	var long_b := _hair_box(Vector3(0.075, 0.30, 0.060), Vector3(0.125, 0.03, 0.085), Vector3(-0.10, 0.0, -0.10))
+	_hair_extras.append({"node": long_b, "tag": "long"})
+	var long_c := _hair_box(Vector3(0.165, 0.31, 0.050), Vector3(0.0, 0.015, 0.135), Vector3(-0.16, 0.0, 0.0), true)
+	_hair_extras.append({"node": long_c, "tag": "long"})
+	for i in 4:
+		var braid := _hair_sphere(0.052 - 0.006 * float(i), Vector3(0.035 * (1.0 if i % 2 == 0 else -1.0), 0.04 - 0.068 * float(i), 0.185 + 0.012 * float(i)), Vector3(1.0, 1.15, 0.9))
+		_hair_extras.append({"node": braid, "tag": "braid"})
+	var tie := _hair_box(Vector3(0.070, 0.022, 0.070), Vector3(0.0, -0.175, 0.215), Vector3.ZERO, true)
+	_hair_extras.append({"node": tie, "tag": "braid"})
+	var bun := _hair_sphere(0.060, Vector3(0.0, 0.398, 0.030), Vector3(1.05, 0.92, 1.0))
+	_hair_extras.append({"node": bun, "tag": "topknot"})
+	var pin_a := _hair_box(Vector3(0.145, 0.011, 0.011), Vector3(0.0, 0.420, 0.032), Vector3(0.0, 0.0, 0.42), true)
+	_hair_extras.append({"node": pin_a, "tag": "topknot"})
+	var pin_b := _hair_box(Vector3(0.145, 0.011, 0.011), Vector3(0.0, 0.409, 0.036), Vector3(0.0, 0.0, -0.42), true)
+	_hair_extras.append({"node": pin_b, "tag": "topknot"})
+
+	# Face features ("beard", "scar", "war_paint"), hidden unless chosen.
+	var beard := _box(_head, Vector3(0.128, 0.082, 0.050), Vector3(0.0, 0.032, -0.148), _mat["hair"])
+	_face_extras.append({"node": beard, "tag": "beard"})
+	var stache := _box(_head, Vector3(0.088, 0.018, 0.022), Vector3(0.0, 0.086, -0.176), _mat["hair"])
+	_face_extras.append({"node": stache, "tag": "beard"})
+	var scar := _box(_head, Vector3(0.013, 0.110, 0.013), Vector3(0.108, 0.185, -0.172), _mat["mouth"], Vector3(0.0, 0.0, -0.34))
+	_face_extras.append({"node": scar, "tag": "scar"})
+	for side in [-1.0, 1.0]:
+		var paint := _box(_head, Vector3(0.068, 0.018, 0.013), Vector3(0.090 * side, 0.128, -0.172), _mat["cape"], Vector3(0.0, 0.0, 0.22 * side))
+		_face_extras.append({"node": paint, "tag": "war_paint"})
+	for entry in _hair_extras + _face_extras:
+		var extra := entry["node"] as Node3D
+		if extra != null:
+			extra.visible = false
 
 # ---------------------------------------------------------------------------
 # Cape (shared geometry, recoloured per outfit)
@@ -950,24 +1050,194 @@ func _build_tail() -> void:
 		return
 	_tail_root = Node3D.new()
 	_tail_root.name = "KitsuneTail"
-	_tail_root.position = Vector3(0.165, -0.060, 0.135)
-	_tail_root.rotation = Vector3(0.0, -0.32, 0.0)
+	_tail_root.position = Vector3(0.0, -0.055, 0.118)
 	_body.add_child(_tail_root)
 
-	var parent := _tail_root
-	var radii := [0.090, 0.108, 0.100, 0.082, 0.060, 0.038]
-	for i in radii.size():
-		var pivot := Node3D.new()
-		pivot.name = "TailSegment%d" % i
-		if i > 0:
-			pivot.position = Vector3(0.0, 0.0, 0.145)
-			pivot.rotation = Vector3(-0.08, 0.0, 0.0)
-		parent.add_child(pivot)
-		var fur := _sphere(pivot, float(radii[i]), Vector3(0.0, 0.0, 0.072), _mat["fur"], Vector3(0.88, 0.88, 1.30))
-		if i >= 3:
-			_sphere(pivot, float(radii[i]) * 0.74, Vector3(0.0, 0.012, 0.126), _mat["cream"], Vector3(0.82, 0.82, 1.15))
-		_tail_segments.append(pivot)
-		parent = pivot
+	# Dedicated tail materials: warm golden-fawn fur with ivory tips so the
+	# nine brushes read against the white kimono instead of bleaching into it.
+	# Emission stays at zero until the requiem flare lights the tips.
+	_tail_fur_mat = _material(Color(0.68, 0.48, 0.30, 1.0), 1.0)
+	SurfaceKit.retune(_tail_fur_mat, {
+		"kind": SurfaceKit.KIND_FUR, "rim": 0.34, "rim_tint": 0.65,
+		"pattern_scale": 3.2, "detail": 0.95, "bump": 0.34,
+		"emission": Color(1.0, 0.78, 0.48), "emission_energy": 0.0,
+	})
+	_tail_fur_mat.next_pass = _outline_pass()
+	_tail_tip_mat = _material(Color(0.97, 0.88, 0.72, 1.0), 1.0)
+	SurfaceKit.retune(_tail_tip_mat, {
+		"kind": SurfaceKit.KIND_FUR, "rim": 0.38, "rim_tint": 0.55,
+		"pattern_scale": 3.6, "detail": 0.9, "bump": 0.3,
+		"emission": Color(1.0, 0.70, 0.30), "emission_energy": 0.0,
+	})
+	_tail_tip_mat.next_pass = _outline_pass()
+
+	var rings_seg0: Array = [
+		Vector2(-0.025, 0.022), Vector2(0.02, 0.040), Vector2(0.08, 0.055),
+		Vector2(0.14, 0.062), Vector2(0.19, 0.062), Vector2(0.21, 0.056),
+	]
+	var rings_seg1: Array = [
+		Vector2(-0.035, 0.048), Vector2(0.01, 0.060), Vector2(0.07, 0.066),
+		Vector2(0.12, 0.062), Vector2(0.17, 0.052), Vector2(0.20, 0.040),
+	]
+	var rings_tip_fur: Array = [
+		Vector2(-0.035, 0.034), Vector2(0.0, 0.046), Vector2(0.05, 0.050),
+		Vector2(0.10, 0.048), Vector2(0.14, 0.044),
+	]
+	var rings_tip_cream: Array = [
+		Vector2(0.125, 0.046), Vector2(0.16, 0.042), Vector2(0.19, 0.032),
+		Vector2(0.22, 0.020), Vector2(0.245, 0.010), Vector2(0.262, 0.003),
+	]
+	var seg0_mesh := _tail_segment_mesh(rings_seg0, 0.0, 0.0, 12, 0.074, 0.016, 3100)
+	var seg1_mesh := _tail_segment_mesh(rings_seg1, 0.0, 0.0, 13, 0.078, 0.016, 4700)
+	var tip_fur_mesh := _tail_segment_mesh(rings_tip_fur, 0.0, 0.0, 6, 0.058, 0.014, 6200)
+	var tip_cream_mesh := _tail_segment_mesh(rings_tip_cream, 0.0, 0.012, 14, 0.068, 0.014, 7900)
+
+	var pivot_z := [0.18, 0.18]
+	for i in TAIL_COUNT:
+		var centered := float(i - (TAIL_COUNT - 1) * 0.5)
+		var outer := absf(centered) / 4.0
+		var base_yaw := centered * 0.315
+		# Alternate tails between an upper and a lower layer so the fan reads
+		# as nine distinct brushes instead of one flat wall of fur. Outer tails
+		# shrink slightly so the middle plumes rise tallest.
+		var layer := 1.0 if i % 2 == 0 else -1.0
+		var chain := Node3D.new()
+		chain.name = "TailChain%d" % i
+		chain.position = Vector3(centered * 0.022, -0.012 - outer * 0.014, 0.026 - outer * 0.022)
+		chain.rotation = Vector3(0.0, base_yaw, 0.0)
+		chain.scale = Vector3.ONE * (0.96 - 0.12 * outer)
+		_tail_root.add_child(chain)
+
+		var lift0 := -(0.46 + 0.24 * (1.0 - outer)) - 0.08 * layer
+		var lift1 := -(0.20 + 0.05 * (1.0 - outer)) - 0.03 * layer
+		var lift2 := -(0.28 + 0.06 * (1.0 - outer)) - 0.02 * layer
+		var pivots: Array[Node3D] = []
+		var parent: Node3D = chain
+		for j in TAIL_SEGMENTS:
+			var pivot := Node3D.new()
+			pivot.name = "Tail%d_Seg%d" % [i, j]
+			if j > 0:
+				pivot.position = Vector3(0.0, 0.0, float(pivot_z[j - 1]))
+			parent.add_child(pivot)
+			pivots.append(pivot)
+			if j == 0:
+				_tail_mesh_node(pivot, seg0_mesh, _tail_fur_mat, 100 + i * 10 + j)
+			elif j == 1:
+				_tail_mesh_node(pivot, seg1_mesh, _tail_fur_mat, 100 + i * 10 + j)
+			else:
+				_tail_mesh_node(pivot, tip_fur_mesh, _tail_fur_mat, 100 + i * 10 + j)
+				_tail_mesh_node(pivot, tip_cream_mesh, _tail_tip_mat, 500 + i)
+			parent = pivot
+		_tail_chains.append({
+			"node": chain,
+			"pivots": pivots,
+			"yaw": base_yaw,
+			"outer": outer,
+			"lifts": [lift0, lift1, lift2],
+			"phase": float(i) * 0.61,
+			"side": signf(centered),
+		})
+
+func _tail_mesh_node(parent: Node3D, mesh: ArrayMesh, material: Material, seed_value: int) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.rotation = Vector3(0.0, 0.0, seed_value * 0.0137)
+	parent.add_child(node)
+	return node
+
+## Builds one smooth tapered tail segment along local +Z, closed at both ends
+## and studded with small fur tufts so the silhouette reads as a furry brush
+## instead of a stack of beads. Deterministic: the same seed gives the same
+## tufts every load.
+func _tail_segment_mesh(rings: Array, start_extra: float, end_extra: float, tuft_count: int, tuft_len: float, tuft_rad: float, seed_value: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var radial := 10
+	var vcount := 0
+	var ring_indices: Array = []
+	for ring in rings:
+		var z := (ring as Vector2).x
+		var radius := (ring as Vector2).y
+		var idxs: Array = []
+		for s in radial:
+			var angle := TAU * float(s) / float(radial)
+			st.add_vertex(Vector3(cos(angle) * radius, sin(angle) * radius, z))
+			idxs.append(vcount)
+			vcount += 1
+		ring_indices.append(idxs)
+	for r in range(rings.size() - 1):
+		var a: Array = ring_indices[r]
+		var b: Array = ring_indices[r + 1]
+		for s in radial:
+			var s2 := (s + 1) % radial
+			st.add_index(a[s]); st.add_index(b[s]); st.add_index(a[s2])
+			st.add_index(a[s2]); st.add_index(b[s]); st.add_index(b[s2])
+
+	# End caps: flat at the root, softly pointed at the tip.
+	var first: Vector2 = rings[0]
+	var last: Vector2 = rings[rings.size() - 1]
+	var start_center := vcount
+	st.add_vertex(Vector3(0.0, 0.0, first.x - start_extra))
+	vcount += 1
+	var end_center := vcount
+	st.add_vertex(Vector3(0.0, 0.0, last.x + end_extra))
+	vcount += 1
+	var first_ring: Array = ring_indices[0]
+	var last_ring: Array = ring_indices[rings.size() - 1]
+	for s in radial:
+		var s2 := (s + 1) % radial
+		st.add_index(start_center); st.add_index(first_ring[s]); st.add_index(first_ring[s2])
+		st.add_index(last_ring[s]); st.add_index(end_center); st.add_index(last_ring[s2])
+
+	# Fur tufts: narrow cones rooted just inside the tube, leaning out and
+	# toward the tip so they feather the silhouette.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var z_min: float = first.x + 0.035
+	var z_max: float = last.x - 0.020
+	if z_max <= z_min:
+		z_min = first.x
+		z_max = maxf(last.x - 0.010, z_min + 0.01)
+	for t in tuft_count:
+		var z := rng.randf_range(z_min, z_max)
+		var angle := rng.randf_range(0.0, TAU)
+		var radius := _tail_radius_at(rings, z)
+		var radial_dir := Vector3(cos(angle), sin(angle), 0.0)
+		var base_center := radial_dir * (radius * 0.70) + Vector3(0.0, 0.0, z)
+		var dir := (radial_dir * rng.randf_range(0.62, 0.92) + Vector3(0.0, 0.0, rng.randf_range(0.85, 1.75))).normalized()
+		var length := tuft_len * rng.randf_range(0.62, 1.18)
+		var tuft_r := tuft_rad * rng.randf_range(0.72, 1.18)
+		var side := dir.cross(Vector3(0.0, 0.0, 1.0))
+		if side.length() < 0.01:
+			side = dir.cross(Vector3(1.0, 0.0, 0.0))
+		side = side.normalized()
+		var up := dir.cross(side).normalized()
+		var tuft_ring: Array = []
+		var sides := 5
+		for s in sides:
+			var a2 := TAU * float(s) / float(sides)
+			st.add_vertex(base_center + (side * cos(a2) + up * sin(a2)) * tuft_r)
+			tuft_ring.append(vcount)
+			vcount += 1
+		var tuft_tip := vcount
+		st.add_vertex(base_center + dir * length)
+		vcount += 1
+		for s in sides:
+			var s2 := (s + 1) % sides
+			st.add_index(tuft_ring[s]); st.add_index(tuft_tip); st.add_index(tuft_ring[s2])
+
+	st.generate_normals()
+	return st.commit()
+
+func _tail_radius_at(rings: Array, z: float) -> float:
+	for k in range(rings.size() - 1):
+		var a: Vector2 = rings[k]
+		var b: Vector2 = rings[k + 1]
+		if z <= b.x:
+			var t := clampf((z - a.x) / maxf(b.x - a.x, 0.0001), 0.0, 1.0)
+			return lerpf(a.y, b.y, t)
+	return (rings[rings.size() - 1] as Vector2).y
 
 ## A quick, irregular blink. The eyeballs squash on Y through a half-sine so
 ## they close and open smoothly, then snap back to their authored scale.
@@ -1003,19 +1273,41 @@ func _process(delta: float) -> void:
 			speed = Vector2(velocity.x, velocity.z).length()
 	_animate_ears(delta, speed)
 	_tail_time += delta
-	var energy := 1.0 + minf(speed * 0.14, 0.9)
+	_tail_flare = lerpf(_tail_flare, _tail_flare_target, 1.0 - exp(-8.0 * delta))
+	if _tail_fur_mat != null:
+		_tail_fur_mat.set_shader_parameter("emission_energy", 0.55 * _tail_flare)
+	if _tail_tip_mat != null:
+		_tail_tip_mat.set_shader_parameter("emission_energy", 2.1 * _tail_flare)
+	_tail_root.scale = Vector3.ONE * (1.0 + 0.09 * _tail_flare)
+	var energy := 1.0 + minf(speed * 0.14, 0.9) + 0.6 * _tail_flare
 	var streaming := clampf(speed * 0.08, 0.0, 1.0)
-	for i in _tail_segments.size():
-		var segment := _tail_segments[i]
-		var phase := _tail_time * (1.7 + 0.24 * float(i)) - 0.48 * float(i)
-		# The root segment lifts the whole brush up and back; later segments only
-		# add a gentle curl, so the tail reads as one arc rather than a whip. At
-		# speed the brush lifts toward horizontal and streams behind the runner.
-		var base_x := -0.55 if i == 0 else -0.10
-		var stream_lift := 0.35 * streaming if i == 0 else 0.08 * streaming
-		segment.rotation.x = base_x + stream_lift + sin(phase * 1.15) * (0.10 + 0.08 * streaming) * energy
-		segment.rotation.y = sin(phase) * (0.20 + 0.10 * streaming) * energy
-		segment.rotation.z = cos(phase * 0.9) * (0.16 + 0.06 * streaming) * energy
+	# Nine tails ripple as one fan: each has its own phase offset so the plume
+	# breathes in staggered waves instead of pulsing in lockstep. At speed the
+	# fan trails lower and streams behind the runner, and the requiem flare
+	# spreads and lifts all nine brushes.
+	for i in _tail_chains.size():
+		var entry: Dictionary = _tail_chains[i]
+		var chain := entry["node"] as Node3D
+		var pivots: Array = entry["pivots"]
+		var outer := float(entry["outer"])
+		var base_yaw := float(entry["yaw"])
+		var lifts: Array = entry["lifts"]
+		var tail_phase := float(entry["phase"])
+		chain.rotation = Vector3(0.0, base_yaw * (1.0 + 0.34 * _tail_flare), 0.0)
+		for j in pivots.size():
+			var pivot := pivots[j] as Node3D
+			var phase := _tail_time * (1.42 + 0.16 * float(j)) - tail_phase - 0.44 * float(j)
+			var lift := float(lifts[j])
+			if j == 0:
+				lift += 0.34 * streaming - 0.18 * _tail_flare
+			else:
+				lift += 0.10 * streaming - 0.04 * _tail_flare
+			var sway_scale := 0.72 + 0.34 * outer
+			var sway_x := sin(phase * 1.08) * (0.062 + 0.052 * streaming) * energy * sway_scale
+			var sway_z := cos(phase * 0.92 + 0.55) * (0.075 + 0.036 * streaming) * energy * sway_scale
+			pivot.rotation.x = lift + sway_x
+			pivot.rotation.y = sin(phase * 0.78 + 0.9) * 0.065 * energy * sway_scale
+			pivot.rotation.z = sway_z
 
 ## Ears perk toward the direction of travel when the fox spirit moves, and every
 ## few seconds one of them flicks on its own so the silhouette never freezes.

@@ -120,7 +120,7 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "Floor"
 	node.add_child(floor_body)
-	_add_solid_box(floor_body, Vector3(0.0, -0.15, 0.0), Vector3(size.x + 1.2, 0.3, size.y + 1.2), _mat(biome["floor"], 0.95))
+	_add_solid_box(floor_body, Vector3(0.0, -0.15, 0.0), Vector3(size.x + 1.2, 0.3, size.y + 1.2), _mat(biome["floor"], 0.95, 0.0, 0.0, _biome_kind(biome)))
 
 	var record := {
 		"index": index,
@@ -137,7 +137,7 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 	var walls := StaticBody3D.new()
 	walls.name = "Walls"
 	node.add_child(walls)
-	var wall_material := _mat(biome["wall"], 0.92)
+	var wall_material := _mat(biome["wall"], 0.92, 0.0, 0.0, _biome_kind(biome))
 	var wall_length_x := size.x + 1.2
 	var wall_length_z := size.y + 1.2
 	for dir in Layout.DIRS:
@@ -170,7 +170,7 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 	for dir in doors:
 		_build_doorway(node, dir, half, biome)
 
-	var pillar_material := _mat(biome["pillar"], 0.9)
+	var pillar_material := _mat(biome["pillar"], 0.9, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
 	for sign_x in [-1, 1]:
 		for sign_z in [-1, 1]:
 			var pillar_center := Vector3(sign_x * (half.x - 1.4), (WALL_HEIGHT - 0.3) * 0.5, sign_z * (half.y - 1.4))
@@ -198,7 +198,7 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 			offset = Vector3(along * (half.x - 2.2), 0.0, dir.y * (half.y - 1.15))
 		_build_brazier(node, offset, biome)
 
-	var rock_material := _mat(Color(biome["pillar"]).darkened(0.12), 1.0)
+	var rock_material := _mat(Color(biome["pillar"]).darkened(0.12), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	var rubble_count := 0 if escape else rng.randi_range(1, 3)
 	for i in rubble_count:
 		var spot := _random_inner_point(half, door_points, record["blocked_points"], 3.4, rng, 12)
@@ -228,7 +228,7 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 		"entrance":
 			for k in 4:
 				var angle := float(k) * TAU / 4.0
-				var stone := _add_mesh_prism(node, Vector3(cos(angle) * 2.4, 0.24, sin(angle) * 2.4), _mat(biome["accent"], 0.85))
+				var stone := _add_mesh_prism(node, Vector3(cos(angle) * 2.4, 0.24, sin(angle) * 2.4), _mat(biome["accent"], 0.85, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE))
 				stone.rotation.y = -angle
 			_build_entrance_gate(node, biome)
 		"treasure":
@@ -320,8 +320,8 @@ static func _build_room(root: Node3D, rooms: Array, index: int, doors: Array[Vec
 
 static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_points: Array[Vector3], doors: Array[Vector2i], biome: Dictionary, rng: RandomNumberGenerator, escape := false) -> void:
 	# Wall stains and cracks: a few thin dark panels, kept off the doorways.
-	var crack_material := _mat(biome["crack"], 1.0)
-	var stain_material := _mat(Color(biome["crack"]).darkened(0.15), 1.0)
+	var crack_material := _mat(biome["crack"], 1.0, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
+	var stain_material := _mat(Color(biome["crack"]).darkened(0.15), 1.0, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	for i in (1 if escape else 3):
 		var dir: Vector2i = Layout.DIRS[rng.randi_range(0, 3)]
 		var along := rng.randf_range(-1.0, 1.0)
@@ -338,7 +338,7 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 		_add_mesh_box(node, offset, size, crack_material if rng.randf() < 0.6 else stain_material)
 
 	# Biome wefts hugging the wall base — moss, ember fissures or frost.
-	var weft_material := _mat(biome["weft"], 0.9, 0.0, float(biome["weft_glow"]))
+	var weft_material := _mat(biome["weft"], 0.9, 0.0, float(biome["weft_glow"]), SurfaceKit.KIND_FOLIAGE)
 	for i in (1 if escape else 2):
 		var dir: Vector2i = Layout.DIRS[rng.randi_range(0, 3)]
 		var along := rng.randf_range(-0.8, 0.8)
@@ -356,16 +356,16 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 		weft.rotation.y = rng.randf_range(-0.4, 0.4)
 
 	# One small bone pile at most, and never in a walking lane.
-	var bone_material := _mat(biome["bone"], 0.95)
+	var bone_material := _mat(biome["bone"], 0.95, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	for i in (0 if escape else rng.randi_range(0, 1)):
 		var spot := _random_inner_point(half, door_points, record["blocked_points"], 3.2, rng, 10)
 		if spot == Vector3.ZERO:
 			continue
-		_build_bone_pile(node, spot, bone_material, rng)
+		_build_bone_pile(node, spot, bone_material, biome["bone"], rng)
 		record["blocked_points"].append(Vector3(spot.x, 0.0, spot.z))
 
 	# Chains high on the walls, out of the way of movement.
-	var chain_material := _mat(Color(0.16, 0.16, 0.17), 0.4, 0.8)
+	var chain_material := _mat(Color(0.16, 0.16, 0.17), 0.4, 0.8, 0.0, SurfaceKit.KIND_METAL)
 	for i in (0 if escape else rng.randi_range(0, 2)):
 		var dir: Vector2i = Layout.DIRS[rng.randi_range(0, 3)]
 		var along := rng.randf_range(-0.85, 0.85)
@@ -394,10 +394,9 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 		web_side.rotation.y = 0.785
 
 	# One glossy puddle at most, flat on the floor and harmless.
-	var puddle_material := StandardMaterial3D.new()
-	puddle_material.albedo_color = biome["puddle"]
-	puddle_material.roughness = 0.08
-	puddle_material.metallic = 0.3
+	var puddle_material := SurfaceKit.shared(biome["puddle"], 0.12, 0.3, SurfaceKit.KIND_WATER, {
+		"wetness": 0.45, "detail": 0.75, "pattern_scale": 0.6,
+	})
 	for i in (0 if escape else rng.randi_range(0, 1)):
 		var spot := _random_inner_point(half, door_points, record["blocked_points"], 3.0, rng, 8)
 		if spot == Vector3.ZERO:
@@ -406,8 +405,8 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 		pool.scale.x = rng.randf_range(1.0, 1.6)
 
 	# Crates and barrels only against walls away from any door lane.
-	var clutter_material := _mat(biome["wood"], 0.95)
-	var band_material := _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5)
+	var clutter_material := _mat(biome["wood"], 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
+	var band_material := _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5, 0.0, SurfaceKit.KIND_METAL)
 	for i in (0 if escape else rng.randi_range(0, 2)):
 		var dir: Vector2i = Layout.DIRS[rng.randi_range(0, 3)]
 		var along := rng.randf_range(-0.75, 0.75)
@@ -427,12 +426,12 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 		record["blocked_points"].append(Vector3(spot.x, 0.0, spot.z))
 
 	# A toppled pillar stump, if there is room well clear of every doorway.
-	var stump_material := _mat(biome["pillar"], 0.92)
+	var stump_material := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
 	for i in (0 if escape else rng.randi_range(0, 1)):
 		var spot := _random_inner_point(half, door_points, record["blocked_points"], 3.4, rng, 10)
 		if spot == Vector3.ZERO:
 			continue
-		_build_pillar_stump(node, spot, stump_material, rng)
+		_build_pillar_stump(node, spot, stump_material, biome["pillar"], rng)
 		record["blocked_points"].append(Vector3(spot.x, 0.0, spot.z))
 
 	# Votive candles and a small wall shrine: signs that someone once tended
@@ -466,10 +465,10 @@ static func _dress_room(node: Node3D, record: Dictionary, half: Vector2, door_po
 static func _build_doorway(node: Node3D, dir: Vector2i, half: Vector2, biome: Dictionary) -> void:
 	var axis_x := dir.x != 0
 	var along := half.x if axis_x else half.y
-	var stone := _mat(biome["pillar"], 0.92)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.16), 1.0)
-	var seam_material := _mat(biome["accent"], 0.55, 0.0, 0.55)
-	var metal := _mat(biome["metal"], 0.5, 0.65)
+	var stone := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.16), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var seam_material := _mat(biome["accent"], 0.55, 0.0, 0.55, SurfaceKit.KIND_RUNE_STONE)
+	var metal := _mat(biome["metal"], 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL)
 	var torch := _mat(biome["torch"], 0.3, 0.0, 2.1)
 	var inward := Vector3(-dir.x, 0.0, -dir.y)
 	var perp := Vector3(0.0, 0.0, 1.0) if axis_x else Vector3(1.0, 0.0, 0.0)
@@ -531,8 +530,8 @@ static func _build_wall_candles(node: Node3D, dir: Vector2i, along: float, half:
 	var wall := Vector3(dir.x * (half.x - 0.1), 0.0, dir.y * (half.y - 0.1)) + perp * along * extent
 	var inward := Vector3(-dir.x, 0.0, -dir.y) * 0.18
 	var shelf_size := Vector3(0.3, 0.07, 0.72) if axis_x else Vector3(0.72, 0.07, 0.3)
-	_add_mesh_box(node, wall + inward + Vector3(0.0, 1.92, 0.0), shelf_size, _mat(Color(0.2, 0.19, 0.17), 0.95))
-	var wax := _mat(Color(0.86, 0.81, 0.68), 0.85)
+	_add_mesh_box(node, wall + inward + Vector3(0.0, 1.92, 0.0), shelf_size, _mat(Color(0.2, 0.19, 0.17), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS))
+	var wax := _mat(Color(0.86, 0.81, 0.68), 0.85, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	var flame_material := _mat(biome["torch"], 0.3, 0.0, 2.1)
 	for i in 3:
 		var offset := perp * (-0.22 + 0.22 * float(i)) + inward
@@ -560,8 +559,8 @@ static func _build_wall_shrine(node: Node3D, half: Vector2, doors: Array[Vector2
 	var along := rng.randf_range(-0.5, 0.5) * extent
 	var wall := Vector3(dir.x * (half.x - 0.08), 0.0, dir.y * (half.y - 0.08)) + perp * along
 	var inward := Vector3(-dir.x, 0.0, -dir.y) * 0.16
-	var stone := _mat(biome["pillar"], 0.92)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.2), 1.0)
+	var stone := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.2), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	var accent := _mat(biome["accent"], 0.55, 0.0, 0.7)
 	# Recessed relief panel.
 	_add_mesh_box(node, wall + inward + Vector3(0.0, 2.15, 0.0), Vector3(0.1, 0.9, 1.0) if axis_x else Vector3(1.0, 0.9, 0.1), stone_dark)
@@ -573,7 +572,7 @@ static func _build_wall_shrine(node: Node3D, half: Vector2, doors: Array[Vector2
 	var flame_material := _mat(biome["torch"], 0.3, 0.0, 2.0)
 	for side in [-1, 1]:
 		var candle := wall + inward * 1.2 + perp * 0.38 * float(side) + Vector3(0.0, 1.62, 0.0)
-		_add_mesh_cylinder(node, candle, 0.035, 0.22, _mat(Color(0.86, 0.81, 0.68), 0.85))
+		_add_mesh_cylinder(node, candle, 0.035, 0.22, _mat(Color(0.86, 0.81, 0.68), 0.85, 0.0, 0.0, SurfaceKit.KIND_PLAIN))
 		var flame := _add_mesh_sphere(node, candle + Vector3(0.0, 0.17, 0.0), flame_material)
 		flame.scale = Vector3(0.45, 0.8, 0.45)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -581,8 +580,8 @@ static func _build_wall_shrine(node: Node3D, half: Vector2, doors: Array[Vector2
 ## A stone coffin with a carved lid and a single guttering candle at its head.
 ## Collidable, and recorded in blocked_points by the caller.
 static func _build_sarcophagus(node: Node3D, spot: Vector3, yaw: float, biome: Dictionary, rng: RandomNumberGenerator) -> void:
-	var stone := _mat(biome["pillar"], 0.9)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0)
+	var stone := _mat(biome["pillar"], 0.9, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	var trim := _mat(biome["accent"], 0.55, 0.0, 0.4)
 	var body := StaticBody3D.new()
 	node.add_child(body)
@@ -597,16 +596,16 @@ static func _build_sarcophagus(node: Node3D, spot: Vector3, yaw: float, biome: D
 	_add_mesh_sphere(body, Vector3(0.0, 1.1, 0.62), stone).scale = Vector3(0.36, 0.24, 0.34)
 	# Candle at the head end.
 	var head := body.position + body.basis * Vector3(0.0, 0.0, 1.16)
-	_add_mesh_cylinder(node, head + Vector3(0.0, 1.08, 0.0), 0.05, 0.24, _mat(Color(0.86, 0.81, 0.68), 0.85))
+	_add_mesh_cylinder(node, head + Vector3(0.0, 1.08, 0.0), 0.05, 0.24, _mat(Color(0.86, 0.81, 0.68), 0.85, 0.0, 0.0, SurfaceKit.KIND_PLAIN))
 	var flame := _add_mesh_sphere(node, head + Vector3(0.0, 1.27, 0.0), _mat(biome["torch"], 0.3, 0.0, 2.0))
 	flame.scale = Vector3(0.5, 0.9, 0.5)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## A huddle of burial urns on a low plinth. Collidable; recorded by the caller.
 static func _build_urn_cluster(node: Node3D, spot: Vector3, biome: Dictionary, rng: RandomNumberGenerator) -> void:
-	var stone := _mat(biome["pillar"], 0.94)
-	var clay := _mat(Color(0.4, 0.3, 0.2), 0.95)
-	var clay_dark := _mat(Color(0.3, 0.22, 0.15), 1.0)
+	var stone := _mat(biome["pillar"], 0.94, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE)
+	var clay := _mat(Color(0.4, 0.3, 0.2), 0.95, 0.0, 0.0, SurfaceKit.KIND_EARTH)
+	var clay_dark := _mat(Color(0.3, 0.22, 0.15), 1.0, 0.0, 0.0, SurfaceKit.KIND_EARTH)
 	var body := StaticBody3D.new()
 	node.add_child(body)
 	body.position = spot
@@ -629,7 +628,7 @@ static func _build_urn_cluster(node: Node3D, spot: Vector3, biome: Dictionary, r
 			var lip := _add_mesh_cylinder(body, Vector3(offset.x, 0.16 + height + 0.12, offset.z), 0.13, 0.05, clay_dark)
 			lip.scale = Vector3(1.0, 1.0, 0.86)
 
-static func _build_bone_pile(parent: Node3D, spot: Vector3, material: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
+static func _build_bone_pile(parent: Node3D, spot: Vector3, material: Material, base_color: Color, rng: RandomNumberGenerator) -> void:
 	var pivot := Node3D.new()
 	parent.add_child(pivot)
 	pivot.position = spot
@@ -646,12 +645,12 @@ static func _build_bone_pile(parent: Node3D, spot: Vector3, material: StandardMa
 		skull.scale = Vector3(0.75, 0.6, 0.85)
 		var jaw := _add_mesh_box(pivot, Vector3(cos(angle) * 0.35, 0.05, sin(angle) * 0.35 + 0.12), Vector3(0.16, 0.05, 0.14), material)
 		jaw.rotation.y = angle
-	var rib_material := _mat(Color(material.albedo_color).darkened(0.12), 0.95)
+	var rib_material := _mat(base_color.darkened(0.12), 0.95, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	for i in 3:
 		var rib := _add_mesh_box(pivot, Vector3(rng.randf_range(-0.2, 0.2), 0.05, -0.25 + 0.12 * float(i)), Vector3(0.4, 0.04, 0.05), rib_material)
 		rib.rotation.z = 0.12
 
-static func _build_chain(parent: Node3D, anchor: Vector3, material: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
+static func _build_chain(parent: Node3D, anchor: Vector3, material: Material, rng: RandomNumberGenerator) -> void:
 	var link_count := rng.randi_range(3, 5)
 	for i in link_count:
 		var link := _add_mesh_cylinder(parent, anchor + Vector3(rng.randf_range(-0.03, 0.03), -0.3 - 0.32 * float(i), rng.randf_range(-0.03, 0.03)), 0.05, 0.24, material)
@@ -661,7 +660,7 @@ static func _build_chain(parent: Node3D, anchor: Vector3, material: StandardMate
 		var hook := _add_mesh_sphere(parent, anchor + Vector3(0.0, -0.3 - 0.32 * float(link_count), 0.0), material)
 		hook.scale = Vector3(0.5, 0.4, 0.5)
 
-static func _build_crate(parent: Node3D, spot: Vector3, wood: StandardMaterial3D, band: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
+static func _build_crate(parent: Node3D, spot: Vector3, wood: Material, band: Material, rng: RandomNumberGenerator) -> void:
 	var body := StaticBody3D.new()
 	parent.add_child(body)
 	body.position = spot
@@ -672,7 +671,7 @@ static func _build_crate(parent: Node3D, spot: Vector3, wood: StandardMaterial3D
 		_add_mesh_box(body, Vector3(0.0, size.y * 0.5, size.z * 0.5 * float(side)), Vector3(size.x + 0.04, 0.09, 0.03), band)
 		_add_mesh_box(body, Vector3(size.x * 0.5 * float(side), size.y * 0.5, 0.0), Vector3(0.03, 0.09, size.z + 0.04), band)
 
-static func _build_barrel(parent: Node3D, spot: Vector3, wood: StandardMaterial3D, band: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
+static func _build_barrel(parent: Node3D, spot: Vector3, wood: Material, band: Material, rng: RandomNumberGenerator) -> void:
 	var body := StaticBody3D.new()
 	parent.add_child(body)
 	body.position = spot
@@ -694,7 +693,7 @@ static func _build_barrel(parent: Node3D, spot: Vector3, wood: StandardMaterial3
 		fallen.rotation.x = 1.57
 		fallen.rotation.y = rng.randf() * TAU
 
-static func _build_pillar_stump(parent: Node3D, spot: Vector3, material: StandardMaterial3D, rng: RandomNumberGenerator) -> void:
+static func _build_pillar_stump(parent: Node3D, spot: Vector3, material: Material, base_color: Color, rng: RandomNumberGenerator) -> void:
 	var body := StaticBody3D.new()
 	parent.add_child(body)
 	body.position = spot
@@ -708,7 +707,7 @@ static func _build_pillar_stump(parent: Node3D, spot: Vector3, material: Standar
 	collision.position = Vector3(0.0, 0.35, 0.0)
 	body.add_child(collision)
 	# Broken shards around the stump where the pillar fell.
-	var shard_material := _mat(Color(material.albedo_color).darkened(0.1), 1.0)
+	var shard_material := _mat(base_color.darkened(0.1), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	for i in rng.randi_range(2, 4):
 		var angle := rng.randf() * TAU
 		var shard := _add_mesh_prism(body, Vector3(cos(angle) * 0.75, 0.14, sin(angle) * 0.75), shard_material)
@@ -722,7 +721,7 @@ static func _build_pillar_stump(parent: Node3D, spot: Vector3, material: Standar
 
 static func _dress_corridor(corridor: Node3D, mid: Vector3, length: float, axis_x: bool, biome: Dictionary, rng: RandomNumberGenerator) -> void:
 	# Wall sconces halfway down each side, lighting the walk between rooms.
-	var sconce_material := _mat(biome["metal"], 0.5, 0.6)
+	var sconce_material := _mat(biome["metal"], 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var flame_material := _mat(biome["torch"], 0.3, 0.0, 2.0)
 	var perp3 := Vector3(0.0, 0.0, 1.0) if axis_x else Vector3(1.0, 0.0, 0.0)
 	for side in [-1, 1]:
@@ -750,7 +749,7 @@ static func _dress_corridor(corridor: Node3D, mid: Vector3, length: float, axis_
 	guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	# Floor cracks and scuff marks down the passage.
-	var crack_material := _mat(biome["crack"], 1.0)
+	var crack_material := _mat(biome["crack"], 1.0, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	for i in 2:
 		var along := rng.randf_range(-length * 0.45, length * 0.45)
 		var offset: Vector3
@@ -765,7 +764,7 @@ static func _dress_corridor(corridor: Node3D, mid: Vector3, length: float, axis_
 
 	# A single fallen stone, hugging the wall and never in the gate lane.
 	# Corridor rubble is decorative only — no collider can snag the hero.
-	var rubble_material := _mat(Color(biome["pillar"]).darkened(0.12), 1.0)
+	var rubble_material := _mat(Color(biome["pillar"]).darkened(0.12), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	for i in 1:
 		var along := rng.randf_range(-length * 0.4, length * 0.4)
 		if absf(along) < 2.2:
@@ -778,7 +777,7 @@ static func _dress_corridor(corridor: Node3D, mid: Vector3, length: float, axis_
 			spot = mid + Vector3(edge * 1.35, 0.0, along)
 		_build_rock(corridor, spot, rubble_material, rng, false)
 
-static func _build_rock(parent: Node3D, local_spot: Vector3, material: StandardMaterial3D, rng: RandomNumberGenerator, collidable := true) -> void:
+static func _build_rock(parent: Node3D, local_spot: Vector3, material: Material, rng: RandomNumberGenerator, collidable := true) -> void:
 	var scale_value := rng.randf_range(0.5, 1.0)
 	var node := Node3D.new()
 	parent.add_child(node)
@@ -798,7 +797,7 @@ static func _build_rock(parent: Node3D, local_spot: Vector3, material: StandardM
 	node.position = local_spot
 
 static func _build_brazier(parent: Node3D, offset: Vector3, biome: Dictionary) -> void:
-	var metal := _mat(biome["metal"], 0.5, 0.6)
+	var metal := _mat(biome["metal"], 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	_add_mesh_cylinder(parent, offset + Vector3(0.0, 0.4, 0.0), 0.3, 0.8, metal)
 	var flame := _add_mesh_sphere(parent, offset + Vector3(0.0, 0.92, 0.0), _mat(biome["torch"], 0.3, 0.0, 1.8))
 	flame.scale = Vector3(0.9, 1.2, 0.9)
@@ -822,8 +821,8 @@ static func _build_treasure(node: Node3D, biome: Dictionary) -> Node3D:
 	var flame_material := _mat(biome["torch"], 0.3, 0.0, 2.0)
 	for side in [-1, 1]:
 		var stand := Vector3(1.35 * float(side), 0.0, 0.35)
-		_add_mesh_cylinder(node, stand + Vector3(0.0, 0.55, 0.0), 0.05, 1.1, _mat(Color(0.22, 0.21, 0.19), 0.5, 0.6))
-		_add_mesh_cylinder(node, stand + Vector3(0.0, 1.14, 0.0), 0.16, 0.06, _mat(biome["metal"], 0.5, 0.65))
+		_add_mesh_cylinder(node, stand + Vector3(0.0, 0.55, 0.0), 0.05, 1.1, _mat(Color(0.22, 0.21, 0.19), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL))
+		_add_mesh_cylinder(node, stand + Vector3(0.0, 1.14, 0.0), 0.16, 0.06, _mat(biome["metal"], 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL))
 		var flame := _add_mesh_sphere(node, stand + Vector3(0.0, 1.32, 0.0), flame_material)
 		flame.scale = Vector3(0.55, 0.9, 0.55)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -836,7 +835,7 @@ static func _build_treasure(node: Node3D, biome: Dictionary) -> Node3D:
 	return chest
 
 static func _build_boss_dais(node: Node3D, biome: Dictionary) -> void:
-	var stone := _mat(Color(biome["pillar"]).darkened(0.1), 0.9)
+	var stone := _mat(Color(biome["pillar"]).darkened(0.1), 0.9, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
 	var dais := MeshInstance3D.new()
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 3.0
@@ -857,7 +856,7 @@ static func _build_boss_dais(node: Node3D, biome: Dictionary) -> void:
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
 			var spot := Vector3(2.55 * float(sx), 0.0, 2.55 * float(sz))
-			_add_mesh_cylinder(node, spot + Vector3(0.0, 0.34, 0.0), 0.1, 0.68, _mat(Color(0.22, 0.21, 0.19), 0.5, 0.6))
+			_add_mesh_cylinder(node, spot + Vector3(0.0, 0.34, 0.0), 0.1, 0.68, _mat(Color(0.22, 0.21, 0.19), 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL))
 			_add_mesh_cylinder(node, spot + Vector3(0.0, 0.7, 0.0), 0.18, 0.06, trim)
 			var flame := _add_mesh_sphere(node, spot + Vector3(0.0, 0.9, 0.0), flame_material)
 			flame.scale = Vector3(0.6, 1.0, 0.6)
@@ -872,14 +871,14 @@ static func _build_boss_dais(node: Node3D, biome: Dictionary) -> void:
 ## The entrance room reads as a threshold: a carved arch framing the way in,
 ## torches on both posts, and a worn welcome-mat mosaic underfoot.
 static func _build_entrance_gate(node: Node3D, biome: Dictionary) -> void:
-	var stone := _mat(biome["pillar"], 0.92)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.15), 1.0)
+	var stone := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.15), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
 	var torch := _mat(biome["torch"], 0.3, 0.0, 1.8)
 	for side in [-1, 1]:
 		var post := _add_mesh_box(node, Vector3(2.3 * float(side), 1.6, 0.0), Vector3(0.7, 3.2, 0.7), stone)
 		post.rotation.z = 0.02 * float(side)
 		_add_mesh_box(node, Vector3(2.3 * float(side), 3.35, 0.0), Vector3(1.0, 0.3, 1.0), stone_dark)
-		_add_mesh_cylinder(node, Vector3(2.3 * float(side), 1.05, 0.45), 0.08, 0.5, _mat(biome["metal"], 0.5, 0.6))
+		_add_mesh_cylinder(node, Vector3(2.3 * float(side), 1.05, 0.45), 0.08, 0.5, _mat(biome["metal"], 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL))
 		var flame := _add_mesh_sphere(node, Vector3(2.3 * float(side), 1.45, 0.45), torch)
 		flame.scale = Vector3(0.8, 1.2, 0.8)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -908,26 +907,26 @@ static func _build_entrance_gate(node: Node3D, biome: Dictionary) -> void:
 	# Freestanding braziers flanking the arch light the approach.
 	for side in [-1, 1]:
 		var spot := Vector3(3.5 * float(side), 0.0, 0.5)
-		_add_mesh_cylinder(node, spot + Vector3(0.0, 0.5, 0.0), 0.1, 1.0, _mat(biome["metal"], 0.5, 0.65))
-		_add_mesh_cylinder(node, spot + Vector3(0.0, 1.04, 0.0), 0.28, 0.18, _mat(biome["metal"], 0.5, 0.65))
+		_add_mesh_cylinder(node, spot + Vector3(0.0, 0.5, 0.0), 0.1, 1.0, _mat(biome["metal"], 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL))
+		_add_mesh_cylinder(node, spot + Vector3(0.0, 1.04, 0.0), 0.28, 0.18, _mat(biome["metal"], 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL))
 		var bowl_flame := _add_mesh_sphere(node, spot + Vector3(0.0, 1.22, 0.0), torch)
 		bowl_flame.scale = Vector3(0.9, 1.3, 0.9)
 		bowl_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# A worn mosaic ring on the floor at the threshold.
-	var mosaic := _add_mesh_cylinder(node, Vector3(0.0, 0.045, 0.0), 1.9, 0.03, _mat(biome["accent"], 0.9))
+	var mosaic := _add_mesh_cylinder(node, Vector3(0.0, 0.045, 0.0), 1.9, 0.03, _mat(biome["accent"], 0.9, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE))
 	mosaic.scale.y = 1.0
 	for i in 4:
 		var angle := float(i) * TAU / 4.0
-		var rune_plate := _add_mesh_box(node, Vector3(cos(angle) * 1.2, 0.07, sin(angle) * 1.2), Vector3(0.5, 0.03, 0.16), _mat(biome["accent"], 0.85))
+		var rune_plate := _add_mesh_box(node, Vector3(cos(angle) * 1.2, 0.07, sin(angle) * 1.2), Vector3(0.5, 0.03, 0.16), _mat(biome["accent"], 0.85, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE))
 		rune_plate.rotation.y = -angle
 
 ## Treasure rooms read as somebody's cache: a woven rug, stuffed sacks, and
 ## stacked reserve crates arranged around the chest.
 static func _build_treasure_dressing(node: Node3D, half: Vector2, biome: Dictionary, rng: RandomNumberGenerator, doors: Array[Vector2i] = []) -> void:
 	# A rug under the chest.
-	var rug := _add_mesh_box(node, Vector3(0.0, 0.05, 0.1), Vector3(2.6, 0.03, 1.9), _mat(biome["accent"], 1.0))
+	var rug := _add_mesh_box(node, Vector3(0.0, 0.05, 0.1), Vector3(2.6, 0.03, 1.9), _mat(biome["accent"], 1.0, 0.0, 0.0, SurfaceKit.KIND_CLOTH))
 	rug.rotation.y = 0.06
-	var rug_border := _add_mesh_box(node, Vector3(0.0, 0.075, 0.1), Vector3(2.9, 0.012, 2.2), _mat(Color(0.5, 0.42, 0.3), 1.0))
+	var rug_border := _add_mesh_box(node, Vector3(0.0, 0.075, 0.1), Vector3(2.9, 0.012, 2.2), _mat(Color(0.5, 0.42, 0.3), 1.0, 0.0, 0.0, SurfaceKit.KIND_CLOTH))
 	rug_border.rotation.y = 0.06
 	var door_points: Array[Vector3] = []
 	for dir in doors:
@@ -936,8 +935,8 @@ static func _build_treasure_dressing(node: Node3D, half: Vector2, biome: Diction
 		else:
 			door_points.append(Vector3(0.0, 0.0, float(dir.y) * (half.y + 0.2)))
 	# Sacks of coin and grain slumped against the walls, clear of the doors.
-	var sack_material := _mat(Color(0.5, 0.42, 0.3), 1.0)
-	var sack_tie := _mat(Color(0.32, 0.25, 0.16), 1.0)
+	var sack_material := _mat(Color(0.5, 0.42, 0.3), 1.0, 0.0, 0.0, SurfaceKit.KIND_CLOTH)
+	var sack_tie := _mat(Color(0.32, 0.25, 0.16), 1.0, 0.0, 0.0, SurfaceKit.KIND_LEATHER)
 	for i in rng.randi_range(2, 3):
 		var angle := float(i) * TAU / 3.0 + 0.5
 		var spot := Vector3(cos(angle) * (half.x - 1.3), 0.0, sin(angle) * (half.y - 1.3))
@@ -949,10 +948,10 @@ static func _build_treasure_dressing(node: Node3D, half: Vector2, biome: Diction
 		neck.rotation.z = rng.randf_range(-0.3, 0.3)
 		# A few spilled coins by each sack.
 		for j in 3:
-			var coin := _add_mesh_sphere(node, spot + Vector3(rng.randf_range(-0.6, 0.6), 0.05, rng.randf_range(-0.6, 0.6)), _mat(Color(0.9, 0.72, 0.3), 0.35, 0.9))
+			var coin := _add_mesh_sphere(node, spot + Vector3(rng.randf_range(-0.6, 0.6), 0.05, rng.randf_range(-0.6, 0.6)), _mat(Color(0.9, 0.72, 0.3), 0.35, 0.9, 0.0, SurfaceKit.KIND_METAL))
 			coin.scale = Vector3(0.4, 0.15, 0.4)
 	# Reserve crates stacked in the corner farthest from every doorway.
-	var wood := _mat(biome["wood"], 0.95)
+	var wood := _mat(biome["wood"], 0.95, 0.0, 0.0, SurfaceKit.KIND_PLANKS)
 	var corner := Vector3.ZERO
 	var best_clearance := -1.0
 	for sx in [-1.0, 1.0]:
@@ -966,11 +965,11 @@ static func _build_treasure_dressing(node: Node3D, half: Vector2, biome: Diction
 				corner = probe
 	if best_clearance < 3.0:
 		return
-	_build_crate(node, corner, wood, _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5), rng)
+	_build_crate(node, corner, wood, _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5, 0.0, SurfaceKit.KIND_METAL), rng)
 	var stacked := Node3D.new()
 	stacked.position = corner + Vector3(0.05, 0.85, 0.05)
 	node.add_child(stacked)
-	_build_crate(stacked, Vector3.ZERO, wood, _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5), rng)
+	_build_crate(stacked, Vector3.ZERO, wood, _mat(Color(0.2, 0.16, 0.12), 0.5, 0.5, 0.0, SurfaceKit.KIND_METAL), rng)
 	stacked.rotation.y += rng.randf_range(-0.3, 0.3)
 
 ## The boss tomb: a stone sarcophagus on a side wall, hostile banners on the
@@ -978,9 +977,9 @@ static func _build_treasure_dressing(node: Node3D, half: Vector2, biome: Diction
 ## off the doorways and off the stair wall so the fight, the gate and the
 ## descend stair all stay reachable.
 static func _build_boss_tomb(node: Node3D, half: Vector2, biome: Dictionary, rng: RandomNumberGenerator, doors: Array[Vector2i] = [], exit_dir := Vector2i.ZERO) -> void:
-	var stone := _mat(biome["pillar"], 0.9)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0)
-	var trim := _mat(biome["accent"], 0.5, 0.6)
+	var stone := _mat(biome["pillar"], 0.9, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var trim := _mat(biome["accent"], 0.5, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var door_points: Array[Vector3] = []
 	for dir in doors:
 		if dir.x != 0:
@@ -1017,11 +1016,11 @@ static func _build_boss_tomb(node: Node3D, half: Vector2, biome: Dictionary, rng
 	for side in [-1, 1]:
 		var banner_spot := Vector3(float(side) * (half.x - 0.35), 2.6, 0.0) if banner_x else Vector3(0.0, 2.6, float(side) * (half.y - 0.35))
 		var banner_size := Vector3(0.08, 2.8, 1.2) if banner_x else Vector3(1.2, 2.8, 0.08)
-		_add_mesh_box(node, banner_spot, banner_size, _mat(Color(biome["accent"]).darkened(0.1), 0.95))
+		_add_mesh_box(node, banner_spot, banner_size, _mat(Color(biome["accent"]).darkened(0.1), 0.95, 0.0, 0.0, SurfaceKit.KIND_CLOTH))
 		var rail_size := Vector3(0.12, 0.14, 1.4) if banner_x else Vector3(1.4, 0.14, 0.12)
 		_add_mesh_box(node, banner_spot + Vector3(0.0, 1.3, 0.0), rail_size, trim)
 		var tail_spot := banner_spot + Vector3(0.0, -1.55, 0.0)
-		var tail := _add_mesh_prism(node, tail_spot, _mat(Color(biome["accent"]).darkened(0.1), 0.95), Vector3(1.1, 0.5, 0.08) if banner_x else Vector3(0.08, 0.5, 1.1))
+		var tail := _add_mesh_prism(node, tail_spot, _mat(Color(biome["accent"]).darkened(0.1), 0.95, 0.0, 0.0, SurfaceKit.KIND_CLOTH), Vector3(1.1, 0.5, 0.08) if banner_x else Vector3(0.08, 0.5, 1.1))
 		tail.rotation.x = PI
 	# Two grave slabs, each with a guttering soul-light, never in a door lane.
 	for i in 2:
@@ -1059,7 +1058,7 @@ static func _build_edge(root: Node3D, rooms: Array, a_index: int, b_index: int, 
 	var face_b := center_b - dir3 * (b_along + WALL_THICKNESS)
 	var length := cell_size - (a_along + b_along) - WALL_THICKNESS * 2.0 + 0.8
 	var mid := (face_a + face_b) * 0.5
-	var wall_material := _mat(biome["wall"], 0.92)
+	var wall_material := _mat(biome["wall"], 0.92, 0.0, 0.0, _biome_kind(biome))
 
 	var corridor := Node3D.new()
 	corridor.name = "Corridor_%d_%d" % [a_index, b_index]
@@ -1067,7 +1066,7 @@ static func _build_edge(root: Node3D, rooms: Array, a_index: int, b_index: int, 
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "Floor"
 	corridor.add_child(floor_body)
-	_add_solid_box(floor_body, mid + Vector3(0.0, -0.17, 0.0), _edge_box_size(length, 0.3, 3.6, axis_x), _mat(Color(0.14, 0.16, 0.14), 0.95))
+	_add_solid_box(floor_body, mid + Vector3(0.0, -0.17, 0.0), _edge_box_size(length, 0.3, 3.6, axis_x), _mat(Color(0.14, 0.16, 0.14), 0.95, 0.0, 0.0, SurfaceKit.KIND_ROCK))
 	var side_body := StaticBody3D.new()
 	side_body.name = "SideWalls"
 	corridor.add_child(side_body)
@@ -1116,9 +1115,9 @@ static func _build_edge(root: Node3D, rooms: Array, a_index: int, b_index: int, 
 ## drum with its rope, and a rune-lock plate on both approach faces that the
 ## manager tints red while the way is barred and green once it opens.
 static func _build_gatehouse(gate: Node3D, biome: Dictionary, lock_mats: Array[StandardMaterial3D]) -> void:
-	var stone := _mat(biome["pillar"], 0.92)
-	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0)
-	var iron := _mat(Color(0.2, 0.2, 0.21), 0.45, 0.75)
+	var stone := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
+	var stone_dark := _mat(Color(biome["pillar"]).darkened(0.18), 1.0, 0.0, 0.0, SurfaceKit.KIND_ROCK)
+	var iron := _mat(Color(0.2, 0.2, 0.21), 0.45, 0.75, 0.0, SurfaceKit.KIND_METAL)
 	var flame := _mat(biome["torch"], 0.3, 0.0, 1.9)
 	# Posts flanking the opening — the doorway spans local Z.
 	for side in [-1, 1]:
@@ -1195,8 +1194,8 @@ static func _build_gatehouse(gate: Node3D, biome: Dictionary, lock_mats: Array[S
 ## collision box sits centered on the slab origin, so a closed gate bars the
 ## whole doorway instead of just its top half.
 static func _build_portcullis(slab: StaticBody3D, _biome: Dictionary) -> CollisionShape3D:
-	var iron := _mat(Color(0.23, 0.22, 0.22), 0.5, 0.7)
-	var iron_dark := _mat(Color(0.15, 0.14, 0.14), 0.55, 0.6)
+	var iron := _mat(Color(0.23, 0.22, 0.22), 0.5, 0.7, 0.0, SurfaceKit.KIND_METAL)
+	var iron_dark := _mat(Color(0.15, 0.14, 0.14), 0.55, 0.6, 0.0, SurfaceKit.KIND_METAL)
 	var bar_count := 9
 	for i in bar_count:
 		var z := -1.5 + 3.0 * float(i) / float(bar_count - 1)
@@ -1252,7 +1251,7 @@ static func _in_door_lane(door_points: Array[Vector3], spot: Vector3, half_width
 ## runic pillars on the walls and a bright threshold marking the far doorway.
 static func _build_trap_room_dressing(node: Node3D, half: Vector2, biome: Dictionary, rng: RandomNumberGenerator) -> void:
 	var warning := _mat(Color(biome["accent"]), 0.6, 0.0, 0.7)
-	var dark := _mat(Color(biome["crack"]), 1.0)
+	var dark := _mat(Color(biome["crack"]), 1.0, 0.0, 0.0, SurfaceKit.KIND_PLAIN)
 	# A clean grid of hazard chevrons down the middle of the lane.
 	for i in 5:
 		var z := -half.y + 1.6 + float(i) * (half.y * 2.0 - 3.2) / 4.0
@@ -1265,7 +1264,7 @@ static func _build_trap_room_dressing(node: Node3D, half: Vector2, biome: Dictio
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var spot := Vector3(sx * (half.x - 1.1), 0.0, sz * (half.y - 1.1))
-			_add_mesh_prism(node, spot + Vector3(0.0, 0.55, 0.0), _mat(biome["pillar"], 0.9), Vector3(0.4, 1.1, 0.4))
+			_add_mesh_prism(node, spot + Vector3(0.0, 0.55, 0.0), _mat(biome["pillar"], 0.9, 0.0, 0.0, SurfaceKit.KIND_RUNE_STONE), Vector3(0.4, 1.1, 0.4))
 			_add_mesh_box(node, spot + Vector3(0.0, 0.9, 0.0), Vector3(0.42, 0.1, 0.42), warning)
 			var light := OmniLight3D.new()
 			light.light_color = biome["torch"]
@@ -1277,7 +1276,7 @@ static func _build_trap_room_dressing(node: Node3D, half: Vector2, biome: Dictio
 ## Escape floors end at an open gate rather than a tomb: a lit arch, a clean
 ## floor and a ring that marks where the descend stair will rise.
 static func _build_exit_chamber(node: Node3D, biome: Dictionary) -> void:
-	var stone := _mat(biome["pillar"], 0.92)
+	var stone := _mat(biome["pillar"], 0.92, 0.0, 0.0, SurfaceKit.KIND_MASONRY)
 	var glow := _mat(biome["accent"], 0.4, 0.0, 1.4)
 	for side in [-1, 1]:
 		_add_mesh_box(node, Vector3(2.4 * float(side), 1.7, 0.0), Vector3(0.6, 3.4, 0.6), stone)
@@ -1298,7 +1297,7 @@ static func _build_exit_chamber(node: Node3D, biome: Dictionary) -> void:
 	var flame_material := _mat(biome["torch"], 0.3, 0.0, 2.0)
 	for side in [-1, 1]:
 		var lamp := Vector3(2.4 * float(side), 0.0, 0.42)
-		_add_mesh_cylinder(node, lamp + Vector3(0.0, 0.5, 0.0), 0.06, 1.0, _mat(biome["metal"], 0.5, 0.65))
+		_add_mesh_cylinder(node, lamp + Vector3(0.0, 0.5, 0.0), 0.06, 1.0, _mat(biome["metal"], 0.5, 0.65, 0.0, SurfaceKit.KIND_METAL))
 		var flame := _add_mesh_sphere(node, lamp + Vector3(0.0, 1.1, 0.0), flame_material)
 		flame.scale = Vector3(0.6, 1.0, 0.6)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1315,19 +1314,38 @@ static func _build_exit_chamber(node: Node3D, biome: Dictionary) -> void:
 	light.position = Vector3(0.0, 2.6, 0.0)
 	node.add_child(light)
 
-static func _mat(color: Color, roughness: float, metallic := 0.0, emission := 0.0) -> StandardMaterial3D:
-	var key := "%s|%.2f|%.2f|%.2f" % [color.to_html(), roughness, metallic, emission]
+## Surface pattern family per dungeon biome: flagstone courses in the mossy crypt,
+## fired brick in the Ember Halls, rough-hewn rock in the Frost Vaults.
+static func _biome_kind(biome: Dictionary) -> int:
+	match String(biome["name"]):
+		"Ember Halls":
+			return SurfaceKit.KIND_BRICK
+		"Frost Vaults":
+			return SurfaceKit.KIND_ROCK
+	return SurfaceKit.KIND_MASONRY
+
+static func _mat(color: Color, roughness: float, metallic := 0.0, emission := 0.0, kind := -1) -> Material:
+	var resolved_kind := kind
+	if resolved_kind < 0:
+		resolved_kind = SurfaceKit.infer_kind(color, roughness, metallic)
+	var key := "%s|%.2f|%.2f|%.2f|%d" % [color.to_html(), roughness, metallic, emission, resolved_kind]
 	if _materials.has(key):
 		return _materials[key]
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
+	var material: Material
 	if emission > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = emission
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = color
+		glow.roughness = roughness
+		glow.metallic = metallic
+		glow.emission_enabled = true
+		glow.emission = color
+		glow.emission_energy_multiplier = emission
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material = glow
+	else:
+		material = SurfaceKit.shared(color, roughness, metallic, resolved_kind, {
+			"noise_offset": float(resolved_kind) * 1.37,
+		})
 	_materials[key] = material
 	return material
 

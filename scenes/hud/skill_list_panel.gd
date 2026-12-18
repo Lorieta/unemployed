@@ -14,6 +14,9 @@ const SKILL_LIBRARY := preload("res://scenes/hud/skill_library.gd")
 const CARD_BG := Color(0.075, 0.061, 0.044, 0.94)
 const CARD_BG_HOVER := Color(0.13, 0.105, 0.07, 0.96)
 const CARD_BORDER := Color(0.46, 0.37, 0.22, 0.95)
+const ULTIMATE_BG := Color(0.12, 0.085, 0.035, 0.96)
+const ULTIMATE_BORDER := Color(0.86, 0.68, 0.30, 0.98)
+const ULTIMATE_GOLD := Color(1.0, 0.85, 0.48, 1.0)
 const SLOT_COUNT_HINT := 5
 
 var _assign_slot := -1
@@ -122,9 +125,13 @@ func _build_section(section: VBoxContainer, school_id: String) -> void:
 
 func _build_card(section: VBoxContainer, skill_id: String) -> void:
 	var data: Dictionary = SKILL_LIBRARY.SKILLS[skill_id]
+	var is_ultimate := bool(data.get("ultimate", false)) or str(data.get("tag", "")) == "ULTIMATE"
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _make_style(CARD_BG, CARD_BORDER))
+	card.add_theme_stylebox_override("panel", _make_style(
+		ULTIMATE_BG if is_ultimate else CARD_BG,
+		ULTIMATE_BORDER if is_ultimate else CARD_BORDER
+	))
 	section.add_child(card)
 
 	var row := HBoxContainer.new()
@@ -137,7 +144,7 @@ func _build_card(section: VBoxContainer, skill_id: String) -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.modulate = Color(0.96, 0.9, 0.74, 1.0)
+	icon.modulate = ULTIMATE_GOLD if is_ultimate else Color(0.96, 0.9, 0.74, 1.0)
 	row.add_child(icon)
 
 	var column := VBoxContainer.new()
@@ -152,7 +159,7 @@ func _build_card(section: VBoxContainer, skill_id: String) -> void:
 	var name_label := Label.new()
 	name_label.text = str(data["name"])
 	name_label.add_theme_font_size_override("font_size", 14)
-	name_label.add_theme_color_override("font_color", PARCHMENT)
+	name_label.add_theme_color_override("font_color", ULTIMATE_GOLD if is_ultimate else PARCHMENT)
 	name_label.add_theme_color_override("font_outline_color", OUTLINE)
 	name_label.add_theme_constant_override("outline_size", 3)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -162,7 +169,9 @@ func _build_card(section: VBoxContainer, skill_id: String) -> void:
 	tag.text = str(data["tag"])
 	tag.add_theme_font_size_override("font_size", 9)
 	var school_color: Color = SKILL_LIBRARY.SCHOOLS[str(data["school"])]["color"]
-	tag.add_theme_color_override("font_color", school_color)
+	tag.add_theme_color_override("font_color", ULTIMATE_GOLD if is_ultimate else school_color)
+	tag.add_theme_color_override("font_outline_color", OUTLINE)
+	tag.add_theme_constant_override("outline_size", 3)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	heading.add_child(tag)
 
@@ -260,6 +269,32 @@ func _meta_text(data: Dictionary) -> String:
 			parts.append("DASH + %.0f DAMAGE" % float(data.get("damage", 0.0)))
 		"fox_dash":
 			parts.append("DASH")
+		"ult_verdict":
+			parts.append("%.0f DAMAGE IN %.1f m" % [float(data.get("damage", 0.0)), float(data.get("radius", 0.0))])
+		"ult_starfall":
+			parts.append("%d STARS x %.0f DAMAGE ON %.1f m" % [
+				int(data.get("count", 1)),
+				float(data.get("damage", 0.0)),
+				float(data.get("radius", 0.0)),
+			])
+		"ult_cataclysm":
+			parts.append("%.0f DAMAGE IN %.1f m + %d ECHOES" % [
+				float(data.get("damage", 0.0)),
+				float(data.get("radius", 0.0)),
+				int(data.get("echo_count", 0)),
+			])
+		"ult_shadows":
+			parts.append("%d x %.0f + %.0f FINISHER" % [
+				int(data.get("hits", 1)),
+				float(data.get("damage", 0.0)),
+				float(data.get("finish_damage", 0.0)),
+			])
+		"ult_ninetails":
+			parts.append("%.0f + %.0f REQUIEM DAMAGE IN %.1f m" % [
+				float(data.get("damage", 0.0)),
+				float(data.get("echo_damage", 0.0)),
+				float(data.get("radius", 0.0)),
+			])
 	return "   ·   ".join(parts)
 
 ## Locks the library to one weapon school. Pass "" to show all five folders

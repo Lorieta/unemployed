@@ -17,6 +17,9 @@ var _time := 0.0
 var _blades: Array[Node3D] = []
 var _seeds: Array[float] = []
 var _leans: Array[Vector2] = []
+var _weather: Node
+var _weather_rain := 0.0
+var _weather_wind := 0.34
 
 
 func _ready() -> void:
@@ -68,8 +71,17 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().get_first_node_in_group("weather")
+	if _weather != null:
+		_weather_rain = float(_weather.get("rain_strength"))
+		_weather_wind = float(_weather.get("wind_level"))
+	# Gusts and rain beat the grass down: sway grows with wind and the whole
+	# patch leans a little leeward when the weather turns rough.
+	var gust := 1.0 + (_weather_wind - 0.34) * 1.6 + sin(_time * 0.43 + 1.3) * 0.18 * _weather_wind
+	var bend := (_weather_wind - 0.34) * 0.38 + _weather_rain * 0.16
 	for i in _blades.size():
 		var seed_value := _seeds[i]
 		var lean := _leans[i]
-		_blades[i].rotation.z = lean.x + sin(_time * sway_speed + seed_value) * sway
-		_blades[i].rotation.x = lean.y + cos(_time * sway_speed * 0.83 + seed_value * 1.4) * sway * 0.6
+		_blades[i].rotation.z = lean.x + bend + sin(_time * sway_speed * (0.85 + _weather_wind * 0.5) + seed_value) * sway * gust
+		_blades[i].rotation.x = lean.y + cos(_time * sway_speed * 0.83 + seed_value * 1.4) * sway * 0.6 * gust

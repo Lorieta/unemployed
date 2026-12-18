@@ -11,6 +11,11 @@ extends Node3D
 ## lunge forward on a cast, and spin faster while it is being channeled.
 var energy := 1.0
 var motion_offset := Vector3.ZERO
+## When true the caster owns the relic's world transform (so it floats cleanly
+## above the palm instead of inheriting the hand's rotation and drift). The
+## idle hover/ring/tail animation still runs; only the local position write is
+## skipped.
+var driven_externally := false
 
 var _base_position := Vector3.ZERO
 var _time := 0.0
@@ -27,11 +32,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var pulse := maxf(energy, 0.15)
-	position = _base_position + motion_offset + Vector3(
-		sin(_time * hover_speed * 0.53) * hover_height * 0.45,
-		sin(_time * hover_speed) * hover_height * pulse,
-		cos(_time * hover_speed * 0.67) * hover_height * 0.4
-	)
+	if not driven_externally:
+		position = _base_position + motion_offset + Vector3(
+			sin(_time * hover_speed * 0.53) * hover_height * 0.45,
+			sin(_time * hover_speed) * hover_height * pulse,
+			cos(_time * hover_speed * 0.67) * hover_height * 0.4
+		)
 	if _core != null:
 		_core.rotation.y += spin_speed * pulse * delta
 		_core.rotation.x = sin(_time * 1.3) * 0.12

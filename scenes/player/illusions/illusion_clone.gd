@@ -17,13 +17,15 @@ var _links: Array = []
 var _ghost_material: StandardMaterial3D
 var _rune_material: StandardMaterial3D
 var _rune_root: Node3D
+var _tint := GHOST_COLOR
 var _duration := 5.0
 var _elapsed := 0.0
 var _base_y := 0.0
 
-func setup(source: Node3D, duration: float) -> void:
+func setup(source: Node3D, duration: float, tint := GHOST_COLOR) -> void:
 	_source = source
 	_duration = maxf(duration, 0.2)
+	_tint = tint
 	_base_y = position.y
 
 	var visual := source.get_node_or_null("Visual") as Node3D
@@ -34,9 +36,9 @@ func setup(source: Node3D, duration: float) -> void:
 	add_child(copy)
 
 	_ghost_material = StandardMaterial3D.new()
-	_ghost_material.albedo_color = Color(GHOST_COLOR.r, GHOST_COLOR.g, GHOST_COLOR.b, 0.48)
+	_ghost_material.albedo_color = Color(_tint.r, _tint.g, _tint.b, 0.48)
 	_ghost_material.emission_enabled = true
-	_ghost_material.emission = Color(GHOST_COLOR.r, GHOST_COLOR.g, GHOST_COLOR.b)
+	_ghost_material.emission = Color(_tint.r, _tint.g, _tint.b)
 	_ghost_material.emission_energy_multiplier = 1.15
 	_ghost_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -69,9 +71,9 @@ func _build_rune() -> void:
 	_rune_root.position = Vector3(0.0, 0.045, 0.0)
 	add_child(_rune_root)
 	_rune_material = StandardMaterial3D.new()
-	_rune_material.albedo_color = Color(GHOST_COLOR.r, GHOST_COLOR.g, GHOST_COLOR.b, 0.55)
+	_rune_material.albedo_color = Color(_tint.r, _tint.g, _tint.b, 0.55)
 	_rune_material.emission_enabled = true
-	_rune_material.emission = Color(GHOST_COLOR.r, GHOST_COLOR.g, GHOST_COLOR.b)
+	_rune_material.emission = Color(_tint.r, _tint.g, _tint.b)
 	_rune_material.emission_energy_multiplier = 1.4
 	_rune_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_rune_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

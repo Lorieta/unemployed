@@ -65,6 +65,11 @@ const ZONE_INFO := {
 	"warden": {"title": "THE WARDEN'S CLEARING", "subtitle": "OLD STONE AND LIVING THORNS"},
 	"barrows": {"title": "THE ASHEN BARROWS", "subtitle": "THE SCORCHED SOUTH  ·  HERE KINGS SLEEP ANGRY"},
 	"crown": {"title": "THE HOLLOW CROWN", "subtitle": "BEYOND THE BARROWS  ·  THE SOVEREIGN'S THRONE"},
+	"farmstead": {"title": "THE GOLDEN FURROWS", "subtitle": "TILLED FIELDS AND A TURNING MILL"},
+	"castle": {"title": "GREYSPIRE KEEP", "subtitle": "THE OLD KEEP ABOVE THE CAUSEWAY"},
+	"cinder_barrow": {"title": "THE CINDER BARROW", "subtitle": "A SCORCHED RING IN THE EASTERN FIELDS"},
+	"whisperwood": {"title": "THE WHISPERWOOD", "subtitle": "ELDER TREES AND GLOWING GLADES"},
+	"vault": {"title": "THE MOSS-CROWNED VAULT", "subtitle": "A RUINED HALL ABOVE THE ROOTS"},
 }
 
 ## Surface landmarks used by the zone banner and the map. Keep these in step
@@ -173,6 +178,7 @@ var _settings: SettingsPanel
 var _pause: PauseMenu
 var _dialogue: DialoguePanel
 var _skill_list: Node
+var _external_overlays: Dictionary = {}
 var _overlays: Array[OverlayPanel] = []
 
 var _quest_stage := 0
@@ -276,6 +282,9 @@ func _ready() -> void:
 	_apply_camera_sensitivity(float(prefs.get("camera_sensitivity", 1.0)))
 	_resolve_player()
 	_apply_run_data()
+	var save_manager := get_node_or_null("/root/SaveManager")
+	if save_manager == null or not bool(save_manager.call("active_exists")):
+		_apply_saved_appearance(CharacterLibrary.default_appearance(_character_id))
 	_inventory.set_character_class(_character_id)
 	_inventory.set_hero_level(_level)
 	_inventory.set_gear(_gear)
@@ -865,10 +874,17 @@ func _set_slot_skill(slot_index: int, skill_id: String) -> void:
 		data["name"] = str(skill["name"])
 		data["cooldown"] = float(skill["cooldown"])
 		slot.set_item(skill["icon"], str(skill["name"]), 0)
-		slot.tooltip_text = "%s  ·  %s\n%s\nRight-click to reassign." % [
-			str(school.get("name", "")).to_upper(),
-			str(skill["name"]),
+		var tag := str(skill.get("tag", ""))
+		if bool(skill.get("ultimate", false)) or tag == "ULTIMATE":
+			tag = "ULTIMATE"
+		var heading := "%s  ·  %s" % [str(school.get("name", "")).to_upper(), str(skill["name"])]
+		if not tag.is_empty():
+			heading = "%s  [%s]" % [heading, tag]
+		slot.tooltip_text = "%s\n%s\n%.0f mana  ·  %.1f s recovery\nRight-click to reassign." % [
+			heading,
 			str(skill["description"]),
+			float(skill.get("mana", 0.0)),
+			float(skill.get("cooldown", 0.0)),
 		]
 	else:
 		data["skill"] = ""
@@ -886,8 +902,11 @@ func _skill_slot_of(skill_id: String) -> int:
 func _attack_with_equipped() -> void:
 	if _player == null:
 		return
+	# A buffered press returns true and fires as soon as the swing recovers, so
+	# the old "still recovering" nag only appears when the hero truly cannot act
+	# (a cutscene or a skill cinch).
 	if not bool(_player.call("attack")):
-		show_toast("You are still recovering.  Give it a breath.")
+		show_toast("Steady.  Let this one finish.")
 
 func _on_slot_activated(index: int) -> void:
 	_activate_slot(index)
@@ -1428,8 +1447,30 @@ func _any_overlay_open() -> bool:
 			return true
 	return false
 
+func _external_overlay_open() -> bool:
+	for key in _external_overlays.keys():
+		if bool(_external_overlays[key]):
+			return true
+	return false
+
+## World systems that own their own screen-space overlay (the waygate travel
+## chart) register it here so the HUD releases the pointer and stops combat
+## input while the chart is up.
+func set_external_overlay_open(key: String, open: bool) -> void:
+	if open:
+		_external_overlays[key] = true
+		if _inventory != null and _inventory.visible:
+			_inventory.close()
+		for panel in _overlays:
+			if is_instance_valid(panel) and panel.visible:
+				panel.close_panel()
+	else:
+		_external_overlays.erase(key)
+	_sync_world_lock()
+	_update_cursor_state()
+
 func _input_blocked() -> bool:
-	return _any_overlay_open() or (_inventory != null and _inventory.visible)
+	return _any_overlay_open() or _external_overlay_open() or (_inventory != null and _inventory.visible)
 
 ## Public so gameplay systems (the camera, player controls) can stand down while
 ## any interactive HUD window owns the pointer.
@@ -2008,6 +2049,39 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 		var fallen := str(monster.get("display_name")) if monster != null else "The beast"
 		show_toast("%s falls.  +%d XP  ·  +%d gold." % [fallen, roundi(xp_gain), gold_gain], 2.2)
 
+## Called by a realm's ritual boon. Restores a share of health and mana, adds
+## gold and XP, then writes the run so the blessing cannot be re-rolled by
+## quitting. Returns false only while the hero is dead.
+func grant_realm_boon(boon_name: String, gold: int, xp: float, heal_fraction: float) -> bool:
+	if _dead:
+		return false
+	var before_level := _level
+	var missing_health := _max_health - _health
+	var missing_mana := _max_mana - _mana
+	if heal_fraction > 0.0:
+		_health = minf(_max_health, _health + _max_health * heal_fraction)
+		_mana = minf(_max_mana, _mana + _max_mana * heal_fraction)
+	var gained_gold := maxi(0, gold)
+	_gold += gained_gold
+	if xp > 0.0:
+		_add_xp(xp)
+	_refresh_vitals()
+	_refresh_progress()
+	_sync_item_stacks()
+	_save_run()
+	var parts: PackedStringArray = []
+	if gained_gold > 0:
+		parts.append("+%d gold" % gained_gold)
+	if xp > 0.0:
+		parts.append("+%d XP" % roundi(xp))
+	if missing_health >= 1.0 or missing_mana >= 1.0:
+		parts.append("wounds eased")
+	if _level > before_level:
+		parts.append("LEVEL %d!" % _level)
+	_play_sfx("relic")
+	show_toast("%s answers.  %s" % [boon_name, "  ·  ".join(parts)], 3.8)
+	return true
+
 func on_shrine_interact(shrine: Node) -> void:
 	if shrine == null:
 		return
@@ -2160,6 +2234,15 @@ func _save_manager() -> Node:
 ## class, name, level, gear, skills, satchel, quest and shop progress, and the
 ## shrine/Warden state — then locks the armory and skill library to the hero's
 ## path. A debug run straight from the editor (no active save) is untouched.
+## Push the saved skin / hair / eyes / face / stature look onto the hero's
+## HeroLook node. Safe to call before or after the hero's _ready.
+func _apply_saved_appearance(look: Dictionary) -> void:
+	if _player == null:
+		return
+	var hero_look := _player.get_node_or_null("HeroLook")
+	if hero_look != null and hero_look.has_method("apply_appearance"):
+		hero_look.call("apply_appearance", look)
+
 func _apply_run_data() -> void:
 	var manager := _save_manager()
 	if manager == null or not bool(manager.call("active_exists")):
@@ -2174,6 +2257,7 @@ func _apply_run_data() -> void:
 	var info: Dictionary = CharacterLibrary.get_character(_character_id)
 	_character_name = str(data.get("character_name", info.get("name", "Aldric")))
 	_allowed_school = str(info.get("school", "sword"))
+	_apply_saved_appearance(CharacterLibrary.sanitize_appearance(data.get("appearance", {}), _character_id))
 
 	_level = maxi(1, int(data.get("level", 1)))
 	_xp = maxf(0.0, float(data.get("xp", 0.0)))
@@ -2390,7 +2474,17 @@ func _update_zone(delta: float) -> void:
 		return
 	var position: Vector3 = _player.global_position
 	var id := "town"
-	if position.z < HOLLOW_CROWN_Z:
+	if position.x > -93.0 and position.x < -66.5 and position.z > -103.0 and position.z < -85.5:
+		id = "vault"
+	elif position.x < -31.0:
+		id = "whisperwood"
+	elif position.distance_to(Vector3(78.0, 0.0, 20.0)) < 15.5:
+		id = "cinder_barrow"
+	elif position.x >= 50.5 and position.z < 6.0:
+		id = "castle"
+	elif position.x > 31.0:
+		id = "farmstead"
+	elif position.z < HOLLOW_CROWN_Z:
 		id = "crown"
 	elif position.z < BARROWS_Z:
 		id = "barrows"
