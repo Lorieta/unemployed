@@ -204,6 +204,11 @@ func can_interact() -> bool:
 	return true
 
 func interact(_player: Node) -> void:
+	if npc_id.begins_with("region:"):
+		var parts := npc_id.split(":")
+		if parts.size() >= 3:
+			RegionProgression.talk_to_npc(parts[1], parts[2])
+		return
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("show_npc_dialogue"):
 		hud.call("show_npc_dialogue", npc_id)

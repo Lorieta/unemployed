@@ -1,11 +1,12 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Shared procedural surface shader for Hearthmere and its people. The project
-// ships no image textures, so every wall, plank, shingle, fur pelt, cloth bolt
-// and rune-etched blade gets its grain from triplanar procedural patterns here.
-// Static world meshes use world space; characters and sculpted monsters use
-// object space so the grain travels with the body.
+// Shared surface shader for Hearthmere and its people. Authored tileable
+// detail textures (assets/textures/world/detail_*.png) are sampled triplanar
+// and blended over procedural grain, so every wall, plank, shingle, fur pelt,
+// cloth bolt, tree trunk and rune-etched blade reads as real material. Static
+// world meshes use world space; characters and sculpted monsters use object
+// space so the grain travels with the body.
 
 uniform vec3 albedo_color : source_color = vec3(1.0, 1.0, 1.0);
 uniform vec3 secondary_color : source_color = vec3(0.5, 0.5, 0.5);
@@ -26,6 +27,11 @@ uniform float flash_amount = 0.0;
 uniform float wetness = 0.0;
 uniform float noise_offset = 0.0;
 uniform float patina = 0.5;
+// Authored tiled detail texture; sampled triplanar and blended over the
+// procedural grain so surfaces read as real material close up.
+uniform sampler2D detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float tex_strength = 1.0;
+uniform float tex_scale = 1.0;
 
 // 0 plain, 1 masonry, 2 planks, 3 shingles, 4 cloth, 5 fur, 6 forged metal,
 // 7 rock, 8 earth/soil, 9 foliage/moss, 10 leather, 11 skin, 12 crystal/obsidian,
@@ -297,6 +303,13 @@ void vertex() {
 	v_normal_l = NORMAL;
 	v_normal_w = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_color = COLOR.rgb;
+	// Foliage crowns and hay bundles breathe gently in the wind.
+	if (surface_kind == 9 || surface_kind == 15) {
+		float sway = sin(TIME * 1.6 + v_world.x * 0.37 + v_world.z * 0.29) * 0.045
+			+ sin(TIME * 2.7 + v_world.z * 0.61 + v_world.x * 0.2) * 0.018;
+		VERTEX.x += sway;
+		VERTEX.z += sway * 0.55;
+	}
 }
 
 void fragment() {
@@ -314,12 +327,33 @@ void fragment() {
 	float rough_delta = 0.0;
 	float junction = 0.0;
 	float height = 0.5;
+	float proc_height = 0.5;
 	if (surface_kind > 0) {
-		height = pattern3(p, w, surface_kind, tint, rough_delta, junction);
-		tint = mix(vec3(1.0), tint, clamp(detail_strength, 0.0, 2.0));
+		proc_height = pattern3(p, w, surface_kind, tint, rough_delta, junction);
+		tint = mix(vec3(1.0), tint, clamp(detail_strength, 0.0, 2.0) * 0.68);
 	}
 
+	// Triplanar authored texture, drifting slowly on water/ice surfaces.
+	vec3 tex_p = p;
+	if (surface_kind == 16) {
+		tex_p.xz += vec2(TIME * 0.05, TIME * 0.03);
+		tex_p.xy += vec2(TIME * 0.02, -TIME * 0.03);
+	}
+	float ts = max(tex_scale, 0.01) * 0.55;
+	vec3 tc_x = texture(detail_tex, tex_p.zy * ts).rgb;
+	vec3 tc_y = texture(detail_tex, tex_p.xz * ts).rgb;
+	vec3 tc_z = texture(detail_tex, tex_p.xy * ts).rgb;
+	vec3 tex_col = tc_x * w.x + tc_y * w.y + tc_z * w.z;
+	float tex_lum = dot(tex_col, vec3(0.3333));
+	float ts_w = clamp(tex_strength, 0.0, 2.0) * (surface_kind > 0 ? 0.85 : 0.45);
+	// Centre the texture around mid-grey so it modulates rather than darkens.
+	tint *= mix(vec3(1.0), tex_col * 1.52, ts_w);
+	height = mix(proc_height, clamp(tex_lum * 1.55, 0.0, 1.0), 0.44 * clamp(ts_w, 0.0, 1.0));
+
 	vec3 col = base * tint;
+	// Broad weathering variation across large surfaces.
+	float macro = fbm2(v_world.xz * 0.37 + vec2(v_world.y * 0.21) + vec2(noise_offset));
+	col *= 0.88 + 0.24 * macro;
 	// Mossy / weathered rim in crevices when detail is strong.
 	float low = 1.0 - smoothstep(0.28, 0.52, height);
 	col *= 1.0 - low * 0.12 * clamp(detail_strength, 0.0, 1.0);

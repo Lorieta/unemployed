@@ -8,6 +8,7 @@ harnesses for the ELDER SIGIL main menu, save/continue flow and world boot:
 ```
 godot --headless --path . res://tests/boot_smoke_test.tscn      # prints "BOOT SMOKE OK", exits 0 on success
 godot --headless --path . res://tests/continue_smoke_test.tscn  # prints "CONT SMOKE OK", exits 0 on success
+godot --headless --path . res://tests/regional_world_smoke_test.tscn  # prints "REGIONAL WORLD SMOKE OK", exits 0 on success
 godot --headless -s res://tests/save_smoke_test.gd              # save round-trip checks (optional)
 ```
 
@@ -251,6 +252,10 @@ stay deterministic.
 - [ ] Extra fireflies/pollen drift over the town, gate road, barrows and crown; butterflies and falling leaves read around the field's dead trees.
 - [ ] The hero has a soft contact shadow, a filled neck seam, a collar with brass trim and shoulder studs, and metal/leather catch a subtle clearcoat highlight.
 - [ ] Rim lighting keeps the hero legible against the new fog in all five outfits; no outfit clips through the collar or shadow.
+- [ ] All five outfits read as the same taller, slimmer humanoid hero (smaller head, visible legs, fitted torso) with no oversized spheres or belt discs poking through the robes.
+- [ ] At a standstill every class plays idle flourishes: a weapon-readied attitude beat (sword high guard, bow string-check, staff lift, knife flourish, sleeve spread) and a watch beat (shoulder glance or head tilt), plus the slow weight shift.
+- [ ] Running through a hard turn banks the whole body into the arc while the head stays level; landing from a ledge or gate bends both knees into a short absorb and springs back.
+- [ ] Each of the 39 talents shows its own distinct icon in the Skill Library and the HUD skill slots, and the picture matches the skill's effect (dash boot, ward shield, volley arrows, fireball, ice lance, bolt, shadow step, knife fan, nine-tail mask, etc.).
 - [ ] The world remains deterministic: reloading the same save lays out the same town, monsters and loot.
 
 ### Camera, settings and optional sound

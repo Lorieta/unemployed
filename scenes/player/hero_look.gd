@@ -1,4 +1,4 @@
-extends Node3D
+﻿extends Node3D
 
 ## Dresses the chibi rig in one of five weapon outfits at runtime.
 ##
@@ -335,7 +335,7 @@ func _apply_material_polish(mats: Dictionary) -> void:
 		if material == null:
 			continue
 		var part := str(key)
-		# Eyes and mouth are too small for a hull line — an outline there would
+		# Eyes and mouth are too small for a hull line â€” an outline there would
 		# smear the face, so the ink pass stays on garments, skin and hair.
 		if not (part in ["eye_white", "iris", "pupil", "mouth"]):
 			material.next_pass = _outline_pass()
@@ -565,7 +565,7 @@ func _build_common_head() -> void:
 	_hair_box(Vector3(0.130, 0.090, 0.050), Vector3(0.0, 0.292, 0.075), Vector3(-0.12, 0.0, 0.0), true)
 	_hair_box(Vector3(0.072, 0.168, 0.070), Vector3(0.045, 0.095, 0.175), Vector3(-0.32, 0.0, -0.16))
 
-	# Style extensions ("long", "braid", "topknot") — all share the hair
+	# Style extensions ("long", "braid", "topknot") â€” all share the hair
 	# materials and are toggled by apply_appearance().
 	var long_a := _hair_box(Vector3(0.075, 0.30, 0.060), Vector3(-0.125, 0.03, 0.085), Vector3(-0.10, 0.0, 0.10))
 	_hair_extras.append({"node": long_a, "tag": "long"})
@@ -609,14 +609,14 @@ func _build_cape() -> void:
 		return
 	_cape_root = Node3D.new()
 	_cape_root.name = "CapeRoot"
-	_cape_root.position = Vector3(0.0, 0.425, 0.105)
+	_cape_root.position = Vector3(0.0, 0.44, 0.150)
 	_upper.add_child(_cape_root)
 
-	_cape_sphere(_upper, 0.042, Vector3(0.0, 0.438, 0.092), Vector3(1.35, 0.85, 0.65), "brass")
-	_cape_sphere(_upper, 0.024, Vector3(-0.070, 0.448, 0.086), Vector3(1.0, 1.0, 0.55), "brass")
-	_cape_sphere(_upper, 0.024, Vector3(0.070, 0.448, 0.086), Vector3(1.0, 1.0, 0.55), "brass")
-	_cape_part(_upper, Vector3(0.090, 0.022, 0.030), Vector3(-0.125, 0.438, 0.075), "leather_dark", Vector3(0.0, 0.0, 0.25))
-	_cape_part(_upper, Vector3(0.090, 0.022, 0.030), Vector3(0.125, 0.438, 0.075), "leather_dark", Vector3(0.0, 0.0, -0.25))
+	_cape_sphere(_upper, 0.042, Vector3(0.0, 0.462, 0.128), Vector3(1.35, 0.85, 0.65), "brass")
+	_cape_sphere(_upper, 0.024, Vector3(-0.070, 0.472, 0.122), Vector3(1.0, 1.0, 0.55), "brass")
+	_cape_sphere(_upper, 0.024, Vector3(0.070, 0.472, 0.122), Vector3(1.0, 1.0, 0.55), "brass")
+	_cape_part(_upper, Vector3(0.090, 0.022, 0.030), Vector3(-0.125, 0.462, 0.112), "leather_dark", Vector3(0.0, 0.0, 0.25))
+	_cape_part(_upper, Vector3(0.090, 0.022, 0.030), Vector3(0.125, 0.462, 0.112), "leather_dark", Vector3(0.0, 0.0, -0.25))
 
 	var upper_pivot := Node3D.new()
 	upper_pivot.name = "CapeUpper"
@@ -650,13 +650,13 @@ func _build_cape() -> void:
 func _build_shared_finish() -> void:
 	if _upper == null:
 		return
-	_cylinder(_upper, 0.072, 0.110, Vector3(0.0, 0.452, 0.0), _mat["skin"], Vector3.ZERO, 0.066)
-	var collar := _cylinder(_upper, 0.155, 0.030, Vector3(0.0, 0.436, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.135)
+	_cylinder(_upper, 0.068, 0.100, Vector3(0.0, 0.472, 0.0), _mat["skin"], Vector3.ZERO, 0.062)
+	var collar := _cylinder(_upper, 0.163, 0.030, Vector3(0.0, 0.480, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.145)
 	_cape_nodes.append({"node": collar, "key": "leather_dark"})
-	var trim := _cylinder(_upper, 0.162, 0.012, Vector3(0.0, 0.452, 0.0), _mat["brass"], Vector3.ZERO, 0.150)
+	var trim := _cylinder(_upper, 0.170, 0.012, Vector3(0.0, 0.495, 0.0), _mat["brass"], Vector3.ZERO, 0.158)
 	_cape_nodes.append({"node": trim, "key": "brass"})
 	for side in [-1.0, 1.0]:
-		var stud := _sphere(_upper, 0.018, Vector3(0.118 * side, 0.446, -0.088), _mat["brass"], Vector3(1.0, 0.8, 1.0))
+		var stud := _sphere(_upper, 0.018, Vector3(0.118 * side, 0.482, -0.104), _mat["brass"], Vector3(1.0, 0.8, 1.0))
 		_cape_nodes.append({"node": stud, "key": "brass"})
 
 ## A soft, radial contact shadow under the hero. It is a procedural gradient on
@@ -706,89 +706,96 @@ func _build_outfit(weapon_id: String) -> void:
 		"kitsune":
 			_build_kitsune()
 
-## Knight: blue tabard, full steel cuirass, faulds, winged helm and plate boots.
+## Knight: blue tabard, tapered steel cuirass, faulds, plumed helm and plate boots.
 func _build_knight() -> void:
 	var chest := _group(_upper, "sword")
 	var hips := _group(_body, "sword")
 
-	_cylinder(chest, 0.070, 0.10, Vector3(0.0, 0.435, 0.0), _mat["skin"])
-	_sphere(chest, 0.112, Vector3(0.0, 0.418, 0.0), _mat["steel"], Vector3(1.18, 0.52, 1.05))
-	_sphere(chest, 0.198, Vector3(0.0, 0.278, -0.012), _mat["steel"], Vector3(1.0, 1.02, 0.94))
-	_box(chest, Vector3(0.026, 0.300, 0.026), Vector3(0.0, 0.278, -0.182), _mat["brass"])
-	_box(chest, Vector3(0.270, 0.024, 0.026), Vector3(0.0, 0.385, -0.166), _mat["brass"])
-	_box(chest, Vector3(0.150, 0.400, 0.018), Vector3(0.0, 0.180, -0.198), _mat["tunic"])
-	_box(chest, Vector3(0.044, 0.400, 0.020), Vector3(-0.055, 0.180, -0.202), _mat["brass"])
-	_box(chest, Vector3(0.044, 0.400, 0.020), Vector3(0.055, 0.180, -0.202), _mat["brass"])
-	_box(chest, Vector3(0.150, 0.360, 0.018), Vector3(0.0, 0.180, 0.188), _mat["tunic_dark"])
+	_cylinder(chest, 0.068, 0.090, Vector3(0.0, 0.470, 0.0), _mat["skin"])
+	_sphere(chest, 0.098, Vector3(0.0, 0.452, 0.0), _mat["steel"], Vector3(1.14, 0.44, 1.02))
+	# A tapered breastplate (wide at the shoulders, pinched at the waist) reads
+	# as an armoured torso rather than a ball glued onto the chest capsule.
+	_sphere(chest, 0.166, Vector3(0.0, 0.275, -0.006), _mat["steel"], Vector3(1.0, 1.30, 0.90))
+	_box(chest, Vector3(0.026, 0.310, 0.026), Vector3(0.0, 0.278, -0.150), _mat["brass"])
+	_box(chest, Vector3(0.250, 0.022, 0.026), Vector3(0.0, 0.385, -0.132), _mat["brass"])
+	_box(chest, Vector3(0.140, 0.430, 0.018), Vector3(0.0, 0.190, -0.160), _mat["tunic"])
+	_box(chest, Vector3(0.042, 0.430, 0.020), Vector3(-0.052, 0.190, -0.164), _mat["brass"])
+	_box(chest, Vector3(0.042, 0.430, 0.020), Vector3(0.052, 0.190, -0.164), _mat["brass"])
+	_box(chest, Vector3(0.150, 0.380, 0.018), Vector3(0.0, 0.190, 0.150), _mat["tunic_dark"])
 
 	for i in 3:
 		var step := float(i)
-		var width := 0.270 - 0.020 * step
+		var width := 0.265 - 0.020 * step
 		var y := -0.020 - 0.055 * step
 		var z := 0.100 + 0.006 * step
-		_box(hips, Vector3(width, 0.070, 0.020), Vector3(0.0, y, -z), _mat["steel"], Vector3(0.18, 0.0, 0.0))
-		_box(hips, Vector3(width, 0.070, 0.020), Vector3(0.0, y, z), _mat["steel"], Vector3(-0.18, 0.0, 0.0))
+		_box(hips, Vector3(width, 0.066, 0.020), Vector3(0.0, y, -z), _mat["steel"], Vector3(0.18, 0.0, 0.0))
+		_box(hips, Vector3(width, 0.066, 0.020), Vector3(0.0, y, z), _mat["steel"], Vector3(-0.18, 0.0, 0.0))
 	_box(hips, Vector3(0.300, 0.045, 0.210), Vector3(0.0, 0.055, 0.0), _mat["leather"])
 	_box(hips, Vector3(0.060, 0.060, 0.022), Vector3(0.0, 0.055, -0.112), _mat["brass"])
 	_box(hips, Vector3(0.085, 0.105, 0.060), Vector3(-0.165, -0.020, -0.070), _mat["leather"], Vector3(0.0, 0.28, 0.0))
 	_box(hips, Vector3(0.070, 0.082, 0.052), Vector3(0.168, -0.018, 0.060), _mat["leather_dark"], Vector3(0.0, -0.30, 0.0))
-	_box(hips, Vector3(0.045, 0.360, 0.028), Vector3(-0.165, 0.045, 0.155), _mat["leather_dark"], Vector3(0.20, 0.0, 0.34))
-	_box(hips, Vector3(0.058, 0.030, 0.038), Vector3(-0.165, 0.215, 0.155), _mat["brass"], Vector3(0.20, 0.0, 0.34))
+	_box(hips, Vector3(0.045, 0.330, 0.028), Vector3(-0.165, 0.070, 0.155), _mat["leather_dark"], Vector3(0.20, 0.0, 0.34))
+	_box(hips, Vector3(0.058, 0.030, 0.038), Vector3(-0.165, 0.220, 0.155), _mat["brass"], Vector3(0.20, 0.0, 0.34))
 
 	if _head != null:
 		var helm := _group(_head, "sword")
 		_sphere(helm, 0.208, Vector3(0.0, 0.285, 0.012), _mat["steel"], Vector3(1.02, 0.72, 1.02))
 		_box(helm, Vector3(0.034, 0.130, 0.030), Vector3(0.0, 0.232, -0.196), _mat["steel"])
-		_box(helm, Vector3(0.360, 0.028, 0.340), Vector3(0.0, 0.328, 0.010), _mat["brass"])
-		_box(helm, Vector3(0.100, 0.200, 0.060), Vector3(0.0, 0.380, 0.190), _mat["cape"], Vector3(-0.35, 0.0, 0.0))
-		_sphere(helm, 0.026, Vector3(0.0, 0.336, -0.196), _mat["accent"], Vector3(1.0, 1.0, 0.6))
+		_box(helm, Vector3(0.350, 0.022, 0.330), Vector3(0.0, 0.328, 0.010), _mat["brass"])
+		_box(helm, Vector3(0.096, 0.170, 0.040), Vector3(0.0, 0.320, -0.206), _mat["steel"], Vector3(0.18, 0.0, 0.0))
+		# Swept horsehair crest instead of a blocky slab.
+		_sphere(helm, 0.066, Vector3(0.0, 0.455, 0.045), _mat["cape"], Vector3(0.50, 0.85, 2.10))
+		_box(helm, Vector3(0.030, 0.150, 0.026), Vector3(0.0, 0.380, 0.170), _mat["cape"], Vector3(-0.42, 0.0, 0.0))
+		_sphere(helm, 0.025, Vector3(0.0, 0.336, -0.198), _mat["accent"], Vector3(1.0, 0.9, 0.6))
 
 	for shoulder in [_left_shoulder, _right_shoulder]:
 		if shoulder == null:
 			continue
 		var arm := _group(shoulder, "sword")
-		_sphere(arm, 0.112, Vector3(0.0, 0.012, 0.0), _mat["steel"], Vector3(1.10, 0.62, 1.05))
-		_sphere(arm, 0.028, Vector3(0.0, 0.062, -0.020), _mat["brass"], Vector3(1.0, 0.7, 1.0))
-		_cylinder(arm, 0.069, 0.145, Vector3(0.0, -0.085, 0.0), _mat["tunic"], Vector3.ZERO, 0.062)
-		_cylinder(arm, 0.072, 0.026, Vector3(0.0, -0.020, 0.0), _mat["steel"], Vector3.ZERO, 0.076)
+		_sphere(arm, 0.086, Vector3(0.0, 0.008, 0.0), _mat["steel"], Vector3(1.16, 0.58, 1.02))
+		_sphere(arm, 0.022, Vector3(0.0, 0.056, -0.020), _mat["brass"], Vector3(1.0, 0.7, 1.0))
+		_cylinder(arm, 0.060, 0.205, Vector3(0.0, -0.130, 0.0), _mat["tunic"], Vector3.ZERO, 0.052)
+		_cylinder(arm, 0.076, 0.024, Vector3(0.0, -0.028, 0.0), _mat["steel"], Vector3.ZERO, 0.084)
 
 	for elbow in [_left_elbow, _right_elbow]:
 		if elbow == null:
 			continue
 		var arm := _group(elbow, "sword")
-		_cylinder(arm, 0.063, 0.130, Vector3(0.0, -0.112, 0.0), _mat["steel"], Vector3.ZERO, 0.058)
-		_cylinder(arm, 0.068, 0.020, Vector3(0.0, -0.052, 0.0), _mat["brass"])
-		_cylinder(arm, 0.066, 0.018, Vector3(0.0, -0.174, 0.0), _mat["brass"])
-		_box(arm, Vector3(0.045, 0.100, 0.014), Vector3(0.0, -0.112, -0.061), _mat["steel"])
+		_cylinder(arm, 0.052, 0.205, Vector3(0.0, -0.145, 0.0), _mat["steel"], Vector3.ZERO, 0.056)
+		_cylinder(arm, 0.060, 0.020, Vector3(0.0, -0.055, 0.0), _mat["brass"])
+		_cylinder(arm, 0.060, 0.018, Vector3(0.0, -0.238, 0.0), _mat["brass"], Vector3.ZERO, 0.056)
+		_box(arm, Vector3(0.040, 0.150, 0.014), Vector3(0.0, -0.145, -0.054), _mat["steel"])
 
 	for knee in [_left_knee, _right_knee]:
 		if knee == null:
 			continue
 		var leg := _group(knee, "sword")
-		_sphere(leg, 0.072, Vector3(0.0, 0.0, -0.052), _mat["steel"], Vector3(1.0, 0.82, 0.48))
-		_sphere(leg, 0.024, Vector3(0.0, 0.0, -0.090), _mat["brass"], Vector3(1.0, 1.0, 0.45))
-		_cylinder(leg, 0.077, 0.200, Vector3(0.0, -0.155, 0.0), _mat["steel"], Vector3.ZERO, 0.070)
-		_box(leg, Vector3(0.085, 0.140, 0.020), Vector3(0.0, -0.160, -0.074), _mat["brass"])
+		_sphere(leg, 0.066, Vector3(0.0, 0.0, -0.050), _mat["steel"], Vector3(1.0, 0.85, 0.50))
+		_sphere(leg, 0.022, Vector3(0.0, 0.0, -0.088), _mat["brass"], Vector3(1.0, 1.0, 0.45))
+		_cylinder(leg, 0.066, 0.290, Vector3(0.0, -0.200, 0.0), _mat["steel"], Vector3.ZERO, 0.058)
+		_box(leg, Vector3(0.072, 0.190, 0.020), Vector3(0.0, -0.200, -0.064), _mat["brass"])
 
 	for foot in [_left_foot, _right_foot]:
 		if foot == null:
 			continue
 		var boot := _group(foot, "sword")
-		_box(boot, Vector3(0.140, 0.020, 0.230), Vector3(0.0, -0.046, -0.036), _mat["leather_dark"])
-		_sphere(boot, 0.070, Vector3(0.0, -0.028, -0.112), _mat["steel"], Vector3(1.0, 0.58, 0.92))
-		_box(boot, Vector3(0.122, 0.015, 0.030), Vector3(0.0, 0.006, -0.052), _mat["brass"])
+		_box(boot, Vector3(0.146, 0.020, 0.238), Vector3(0.0, -0.048, -0.038), _mat["leather_dark"])
+		_sphere(boot, 0.072, Vector3(0.0, -0.030, -0.118), _mat["steel"], Vector3(1.0, 0.58, 0.92))
+		_box(boot, Vector3(0.126, 0.016, 0.030), Vector3(0.0, 0.007, -0.054), _mat["brass"])
 
 ## Hunter: green hood and cloak, crossed leather harness, quiver and wrapped boots.
 func _build_hunter() -> void:
 	var chest := _group(_upper, "bow")
 	var hips := _group(_body, "bow")
 
-	_cylinder(chest, 0.067, 0.085, Vector3(0.0, 0.435, 0.0), _mat["skin"])
-	_cylinder(chest, 0.090, 0.040, Vector3(0.0, 0.452, 0.0), _mat["cream"])
-	_box(chest, Vector3(0.055, 0.440, 0.016), Vector3(0.0, 0.255, -0.182), _mat["leather"], Vector3(0.0, 0.0, 0.62))
-	_box(chest, Vector3(0.055, 0.420, 0.016), Vector3(0.0, 0.255, -0.182), _mat["leather_dark"], Vector3(0.0, 0.0, -0.62))
-	_box(chest, Vector3(0.070, 0.060, 0.022), Vector3(0.0, 0.250, -0.196), _mat["brass"])
-	_box(chest, Vector3(0.240, 0.140, 0.018), Vector3(0.0, 0.120, -0.196), _mat["tunic"])
+	_cylinder(chest, 0.066, 0.085, Vector3(0.0, 0.470, 0.0), _mat["skin"])
+	_cylinder(chest, 0.150, 0.100, Vector3(0.0, 0.442, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.092)
+	# Fitted leather jerkin with the tunic showing at the hem.
+	_sphere(chest, 0.162, Vector3(0.0, 0.262, -0.004), _mat["leather_dark"], Vector3(1.0, 1.30, 0.90))
+	_box(chest, Vector3(0.052, 0.430, 0.016), Vector3(0.0, 0.262, -0.150), _mat["leather"], Vector3(0.0, 0.0, 0.62))
+	_box(chest, Vector3(0.052, 0.410, 0.016), Vector3(0.0, 0.262, -0.150), _mat["leather"], Vector3(0.0, 0.0, -0.62))
+	_box(chest, Vector3(0.066, 0.056, 0.022), Vector3(0.0, 0.255, -0.162), _mat["brass"])
+	_box(chest, Vector3(0.230, 0.120, 0.018), Vector3(0.0, 0.105, -0.156), _mat["tunic"])
 
 	if _head != null:
 		var hood := _group(_head, "bow")
@@ -800,69 +807,69 @@ func _build_hunter() -> void:
 		_box(hood, Vector3(0.022, 0.050, 0.020), Vector3(0.200, 0.450, 0.060), _mat["accent"], Vector3(-0.25, 0.20, 0.35))
 
 	# Quiver and three arrows on the back.
-	_cylinder(hips, 0.055, 0.340, Vector3(0.165, 0.170, 0.155), _mat["leather"], Vector3(0.26, 0.0, 0.30))
+	_cylinder(hips, 0.055, 0.360, Vector3(0.155, 0.185, 0.165), _mat["leather"], Vector3(0.26, 0.0, 0.30))
 	for i in 3:
 		var offset := -0.030 + 0.030 * float(i)
-		_cylinder(hips, 0.008, 0.260, Vector3(0.145 + offset, 0.355, 0.190 + offset), _mat["cream"], Vector3(0.26, 0.0, 0.30))
-		_box(hips, Vector3(0.030, 0.050, 0.010), Vector3(0.145 + offset, 0.455, 0.190 + offset), _mat["accent"], Vector3(0.26, 0.0, 0.30))
+		_cylinder(hips, 0.008, 0.270, Vector3(0.135 + offset, 0.380, 0.200 + offset), _mat["cream"], Vector3(0.26, 0.0, 0.30))
+		_box(hips, Vector3(0.030, 0.050, 0.010), Vector3(0.135 + offset, 0.480, 0.200 + offset), _mat["accent"], Vector3(0.26, 0.0, 0.30))
 
 	_box(hips, Vector3(0.300, 0.045, 0.210), Vector3(0.0, 0.055, 0.0), _mat["leather_dark"])
 	_box(hips, Vector3(0.058, 0.058, 0.020), Vector3(0.0, 0.055, -0.112), _mat["brass"])
 	_box(hips, Vector3(0.085, 0.100, 0.060), Vector3(-0.160, -0.020, -0.070), _mat["leather"], Vector3(0.0, 0.28, 0.0))
 	_box(hips, Vector3(0.075, 0.095, 0.055), Vector3(0.165, -0.018, 0.060), _mat["leather"], Vector3(0.0, -0.30, 0.0))
-	_box(hips, Vector3(0.040, 0.160, 0.025), Vector3(-0.175, -0.040, 0.100), _mat["steel"], Vector3(0.1, 0.0, 0.25))
+	_box(hips, Vector3(0.040, 0.180, 0.025), Vector3(-0.175, -0.060, 0.100), _mat["steel"], Vector3(0.1, 0.0, 0.25))
 	_box(hips, Vector3(0.025, 0.060, 0.020), Vector3(-0.175, 0.050, 0.100), _mat["brass"], Vector3(0.1, 0.0, 0.25))
 
 	for shoulder in [_left_shoulder, _right_shoulder]:
 		if shoulder == null:
 			continue
 		var arm := _group(shoulder, "bow")
-		_sphere(arm, 0.082, Vector3(0.0, 0.0, 0.0), _mat["tunic_dark"], Vector3(1.05, 0.92, 1.05))
-		_cylinder(arm, 0.069, 0.145, Vector3(0.0, -0.085, 0.0), _mat["tunic"], Vector3.ZERO, 0.073)
-		_cylinder(arm, 0.073, 0.026, Vector3(0.0, -0.020, 0.0), _mat["leather"], Vector3.ZERO, 0.076)
+		_sphere(arm, 0.072, Vector3(0.0, 0.0, 0.0), _mat["tunic_dark"], Vector3(1.04, 0.82, 1.02))
+		_cylinder(arm, 0.058, 0.220, Vector3(0.0, -0.135, 0.0), _mat["tunic"], Vector3.ZERO, 0.054)
+		_cylinder(arm, 0.064, 0.024, Vector3(0.0, -0.024, 0.0), _mat["leather"], Vector3.ZERO, 0.066)
 
 	for elbow in [_left_elbow, _right_elbow]:
 		if elbow == null:
 			continue
 		var arm := _group(elbow, "bow")
-		_cylinder(arm, 0.063, 0.128, Vector3(0.0, -0.112, 0.0), _mat["leather"], Vector3.ZERO, 0.057)
-		_cylinder(arm, 0.067, 0.018, Vector3(0.0, -0.052, 0.0), _mat["leather_dark"])
-		_cylinder(arm, 0.066, 0.016, Vector3(0.0, -0.174, 0.0), _mat["leather_dark"])
-		_box(arm, Vector3(0.045, 0.100, 0.014), Vector3(0.0, -0.112, -0.061), _mat["leather_dark"])
+		_cylinder(arm, 0.052, 0.200, Vector3(0.0, -0.145, 0.0), _mat["leather"], Vector3.ZERO, 0.047)
+		_cylinder(arm, 0.058, 0.018, Vector3(0.0, -0.056, 0.0), _mat["leather_dark"])
+		_cylinder(arm, 0.056, 0.016, Vector3(0.0, -0.238, 0.0), _mat["leather_dark"])
+		_box(arm, Vector3(0.040, 0.150, 0.014), Vector3(0.0, -0.145, -0.052), _mat["leather_dark"])
 
 	for knee in [_left_knee, _right_knee]:
 		if knee == null:
 			continue
 		var leg := _group(knee, "bow")
-		_cylinder(leg, 0.074, 0.180, Vector3(0.0, -0.150, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.068)
-		_box(leg, Vector3(0.132, 0.030, 0.190), Vector3(0.0, -0.100, 0.0), _mat["leather"], Vector3(0.0, 0.0, 0.0))
-		_sphere(leg, 0.070, Vector3(0.0, 0.0, -0.052), _mat["leather"], Vector3(1.0, 0.78, 0.52))
+		_cylinder(leg, 0.063, 0.260, Vector3(0.0, -0.200, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.056)
+		_box(leg, Vector3(0.124, 0.028, 0.172), Vector3(0.0, -0.055, 0.0), _mat["leather"])
+		_sphere(leg, 0.062, Vector3(0.0, -0.004, -0.052), _mat["leather"], Vector3(1.0, 0.78, 0.52))
 
 	for foot in [_left_foot, _right_foot]:
 		if foot == null:
 			continue
 		var boot := _group(foot, "bow")
-		_box(boot, Vector3(0.136, 0.020, 0.228), Vector3(0.0, -0.046, -0.036), _mat["leather_dark"])
-		_sphere(boot, 0.068, Vector3(0.0, -0.028, -0.112), _mat["boot"], Vector3(1.0, 0.58, 0.92))
-		_box(boot, Vector3(0.140, 0.016, 0.040), Vector3(0.0, 0.006, -0.052), _mat["leather"])
+		_box(boot, Vector3(0.142, 0.020, 0.236), Vector3(0.0, -0.048, -0.038), _mat["leather_dark"])
+		_sphere(boot, 0.070, Vector3(0.0, -0.030, -0.118), _mat["boot"], Vector3(1.0, 0.58, 0.92))
+		_box(boot, Vector3(0.146, 0.016, 0.040), Vector3(0.0, 0.007, -0.054), _mat["leather"])
 
 ## Wizard: indigo robe, long sleeves, silver beard, and a tall pointed hat.
 func _build_wizard() -> void:
 	var chest := _group(_upper, "staff")
 	var hips := _group(_body, "staff")
 
-	_cylinder(chest, 0.069, 0.090, Vector3(0.0, 0.435, 0.0), _mat["skin"])
-	_sphere(chest, 0.196, Vector3(0.0, 0.265, -0.008), _mat["tunic"], Vector3(1.0, 1.0, 0.95))
-	_box(chest, Vector3(0.050, 0.200, 0.018), Vector3(-0.060, 0.360, -0.183), _mat["cream"], Vector3(0.0, 0.0, 0.50))
-	_box(chest, Vector3(0.050, 0.200, 0.018), Vector3(0.060, 0.360, -0.183), _mat["cream"], Vector3(0.0, 0.0, -0.50))
+	_cylinder(chest, 0.068, 0.090, Vector3(0.0, 0.470, 0.0), _mat["skin"])
+	_sphere(chest, 0.166, Vector3(0.0, 0.272, -0.006), _mat["tunic"], Vector3(1.0, 1.30, 0.92))
+	_box(chest, Vector3(0.048, 0.240, 0.018), Vector3(-0.058, 0.352, -0.150), _mat["cream"], Vector3(0.0, 0.0, 0.50))
+	_box(chest, Vector3(0.048, 0.240, 0.018), Vector3(0.058, 0.352, -0.150), _mat["cream"], Vector3(0.0, 0.0, -0.50))
 	for i in 3:
-		var y := 0.120 + 0.070 * float(i)
-		_sphere(chest, 0.016, Vector3(-0.120 + 0.030 * float(i), y, -0.178), _mat["accent"], Vector3(1.0, 1.0, 0.5))
-		_sphere(chest, 0.012, Vector3(0.135 - 0.028 * float(i), y + 0.030, -0.178), _mat["brass"], Vector3(1.0, 1.0, 0.5))
+		var y := 0.125 + 0.072 * float(i)
+		_sphere(chest, 0.014, Vector3(-0.072 + 0.018 * float(i), y, -0.146), _mat["accent"], Vector3(1.0, 1.0, 0.5))
+		_sphere(chest, 0.011, Vector3(0.080 - 0.016 * float(i), y + 0.030, -0.146), _mat["brass"], Vector3(1.0, 1.0, 0.5))
 
-	_cylinder(hips, 0.290, 0.600, Vector3(0.0, -0.270, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.155)
-	_cylinder(hips, 0.300, 0.038, Vector3(0.0, -0.010, 0.0), _mat["brass"], Vector3.ZERO, 0.160)
-	_box(hips, Vector3(0.055, 0.520, 0.020), Vector3(0.0, -0.265, -0.238), _mat["accent"], Vector3(0.12, 0.0, 0.0))
+	_cylinder(hips, 0.275, 0.680, Vector3(0.0, -0.285, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.156)
+	_cylinder(hips, 0.190, 0.044, Vector3(0.0, -0.005, 0.0), _mat["brass"], Vector3.ZERO, 0.172)
+	_box(hips, Vector3(0.055, 0.600, 0.020), Vector3(0.0, -0.280, -0.228), _mat["accent"], Vector3(0.12, 0.0, 0.0))
 	_box(hips, Vector3(0.230, 0.040, 0.060), Vector3(0.0, 0.055, -0.100), _mat["leather"])
 	_box(hips, Vector3(0.065, 0.070, 0.030), Vector3(0.0, 0.040, -0.132), _mat["brass"])
 	_box(hips, Vector3(0.075, 0.100, 0.055), Vector3(-0.170, -0.020, -0.050), _mat["leather"], Vector3(0.0, 0.28, 0.0))
@@ -873,7 +880,7 @@ func _build_wizard() -> void:
 		_cylinder(hat, 0.140, 0.460, Vector3(0.0, 0.565, 0.015), _mat["tunic"], Vector3.ZERO, 0.012)
 		_cylinder(hat, 0.148, 0.048, Vector3(0.0, 0.368, 0.010), _mat["brass"], Vector3.ZERO, 0.144)
 		_sphere(hat, 0.026, Vector3(0.0, 0.372, -0.146), _mat["accent"], Vector3(1.0, 1.0, 0.5))
-		_sphere(hat, 0.094, Vector3(0.0, 0.030, -0.150), _mat["hair_light"], Vector3(0.92, 1.40, 0.55))
+		_sphere(hat, 0.098, Vector3(0.0, 0.020, -0.150), _mat["hair_light"], Vector3(0.98, 1.55, 0.58))
 		_box(hat, Vector3(0.130, 0.028, 0.030), Vector3(0.0, 0.100, -0.192), _mat["hair_light"])
 		_box(hat, Vector3(0.030, 0.090, 0.030), Vector3(-0.098, 0.060, -0.176), _mat["hair_light"], Vector3(0.0, 0.0, 0.18))
 		_box(hat, Vector3(0.030, 0.090, 0.030), Vector3(0.098, 0.060, -0.176), _mat["hair_light"], Vector3(0.0, 0.0, -0.18))
@@ -882,23 +889,23 @@ func _build_wizard() -> void:
 		if shoulder == null:
 			continue
 		var arm := _group(shoulder, "staff")
-		_sphere(arm, 0.084, Vector3(0.0, 0.0, 0.0), _mat["tunic"], Vector3(1.05, 0.92, 1.05))
-		_cylinder(arm, 0.072, 0.145, Vector3(0.0, -0.085, 0.0), _mat["tunic"], Vector3.ZERO, 0.080)
+		_sphere(arm, 0.074, Vector3(0.0, 0.0, 0.0), _mat["tunic"], Vector3(1.04, 0.84, 1.02))
+		_cylinder(arm, 0.060, 0.220, Vector3(0.0, -0.135, 0.0), _mat["tunic"], Vector3.ZERO, 0.064)
 
 	for elbow in [_left_elbow, _right_elbow]:
 		if elbow == null:
 			continue
 		var arm := _group(elbow, "staff")
-		_cylinder(arm, 0.105, 0.200, Vector3(0.0, -0.112, 0.0), _mat["tunic"], Vector3.ZERO, 0.056)
-		_cylinder(arm, 0.100, 0.024, Vector3(0.0, -0.208, 0.0), _mat["brass"], Vector3.ZERO, 0.092)
-		_box(arm, Vector3(0.045, 0.090, 0.014), Vector3(0.0, -0.120, -0.100), _mat["accent"])
+		_cylinder(arm, 0.086, 0.230, Vector3(0.0, -0.150, 0.0), _mat["tunic"], Vector3.ZERO, 0.050)
+		_cylinder(arm, 0.088, 0.024, Vector3(0.0, -0.244, 0.0), _mat["brass"], Vector3.ZERO, 0.078)
+		_box(arm, Vector3(0.040, 0.140, 0.014), Vector3(0.0, -0.155, -0.084), _mat["accent"])
 
 	for knee in [_left_knee, _right_knee]:
 		if knee == null:
 			continue
 		var leg := _group(knee, "staff")
-		_cylinder(leg, 0.072, 0.170, Vector3(0.0, -0.155, 0.0), _mat["boot"], Vector3.ZERO, 0.064)
-		_box(leg, Vector3(0.030, 0.060, 0.030), Vector3(0.0, -0.020, -0.060), _mat["brass"])
+		_cylinder(leg, 0.062, 0.250, Vector3(0.0, -0.205, 0.0), _mat["boot"], Vector3.ZERO, 0.056)
+		_box(leg, Vector3(0.030, 0.060, 0.030), Vector3(0.0, -0.040, -0.056), _mat["brass"])
 
 	for foot in [_left_foot, _right_foot]:
 		if foot == null:
@@ -913,12 +920,13 @@ func _build_rogue() -> void:
 	var chest := _group(_upper, "dagger")
 	var hips := _group(_body, "dagger")
 
-	_cylinder(chest, 0.072, 0.090, Vector3(0.0, 0.435, 0.0), _mat["cloth"])
-	_sphere(chest, 0.150, Vector3(0.0, 0.420, 0.000), _mat["cloth"], Vector3(1.25, 0.55, 1.15))
-	_box(chest, Vector3(0.050, 0.400, 0.016), Vector3(0.0, 0.260, -0.186), _mat["leather"], Vector3(0.0, 0.0, 0.66))
-	_box(chest, Vector3(0.050, 0.400, 0.016), Vector3(0.0, 0.260, -0.186), _mat["leather_dark"], Vector3(0.0, 0.0, -0.66))
-	_box(chest, Vector3(0.060, 0.070, 0.022), Vector3(0.0, 0.250, -0.198), _mat["steel"])
-	_box(chest, Vector3(0.220, 0.120, 0.016), Vector3(0.0, 0.120, -0.194), _mat["tunic_dark"])
+	_cylinder(chest, 0.068, 0.090, Vector3(0.0, 0.470, 0.0), _mat["cloth"])
+	_sphere(chest, 0.140, Vector3(0.0, 0.445, 0.000), _mat["cloth"], Vector3(1.05, 0.50, 1.00))
+	_sphere(chest, 0.160, Vector3(0.0, 0.262, -0.004), _mat["tunic_dark"], Vector3(1.0, 1.30, 0.90))
+	_box(chest, Vector3(0.048, 0.420, 0.016), Vector3(0.0, 0.262, -0.156), _mat["leather"], Vector3(0.0, 0.0, 0.66))
+	_box(chest, Vector3(0.048, 0.400, 0.016), Vector3(0.0, 0.262, -0.156), _mat["leather_dark"], Vector3(0.0, 0.0, -0.66))
+	_box(chest, Vector3(0.058, 0.068, 0.022), Vector3(0.0, 0.250, -0.168), _mat["steel"])
+	_box(chest, Vector3(0.220, 0.120, 0.016), Vector3(0.0, 0.110, -0.152), _mat["tunic_dark"])
 
 	if _head != null:
 		var hood := _group(_head, "dagger")
@@ -941,26 +949,26 @@ func _build_rogue() -> void:
 		if shoulder == null:
 			continue
 		var arm := _group(shoulder, "dagger")
-		_sphere(arm, 0.086, Vector3(0.0, 0.0, 0.0), _mat["tunic_dark"], Vector3(1.10, 0.78, 1.05))
-		_cylinder(arm, 0.066, 0.140, Vector3(0.0, -0.085, 0.0), _mat["tunic"], Vector3.ZERO, 0.060)
-		_box(arm, Vector3(0.120, 0.020, 0.120), Vector3(0.0, 0.045, 0.0), _mat["leather"], Vector3(0.0, 0.0, 0.10))
+		_sphere(arm, 0.072, Vector3(0.0, 0.004, 0.0), _mat["tunic_dark"], Vector3(1.06, 0.74, 1.00))
+		_cylinder(arm, 0.056, 0.220, Vector3(0.0, -0.135, 0.0), _mat["tunic"], Vector3.ZERO, 0.052)
+		_box(arm, Vector3(0.108, 0.020, 0.108), Vector3(0.0, 0.052, 0.0), _mat["leather"], Vector3(0.0, 0.0, 0.10))
 
 	for elbow in [_left_elbow, _right_elbow]:
 		if elbow == null:
 			continue
 		var arm := _group(elbow, "dagger")
-		_cylinder(arm, 0.061, 0.126, Vector3(0.0, -0.112, 0.0), _mat["cloth"], Vector3.ZERO, 0.056)
+		_cylinder(arm, 0.050, 0.200, Vector3(0.0, -0.145, 0.0), _mat["cloth"], Vector3.ZERO, 0.045)
 		for i in 3:
-			_cylinder(arm, 0.064, 0.012, Vector3(0.0, -0.070 - 0.035 * float(i), 0.0), _mat["leather_dark"])
-		_box(arm, Vector3(0.042, 0.080, 0.012), Vector3(0.0, -0.125, -0.060), _mat["leather"])
+			_cylinder(arm, 0.054, 0.012, Vector3(0.0, -0.075 - 0.060 * float(i), 0.0), _mat["leather_dark"])
+		_box(arm, Vector3(0.036, 0.120, 0.012), Vector3(0.0, -0.150, -0.050), _mat["leather"])
 
 	for knee in [_left_knee, _right_knee]:
 		if knee == null:
 			continue
 		var leg := _group(knee, "dagger")
-		_cylinder(leg, 0.072, 0.170, Vector3(0.0, -0.155, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.065)
-		_sphere(leg, 0.068, Vector3(0.0, 0.0, -0.050), _mat["leather"], Vector3(1.0, 0.72, 0.50))
-		_box(leg, Vector3(0.120, 0.022, 0.160), Vector3(0.0, -0.100, 0.0), _mat["leather"], Vector3(0.10, 0.0, 0.0))
+		_cylinder(leg, 0.060, 0.250, Vector3(0.0, -0.200, 0.0), _mat["leather_dark"], Vector3.ZERO, 0.052)
+		_sphere(leg, 0.060, Vector3(0.0, -0.004, -0.050), _mat["leather"], Vector3(1.0, 0.74, 0.50))
+		_box(leg, Vector3(0.112, 0.022, 0.150), Vector3(0.0, -0.055, 0.0), _mat["leather"], Vector3(0.10, 0.0, 0.0))
 
 	for foot in [_left_foot, _right_foot]:
 		if foot == null:
@@ -975,19 +983,19 @@ func _build_kitsune() -> void:
 	var chest := _group(_upper, "kitsune")
 	var hips := _group(_body, "kitsune")
 
-	_cylinder(chest, 0.069, 0.088, Vector3(0.0, 0.435, 0.0), _mat["skin"])
-	_sphere(chest, 0.194, Vector3(0.0, 0.267, -0.008), _mat["tunic"], Vector3(1.0, 1.0, 0.95))
-	_box(chest, Vector3(0.060, 0.240, 0.020), Vector3(-0.070, 0.345, -0.180), _mat["cape"], Vector3(0.0, 0.0, 0.55))
-	_box(chest, Vector3(0.060, 0.240, 0.020), Vector3(0.070, 0.345, -0.180), _mat["cape"], Vector3(0.0, 0.0, -0.55))
-	_box(chest, Vector3(0.022, 0.240, 0.024), Vector3(0.0, 0.340, -0.186), _mat["brass"], Vector3(0.0, 0.0, 0.0))
-	_box(chest, Vector3(0.200, 0.080, 0.018), Vector3(0.0, 0.140, -0.190), _mat["tunic_light"])
+	_cylinder(chest, 0.068, 0.088, Vector3(0.0, 0.470, 0.0), _mat["skin"])
+	_sphere(chest, 0.166, Vector3(0.0, 0.272, -0.006), _mat["tunic"], Vector3(1.0, 1.30, 0.92))
+	_box(chest, Vector3(0.056, 0.240, 0.020), Vector3(-0.066, 0.348, -0.150), _mat["cape"], Vector3(0.0, 0.0, 0.55))
+	_box(chest, Vector3(0.056, 0.240, 0.020), Vector3(0.066, 0.348, -0.150), _mat["cape"], Vector3(0.0, 0.0, -0.55))
+	_box(chest, Vector3(0.022, 0.240, 0.024), Vector3(0.0, 0.344, -0.156), _mat["brass"], Vector3(0.0, 0.0, 0.0))
+	_box(chest, Vector3(0.200, 0.080, 0.018), Vector3(0.0, 0.132, -0.154), _mat["tunic_light"])
 
 	_box(hips, Vector3(0.310, 0.100, 0.220), Vector3(0.0, 0.040, 0.0), _mat["cape"])
 	_box(hips, Vector3(0.330, 0.030, 0.230), Vector3(0.0, 0.098, 0.0), _mat["brass"])
 	_box(hips, Vector3(0.090, 0.055, 0.030), Vector3(0.0, 0.045, -0.126), _mat["brass"])
-	_cylinder(hips, 0.245, 0.340, Vector3(0.0, -0.160, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.150)
-	_box(hips, Vector3(0.045, 0.300, 0.020), Vector3(-0.080, -0.155, -0.214), _mat["cape"], Vector3(0.10, 0.0, 0.06))
-	_box(hips, Vector3(0.045, 0.300, 0.020), Vector3(0.080, -0.155, -0.214), _mat["cape"], Vector3(0.10, 0.0, -0.06))
+	_cylinder(hips, 0.235, 0.420, Vector3(0.0, -0.200, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.152)
+	_box(hips, Vector3(0.045, 0.380, 0.020), Vector3(-0.080, -0.195, -0.206), _mat["cape"], Vector3(0.10, 0.0, 0.06))
+	_box(hips, Vector3(0.045, 0.380, 0.020), Vector3(0.080, -0.195, -0.206), _mat["cape"], Vector3(0.10, 0.0, -0.06))
 
 	# Gold fox charm at the hip.
 	_sphere(hips, 0.058, Vector3(0.175, -0.020, -0.095), _mat["cream"], Vector3(0.90, 1.10, 0.36))
@@ -1014,24 +1022,24 @@ func _build_kitsune() -> void:
 		if shoulder == null:
 			continue
 		var arm := _group(shoulder, "kitsune")
-		_sphere(arm, 0.084, Vector3(0.0, 0.0, 0.0), _mat["tunic"], Vector3(1.08, 0.90, 1.05))
-		_cylinder(arm, 0.073, 0.145, Vector3(0.0, -0.085, 0.0), _mat["tunic"], Vector3.ZERO, 0.078)
-		_cylinder(arm, 0.078, 0.026, Vector3(0.0, -0.020, 0.0), _mat["cape"], Vector3.ZERO, 0.080)
+		_sphere(arm, 0.074, Vector3(0.0, 0.004, 0.0), _mat["tunic"], Vector3(1.04, 0.80, 1.00))
+		_cylinder(arm, 0.062, 0.220, Vector3(0.0, -0.135, 0.0), _mat["tunic"], Vector3.ZERO, 0.068)
+		_cylinder(arm, 0.070, 0.024, Vector3(0.0, -0.026, 0.0), _mat["cape"], Vector3.ZERO, 0.074)
 
 	for elbow in [_left_elbow, _right_elbow]:
 		if elbow == null:
 			continue
 		var arm := _group(elbow, "kitsune")
-		_cylinder(arm, 0.102, 0.190, Vector3(0.0, -0.112, 0.0), _mat["tunic"], Vector3.ZERO, 0.058)
-		_cylinder(arm, 0.096, 0.026, Vector3(0.0, -0.199, 0.0), _mat["cape"], Vector3.ZERO, 0.090)
-		_box(arm, Vector3(0.040, 0.080, 0.014), Vector3(0.0, -0.120, -0.098), _mat["brass"])
+		_cylinder(arm, 0.086, 0.230, Vector3(0.0, -0.150, 0.0), _mat["tunic"], Vector3.ZERO, 0.050)
+		_cylinder(arm, 0.086, 0.026, Vector3(0.0, -0.242, 0.0), _mat["cape"], Vector3.ZERO, 0.076)
+		_box(arm, Vector3(0.038, 0.130, 0.014), Vector3(0.0, -0.155, -0.082), _mat["brass"])
 
 	for knee in [_left_knee, _right_knee]:
 		if knee == null:
 			continue
 		var leg := _group(knee, "kitsune")
-		_cylinder(leg, 0.070, 0.160, Vector3(0.0, -0.155, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.062)
-		_box(leg, Vector3(0.040, 0.020, 0.030), Vector3(0.0, -0.020, -0.062), _mat["cape"])
+		_cylinder(leg, 0.060, 0.250, Vector3(0.0, -0.200, 0.0), _mat["tunic_dark"], Vector3.ZERO, 0.054)
+		_box(leg, Vector3(0.038, 0.020, 0.028), Vector3(0.0, -0.040, -0.056), _mat["cape"])
 
 	for foot in [_left_foot, _right_foot]:
 		if foot == null:

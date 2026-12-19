@@ -55,6 +55,15 @@ var _sky_mat: ProceduralSkyMaterial
 var _sky_top_base := Color(0.18, 0.34, 0.66, 1.0)
 var _sky_horizon_base := Color(0.99, 0.74, 0.47, 1.0)
 var _sky_ground_horizon_base := Color(0.84, 0.62, 0.4, 1.0)
+var _sky_shader: ShaderMaterial
+var _sky_sh_top := Color(0.14, 0.38, 0.76, 1.0)
+var _sky_sh_horizon := Color(0.80, 0.88, 0.86, 1.0)
+var _sky_sh_cloud := Color(0.99, 0.98, 0.96, 1.0)
+var _sky_sh_cloud_shadow := Color(0.56, 0.63, 0.76, 1.0)
+var _sky_sh_cover := 0.46
+var _sky_sh_stars := 0.0
+var _sky_sh_aurora := 0.0
+var _sky_sh_glow := 0.85
 
 var _motes: MultiMesh
 var _mote_positions: Array[Vector3] = []
@@ -121,6 +130,24 @@ func _resolve_environment() -> void:
 			_sky_top_base = _sky_mat.sky_top_color
 			_sky_horizon_base = _sky_mat.sky_horizon_color
 			_sky_ground_horizon_base = _sky_mat.ground_horizon_color
+		elif _env.sky != null and _env.sky.sky_material is ShaderMaterial:
+			var sm := _env.sky.sky_material as ShaderMaterial
+			if sm.shader != null and str(sm.shader.resource_path).ends_with("regional_sky.gdshader"):
+				_sky_shader = sm
+				_sky_sh_top = _color_param(sm, "sky_top", _sky_sh_top)
+				_sky_sh_horizon = _color_param(sm, "sky_horizon", _sky_sh_horizon)
+				_sky_sh_cloud = _color_param(sm, "cloud_color", _sky_sh_cloud)
+				_sky_sh_cloud_shadow = _color_param(sm, "cloud_shadow", _sky_sh_cloud_shadow)
+				_sky_sh_cover = float(sm.get_shader_parameter("cloud_cover")) if sm.get_shader_parameter("cloud_cover") != null else _sky_sh_cover
+				_sky_sh_stars = float(sm.get_shader_parameter("star_strength")) if sm.get_shader_parameter("star_strength") != null else 0.0
+				_sky_sh_aurora = float(sm.get_shader_parameter("aurora_strength")) if sm.get_shader_parameter("aurora_strength") != null else 0.0
+				_sky_sh_glow = float(sm.get_shader_parameter("sun_glow")) if sm.get_shader_parameter("sun_glow") != null else 0.85
+
+func _color_param(material: ShaderMaterial, key: String, fallback: Color) -> Color:
+	var v: Variant = material.get_shader_parameter(key)
+	if v is Color:
+		return v as Color
+	return fallback
 
 ## True while the environment we captured is the one actually rendering. When
 ## the dungeon swaps in its own darkness, the director goes quiet so it never
@@ -308,6 +335,16 @@ func _breathe_environment() -> void:
 		_sky_mat.sky_top_color = _sky_top_base.lerp(Color(0.33, 0.40, 0.52), _weather_cover * 0.78)
 		_sky_mat.sky_horizon_color = _sky_horizon_base.lerp(Color(0.68, 0.70, 0.74), _weather_cover * 0.78)
 		_sky_mat.ground_horizon_color = _sky_ground_horizon_base.lerp(Color(0.56, 0.57, 0.58), _weather_cover * 0.7)
+	if _sky_shader != null:
+		var cov := clampf(_weather_cover, 0.0, 1.0)
+		_sky_shader.set_shader_parameter("sky_top", _sky_sh_top.lerp(Color(0.20, 0.23, 0.30), cov * 0.8))
+		_sky_shader.set_shader_parameter("sky_horizon", _sky_sh_horizon.lerp(Color(0.55, 0.58, 0.63), cov * 0.8))
+		_sky_shader.set_shader_parameter("cloud_cover", clampf(_sky_sh_cover + (1.0 - _sky_sh_cover) * cov * 0.9 + _weather_rain * 0.15, 0.0, 0.98))
+		_sky_shader.set_shader_parameter("cloud_color", _sky_sh_cloud.lerp(Color(0.56, 0.60, 0.66), cov * 0.75))
+		_sky_shader.set_shader_parameter("cloud_shadow", _sky_sh_cloud_shadow.lerp(Color(0.22, 0.25, 0.31), cov * 0.7))
+		_sky_shader.set_shader_parameter("star_strength", _sky_sh_stars * maxf(0.0, 1.0 - cov * 1.3 - _weather_rain))
+		_sky_shader.set_shader_parameter("aurora_strength", _sky_sh_aurora * maxf(0.0, 1.0 - cov * 1.4))
+		_sky_shader.set_shader_parameter("sun_glow", _sky_sh_glow * (1.0 - 0.55 * cov))
 
 func _flicker_lights() -> void:
 	for id in _lights.keys():

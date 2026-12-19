@@ -983,6 +983,11 @@ var _last_step_index := 0
 var _was_grounded := true
 var _move_blend := 0.0
 var _idle_time := 0.0
+## Landing absorb peak (0..1), decays back to zero as the knees straighten.
+var _land_squash := 0.0
+## Smoothed yaw rate used to tip the whole body into a running turn.
+var _bank := 0.0
+var _last_yaw := 0.0
 
 var _weapon_rest := {}
 var _offhand_nodes := {}
@@ -1087,6 +1092,7 @@ func _ready() -> void:
 	_foot_drop = absf(foot_mesh.position.y) + foot_mesh.get_aabb().size.y * 0.5
 	_spawn_position = global_position
 	_spawn_rotation = rotation.y
+	_last_yaw = rotation.y
 	_combat_nodes = {
 		"sword": _sword,
 		"dagger": _dagger,
@@ -1212,7 +1218,10 @@ func _physics_process(delta: float) -> void:
 	# with real speed, so walking down a slope never puffs dust.
 	var grounded := is_on_floor()
 	if grounded and not _was_grounded and fall_speed > 2.2:
-		_spawn_landing_dust(clampf(fall_speed / 14.0, 0.3, 1.0))
+		var drop := clampf(fall_speed / 16.0, 0.35, 1.0)
+		_spawn_landing_dust(drop)
+		# A visible knee dip so a drop from a ledge or a gate feels weighted.
+		_land_squash = maxf(_land_squash, drop)
 	_was_grounded = grounded
 
 	if allow_fall_rescue and global_position.y < -5.0:
@@ -1391,7 +1400,7 @@ const BUFF_AURA_COLORS := {
 	"mend": Color(1.0, 0.75, 0.85),
 }
 
-func apply_buff(kind: String, amount: float, duration: float, label := "") -> void:
+func apply_buff(kind: String, amount: float, duration: float, label := "", silent := false) -> void:
 	match kind:
 		"power":
 			_buff_power += amount
@@ -1404,10 +1413,11 @@ func apply_buff(kind: String, amount: float, duration: float, label := "") -> vo
 		_:
 			return
 	_buff_expiry[kind] = maxf(float(_buff_expiry.get(kind, 0.0)), duration)
-	var hud := get_tree().get_first_node_in_group("hud")
-	if hud != null and hud.has_method("show_toast"):
-		var source := str(label) if not str(label).is_empty() else "Rune of %s" % kind.capitalize()
-		hud.call("show_toast", "%s surges through you!" % source, 2.6)
+	if not silent:
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud != null and hud.has_method("show_toast"):
+			var source := str(label) if not str(label).is_empty() else "Rune of %s" % kind.capitalize()
+			hud.call("show_toast", "%s surges through you!" % source, 2.6)
 	_light_buff_aura(kind)
 
 func _update_buffs(delta: float) -> void:
@@ -4188,6 +4198,11 @@ func _animate(delta: float) -> void:
 	var target_blend := clampf(horizontal_speed / maxf(walk_speed * float(style["walk"]), 0.1), 0.0, 1.15)
 	_move_blend = lerpf(_move_blend, target_blend, 1.0 - exp(-11.0 * delta))
 	_idle_time += delta
+	_land_squash = maxf(0.0, _land_squash - delta / 0.34)
+	# Yaw rate, smoothed, so a hero carving a running turn can bank into it.
+	var yaw_rate := wrapf(rotation.y - _last_yaw, -PI, PI) / maxf(delta, 0.001)
+	_last_yaw = rotation.y
+	_bank = lerpf(_bank, clampf(yaw_rate, -6.0, 6.0), 1.0 - exp(-9.0 * delta))
 
 	var amp := _move_blend
 	var body_pose := _current_body_pose(horizontal_speed)
@@ -4285,6 +4300,15 @@ func _animate(delta: float) -> void:
 	# Every school moves with its own legs: stance width, crouch, knee lift and
 	# foot attitude all differ, so the silhouette reads even at a distance.
 	_apply_class_gait(amp, run_lean, idle_weight)
+	# Landing absorb: both knees give as the boots plant, the hips sink and the
+	# shins tip forward, then the legs spring straight again over a third of a
+	# second. The foot re-level below keeps the soles flat through the dip.
+	if _land_squash > 0.0:
+		var dip := _land_squash * _land_squash
+		_left_hip.rotation.x += 0.16 * dip
+		_right_hip.rotation.x += 0.16 * dip
+		_left_knee.rotation.x -= 0.46 * dip
+		_right_knee.rotation.x -= 0.46 * dip
 	left_hip_angle = _left_hip.rotation.x
 	right_hip_angle = _right_hip.rotation.x
 	left_knee_angle = _left_knee.rotation.x
@@ -4319,10 +4343,16 @@ func _animate(delta: float) -> void:
 	_body.rotation.y = -swing * 0.050 * amp * float(body_pose["hip_yaw"])
 	_body.rotation.z = -swing * 0.032 * amp * roll * weight_shift + idle_sway * 0.006 * roll
 
+	# Sprint banking: the whole body tips into a hard turn at speed, strongest
+	# at a full sprint and gone at a standstill so it never fights idle stances.
+	var bank := clampf(_bank * 0.040, -0.22, 0.22) * clampf(amp, 0.0, 1.0) * (0.30 + 0.70 * run_lean)
+	_body.rotation.z += bank
+
 	# --- Torso ------------------------------------------------------------
 	_upper_body.position.y = breath + sin(_walk_phase * 2.0) * 0.009 * amp * bounce
 	var lean_mult := float(body_pose["lean"])
-	_upper_body.rotation.x = -0.050 * amp * lean_mult - 0.10 * run_lean * lean_mult
+	_upper_body.rotation.x = -0.050 * amp * lean_mult - 0.10 * run_lean * lean_mult \
+		- 0.15 * _land_squash * _land_squash
 	_upper_body.rotation.y = swing * 0.140 * amp * float(body_pose["twist"])
 	# The chest counter-rolls against the pelvis, keeping the shoulders square
 	# while the hips do the walking.
@@ -4340,7 +4370,8 @@ func _animate(delta: float) -> void:
 		+ sin(_walk_phase * 2.0) * 0.015 * amp * head_bob \
 		- _upper_body.rotation.x * 0.55 * stabilize
 	_head.rotation.z = -_body.rotation.z * 0.45 * stabilize + float(body_pose["head_tilt"]) * idle_weight \
-		+ sin(_idle_time * 0.9 + 0.4) * 0.02 * idle_weight * head_look
+		+ sin(_idle_time * 0.9 + 0.4) * 0.02 * idle_weight * head_look \
+		- bank * 0.35
 
 	var carry := _current_carry_pose(horizontal_speed)
 	_apply_carry_pose(carry, amp, delta, body_pose)
@@ -4488,6 +4519,89 @@ func _animate_idle_tells(idle_weight: float) -> void:
 			_left_shoulder.rotation.z += sin(t * 0.64 + 1.2) * 0.040 * w
 			_head.rotation.z += sin(t * 0.52 + 1.0) * 0.080 * w
 			_head.rotation.y += sin(t * 0.37 + 0.2) * 0.12 * w
+	_animate_idle_stance(w)
+
+## Scheduled idle flourishes over the slow breathing loop. Each class gets two
+## bell-shaped beats per cycle: an attitude beat (weapon readied, shoulder
+## rolled, stance tightened) and a watch beat (a glance over the shoulder or a
+## slow sweep), then the hero settles back. They only read at a standstill and
+## fade with idle weight, so walking never snaps.
+func _animate_idle_stance(w: float) -> void:
+	if w <= 0.05:
+		return
+	var t := _idle_time
+	var cycle := fmod(t, 8.4)
+	var beat_a := pow(sin(clampf(cycle / 2.3, 0.0, 1.0) * PI), 2.0) * w
+	var beat_b := pow(sin(clampf((cycle - 3.8) / 2.6, 0.0, 1.0) * PI), 2.0) * w
+	# A slow weight transfer under every stance, left foot to right foot, with
+	# the shoulders counter-balancing so the head stays over the hips.
+	var settle := sin(t * 0.42)
+	_body.position.x += settle * 0.009 * w
+	_body.rotation.z += settle * 0.010 * w
+	_upper_body.rotation.z -= settle * 0.014 * w
+	match equipped_weapon:
+		"sword":
+			# Beat A: squares the shoulders and lifts the blade arm to a high
+			# guard, chest proud, chin up. Beat B: a slow glance over the
+			# shield shoulder with the off hand easing out.
+			_right_shoulder.rotation.x -= 0.16 * beat_a
+			_right_shoulder.rotation.z += 0.11 * beat_a
+			_upper_body.rotation.x -= 0.036 * beat_a
+			_upper_body.rotation.y += 0.07 * beat_a
+			_head.rotation.x += 0.045 * beat_a
+			_upper_body.rotation.y += 0.17 * beat_b
+			_head.rotation.y += 0.34 * beat_b
+			_left_shoulder.rotation.z -= 0.09 * beat_b
+			_body.position.x -= 0.010 * beat_b
+		"bow":
+			# Beat A: lifts the bow and turns the torso to check the string.
+			# Beat B: sweeps the eyes across the far tree line, off hand raised.
+			_left_shoulder.rotation.x -= 0.13 * beat_a
+			_left_shoulder.rotation.z -= 0.09 * beat_a
+			_upper_body.rotation.y -= 0.11 * beat_a
+			_head.rotation.y -= 0.18 * beat_a
+			_head.rotation.x += 0.03 * beat_a
+			_upper_body.rotation.y += 0.19 * beat_b
+			_head.rotation.y += 0.32 * beat_b
+			_right_shoulder.rotation.x -= 0.15 * beat_b
+			_right_shoulder.rotation.z += 0.07 * beat_b
+		"staff":
+			# Beat A: plants the staff taller and lifts the chin as the crystal
+			# catches the light. Beat B: rolls the staff arm outward in a slow
+			# half-circle, torso and hat following.
+			_right_shoulder.rotation.x -= 0.12 * beat_a
+			_head.rotation.x += 0.055 * beat_a
+			_upper_body.rotation.z += 0.045 * beat_a
+			_right_shoulder.rotation.z += 0.20 * beat_b
+			_right_shoulder.rotation.x -= 0.07 * beat_b
+			_upper_body.rotation.y -= 0.17 * beat_b
+			_head.rotation.z += 0.07 * beat_b
+			_body.position.y += 0.010 * beat_b
+		"dagger":
+			# Beat A: a quick knife flourish at the right hip, shoulder rolling
+			# and knees dipping. Beat B: a hard glance behind the left shoulder
+			# with the off hand drifting back.
+			_right_shoulder.rotation.z += 0.20 * beat_a
+			_right_shoulder.rotation.x -= 0.15 * beat_a
+			_upper_body.rotation.z -= 0.055 * beat_a
+			_upper_body.position.y -= 0.018 * beat_a
+			_head.rotation.z -= 0.04 * beat_a
+			_upper_body.rotation.y += 0.24 * beat_b
+			_head.rotation.y += 0.42 * beat_b
+			_left_shoulder.rotation.x += 0.12 * beat_b
+			_head.rotation.z += 0.05 * beat_b
+		"kitsune":
+			# Beat A: spreads the sleeves and rolls both shoulders as if
+			# shaking off embers. Beat B: tips the head and turns, muzzle
+			# following, while the hover lifts a touch.
+			_left_shoulder.rotation.z -= 0.14 * beat_a
+			_right_shoulder.rotation.z += 0.14 * beat_a
+			_upper_body.rotation.z += 0.06 * beat_a
+			_head.rotation.x -= 0.03 * beat_a
+			_upper_body.rotation.y += 0.16 * beat_b
+			_head.rotation.y += 0.24 * beat_b
+			_head.rotation.z += 0.09 * beat_b
+			_body.position.y += 0.014 * beat_b
 
 func _current_body_pose(horizontal_speed: float) -> Dictionary:
 	var profile: Dictionary = BODY_PROFILES.get(equipped_weapon, BODY_PROFILES["sword"])

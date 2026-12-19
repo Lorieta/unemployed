@@ -60,6 +60,54 @@ const BIOMES: Array[Dictionary] = [
 		"bone": Color(0.68, 0.68, 0.64),
 		"wood": Color(0.28, 0.22, 0.16),
 	},
+	{
+		"name": "Sun Temple", "floor": Color(0.34, 0.25, 0.14), "wall": Color(0.44, 0.32, 0.17),
+		"pillar": Color(0.55, 0.4, 0.21), "accent": Color(1.0, 0.68, 0.28), "torch": Color(1.0, 0.74, 0.32),
+		"metal": Color(0.5, 0.36, 0.15), "crack": Color(0.16, 0.1, 0.05), "weft": Color(1.0, 0.62, 0.2),
+		"weft_glow": 0.9, "puddle": Color(0.22, 0.15, 0.08), "bone": Color(0.78, 0.68, 0.5), "wood": Color(0.34, 0.22, 0.1),
+	},
+	{
+		"name": "Storm Observatory", "floor": Color(0.16, 0.2, 0.3), "wall": Color(0.22, 0.28, 0.4),
+		"pillar": Color(0.3, 0.38, 0.52), "accent": Color(0.55, 0.8, 1.0), "torch": Color(0.65, 0.86, 1.0),
+		"metal": Color(0.32, 0.38, 0.5), "crack": Color(0.08, 0.1, 0.16), "weft": Color(0.55, 0.82, 1.0),
+		"weft_glow": 1.0, "puddle": Color(0.1, 0.14, 0.22), "bone": Color(0.66, 0.72, 0.8), "wood": Color(0.24, 0.24, 0.28),
+	},
+	{
+		"name": "Void Sanctum", "floor": Color(0.1, 0.07, 0.15), "wall": Color(0.15, 0.1, 0.22),
+		"pillar": Color(0.2, 0.14, 0.3), "accent": Color(0.72, 0.48, 1.0), "torch": Color(0.72, 0.52, 1.0),
+		"metal": Color(0.24, 0.18, 0.32), "crack": Color(0.04, 0.03, 0.08), "weft": Color(0.66, 0.4, 1.0),
+		"weft_glow": 1.2, "puddle": Color(0.06, 0.04, 0.1), "bone": Color(0.56, 0.5, 0.62), "wood": Color(0.16, 0.12, 0.2),
+	},
+	{
+		"name": "Drowned Halls", "floor": Color(0.11, 0.17, 0.18), "wall": Color(0.16, 0.24, 0.25),
+		"pillar": Color(0.22, 0.32, 0.32), "accent": Color(0.35, 0.8, 0.86), "torch": Color(0.5, 0.88, 0.92),
+		"metal": Color(0.2, 0.28, 0.28), "crack": Color(0.05, 0.09, 0.1), "weft": Color(0.32, 0.72, 0.78),
+		"weft_glow": 0.6, "puddle": Color(0.08, 0.16, 0.18), "bone": Color(0.6, 0.66, 0.62), "wood": Color(0.2, 0.18, 0.14),
+	},
+	{
+		"name": "Rootbound Warren", "floor": Color(0.12, 0.17, 0.1), "wall": Color(0.16, 0.22, 0.12),
+		"pillar": Color(0.22, 0.3, 0.16), "accent": Color(0.45, 0.9, 0.55), "torch": Color(0.7, 0.95, 0.55),
+		"metal": Color(0.2, 0.24, 0.16), "crack": Color(0.06, 0.08, 0.04), "weft": Color(0.4, 0.8, 0.42),
+		"weft_glow": 0.7, "puddle": Color(0.08, 0.12, 0.07), "bone": Color(0.62, 0.6, 0.5), "wood": Color(0.24, 0.18, 0.1),
+	},
+	{
+		"name": "Keep Catacomb", "floor": Color(0.14, 0.15, 0.18), "wall": Color(0.2, 0.21, 0.25),
+		"pillar": Color(0.28, 0.3, 0.36), "accent": Color(0.55, 0.68, 0.92), "torch": Color(0.75, 0.78, 1.0),
+		"metal": Color(0.26, 0.28, 0.34), "crack": Color(0.07, 0.08, 0.1), "weft": Color(0.48, 0.58, 0.85),
+		"weft_glow": 0.5, "puddle": Color(0.09, 0.1, 0.13), "bone": Color(0.68, 0.66, 0.6), "wood": Color(0.22, 0.18, 0.13),
+	},
+	{
+		"name": "Lantern Ossuary", "floor": Color(0.18, 0.16, 0.12), "wall": Color(0.25, 0.22, 0.16),
+		"pillar": Color(0.34, 0.3, 0.2), "accent": Color(1.0, 0.76, 0.38), "torch": Color(1.0, 0.78, 0.4),
+		"metal": Color(0.34, 0.28, 0.16), "crack": Color(0.09, 0.07, 0.04), "weft": Color(0.95, 0.7, 0.32),
+		"weft_glow": 0.8, "puddle": Color(0.12, 0.1, 0.07), "bone": Color(0.76, 0.72, 0.6), "wood": Color(0.3, 0.22, 0.12),
+	},
+	{
+		"name": "Granary Cellar", "floor": Color(0.2, 0.16, 0.1), "wall": Color(0.28, 0.22, 0.13),
+		"pillar": Color(0.36, 0.28, 0.16), "accent": Color(0.9, 0.72, 0.3), "torch": Color(1.0, 0.74, 0.34),
+		"metal": Color(0.3, 0.24, 0.14), "crack": Color(0.09, 0.07, 0.04), "weft": Color(0.86, 0.66, 0.26),
+		"weft_glow": 0.4, "puddle": Color(0.14, 0.1, 0.06), "bone": Color(0.7, 0.64, 0.5), "wood": Color(0.34, 0.24, 0.12),
+	},
 ]
 
 static var _materials := {}
@@ -67,12 +115,14 @@ static var _materials := {}
 static func biome_for_depth(depth: int) -> Dictionary:
 	return BIOMES[(depth - 1) % BIOMES.size()]
 
-static func build(root: Node3D, layout: Dictionary, base_seed: int) -> Dictionary:
+static func build(root: Node3D, layout: Dictionary, base_seed: int, biome_override := -1) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["rooms", int(layout["depth"]), base_seed])
 	var rooms: Array = layout["rooms"]
 	var extra_edges: Array = layout.get("extra_edges", [])
 	var biome := biome_for_depth(int(layout["depth"]))
+	if biome_override >= 0:
+		biome = BIOMES[biome_override % BIOMES.size()]
 	var archetype := String(layout.get("archetype", "branch"))
 	var escape := archetype == "escape"
 	var cell_size := float(layout.get("cell_size", Layout.CELL))

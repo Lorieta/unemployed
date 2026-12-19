@@ -19,6 +19,7 @@ config/icon="res://GTAVI.svg"
 [autoload]
 
 SaveManager="*res://scripts/save/save_manager.gd"
+RegionProgression="*res://scripts/world/region_progression.gd"
 
 [display]
 

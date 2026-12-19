@@ -213,6 +213,14 @@ const TRAP_SCALE_PER_DEPTH := 0.1
 
 var depth := 0
 var _base_seed := 0
+var _region_id := ""
+var _dungeon_id := ""
+var _dungeon_name := ""
+var _dungeon_theme := -1
+var _dungeon_boss := ""
+var _dungeon_pool: Array = []
+var _dungeon_floors := 1
+var _region_scale := 1.0
 var _archetype := "branch"
 var _layout: Dictionary
 var _built: Dictionary
@@ -241,23 +249,39 @@ func _ready() -> void:
 	if auto_start:
 		_start_floor(1)
 
-func enter_dungeon() -> void:
+func enter_dungeon(region_id := "", dungeon_id := "") -> void:
 	if _transitioning or _dungeon_active:
 		return
+	var reg := region_id if not region_id.is_empty() else RegionProgression.current_region()
+	var defs: Array = RegionAtlas.profile(reg).get("dungeons", [])
+	var def: Dictionary = RegionAtlas.dungeon_def(reg, dungeon_id) if not dungeon_id.is_empty() else (defs[0] if not defs.is_empty() else {})
+	_region_id = reg
+	_dungeon_id = str(def.get("id", dungeon_id))
+	_dungeon_name = str(def.get("name", "Dungeon"))
+	_dungeon_theme = int(def.get("theme", -1))
+	_dungeon_boss = str(def.get("boss", ""))
+	_dungeon_floors = maxi(1, int(def.get("floors", 1)))
+	_dungeon_pool = RegionAtlas.profile(reg).get("monsters", [])
+	var reg_level := maxi(1, int(RegionAtlas.profile(reg).get("level", 1)))
+	_region_scale = 1.0 + 0.14 * float(reg_level - 1)
 	_player = _find_player()
 	if _player == null:
 		return
 	_dungeon_active = true
 	_surface_return = _player.global_position
-	# A fresh descent into the crypt rolls a brand-new run seed, so leaving and
-	# coming back never replays the same floors. Saved floors in _floor_state
-	# keep this run's seed until the hero climbs out.
+	# A fresh descent into a dungeon rolls a new seed unless a floor is saved.
 	if _floor_state.is_empty():
-		_base_seed = deterministic_seed if deterministic_seed > 0 else randi()
+		if deterministic_seed > 0:
+			_base_seed = deterministic_seed
+		elif not _dungeon_id.is_empty():
+			_base_seed = abs(hash(["dungeon", reg, _dungeon_id, randi()]))
+		else:
+			_base_seed = randi()
 	if "allow_fall_rescue" in _player:
 		_player.set("allow_fall_rescue", false)
 	_set_dungeon_lighting(true)
 	_start_floor(1)
+
 
 func exit_dungeon() -> void:
 	if _transitioning or not _dungeon_active:
@@ -275,7 +299,14 @@ func exit_dungeon() -> void:
 	_floor_state = {}
 	await _rebuild_chunks()
 	_transitioning = false
-	_toast("You climb back into the Reach.")
+	var reg_name := str(RegionAtlas.profile(_region_id).get("name", "the Reach")) if not _region_id.is_empty() else "the Reach"
+	_toast("You climb back into %s." % reg_name)
+	_region_id = ""
+	_dungeon_id = ""
+	_dungeon_theme = -1
+	_dungeon_boss = ""
+	_dungeon_pool = []
+	_region_scale = 1.0
 
 func is_inside_dungeon() -> bool:
 	return _dungeon_active
@@ -288,7 +319,7 @@ func _start_floor(next_depth: int) -> void:
 	await _rebuild_chunks()
 	_layout = Layout.generate(depth, _base_seed)
 	_archetype = String(_layout.get("archetype", "branch"))
-	_built = Builder.build(_chunks, _layout, _base_seed)
+	_built = Builder.build(_chunks, _layout, _base_seed, _dungeon_theme)
 	_gates = _built["gates"]
 	_rig_chests()
 	_rig_rooms()
@@ -498,12 +529,14 @@ func _spawn_monsters() -> void:
 			_spawn_boss(boss_index, scale)
 
 func _difficulty_scale() -> float:
-	return 1.0 + SCALE_PER_DEPTH * float(depth - 1)
+	return (1.0 + SCALE_PER_DEPTH * float(depth - 1)) * _region_scale
 
 ## Enemy tiers roll forward with depth: the weak crypt-folk disappear from the
 ## pool instead of following the hero forever, and the dead take their place.
 ## Past the barrows, the Hollow Crown's glass hunters and cinder-kin join in.
 func _pick_variant() -> String:
+	if not _dungeon_pool.is_empty():
+		return str(_dungeon_pool[_spawn_rng.randi_range(0, _dungeon_pool.size() - 1)])
 	var pool: Array[String]
 	if depth <= 1:
 		pool = ["mossling", "briar_wolf"]
@@ -523,6 +556,8 @@ func _pick_variant() -> String:
 ## then the wraiths and tyrants that rule the deepest vaults, and finally the
 ## Ashen Sovereign on his throne of fused blades.
 func _boss_variant() -> String:
+	if not _dungeon_boss.is_empty():
+		return _dungeon_boss
 	if depth >= 12:
 		return "ashen_sovereign"
 	if depth >= 9:
@@ -537,6 +572,8 @@ func _spawn_boss(boss_index: int, scale: float) -> void:
 	var record: Dictionary = _built["rooms"][boss_index]
 	var variant := _boss_variant()
 	_boss_display = str(BOSS_BASES[variant]["display"])
+	if not _region_id.is_empty() and variant == str(RegionAtlas.profile(_region_id).get("boss", "")):
+		_boss_display = str(RegionAtlas.profile(_region_id).get("boss_name", _boss_display))
 	var monster: CharacterBody3D = MONSTER_SCENE.instantiate()
 	_configure_monster(monster, variant, BOSS_BASES[variant], scale, true)
 	monster.position = _local_boss_position(record)
@@ -906,7 +943,12 @@ func _on_monster_defeated(_monster: Node, room_index: int) -> void:
 			room["state"] = "cleared"
 			_spawn_stairs()
 			var boss_name := _boss_display if _boss_display != "" else str(BOSS_BASES[_boss_variant()]["display"])
-			_toast("%s falls.  A stair descends to the next depth." % boss_name)
+			if not _region_id.is_empty() and not _dungeon_id.is_empty():
+				RegionProgression.record_dungeon_clear(_region_id, _dungeon_id)
+			if depth >= _dungeon_floors:
+				_toast("%s falls.  The way out opens — %s is cleared." % [boss_name, _dungeon_name])
+			else:
+				_toast("%s falls.  A stair descends to the next depth." % boss_name)
 
 func _open_room_gates(room_index: int) -> void:
 	var parent: int = _rooms[room_index]["parent"]

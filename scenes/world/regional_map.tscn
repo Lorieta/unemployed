@@ -1,0 +1,48 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scenes/world/regional_world.gd" id="1_region"]
+[ext_resource type="PackedScene" path="res://scenes/player/tiny_human.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scenes/demo/follow_camera.gd" id="3_camera"]
+[ext_resource type="PackedScene" path="res://scenes/hud/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="5_dungeon"]
+[ext_resource type="Script" path="res://scenes/world/weather_director.gd" id="6_weather"]
+[ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="7_ambient"]
+
+[node name="RegionalMap" type="Node3D"]
+script = ExtResource("1_region")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector3(0, 0.6, 15)
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 3.4, 20.2)
+current = true
+fov = 50.0
+far = 420.0
+script = ExtResource("3_camera")
+target_path = NodePath("../Player")
+camera_distance = 5.6
+camera_height = 2.0
+look_height = 1.2
+start_pitch = -4.0
+collision_mask = 1
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="DungeonManager" type="Node3D" parent="."]
+script = ExtResource("5_dungeon")
+auto_start = false
+embedded_in_world = true
+vertical_offset = -120.0
+
+[node name="WeatherDirector" type="Node3D" parent="."]
+script = ExtResource("6_weather")
+weather_cycle = 110.0
+rain_streak_count = 220
+petal_count = 22
+
+[node name="AmbientDirector" type="Node3D" parent="."]
+script = ExtResource("7_ambient")
+mote_count = 72
+glint_count = 18
+day_length = 270.0

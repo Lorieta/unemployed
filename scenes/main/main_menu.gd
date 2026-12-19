@@ -10,7 +10,7 @@ extends Node3D
 ## appearance customisation; the chosen look is saved in the run and restored by
 ## the HUD on load.
 
-const WORLD_SCENE := "res://scenes/world/verdant_reach.tscn"
+const WORLD_SCENE := "res://scenes/world/regional_map.tscn"
 const MENU_SETTINGS := preload("res://scenes/main/menu_settings.gd")
 const HERO_SCENE := preload("res://scenes/player/tiny_human.tscn")
 const ICON_CREST := preload("res://assets/ui/icons/crest.svg")

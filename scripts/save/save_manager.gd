@@ -132,6 +132,12 @@ func _default_run(character_id: String, character_name: String) -> Dictionary:
 		"boss_defeated": false,
 		"purchases": {"mira": {}, "bran": {}},
 		"appearance": CharacterLibrary.default_appearance(character_id),
+		"realms": {"current": "hearthmere", "visited": ["hearthmere"]},
+		"world_progress": {
+			"discoveries": {}, "materials": {}, "equipped": {}, "keys": [],
+			"kills": {}, "bosses": [], "elites": [], "dungeons": {},
+			"contracts": {}, "trials": {},
+		},
 	}
 
 

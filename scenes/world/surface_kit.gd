@@ -1,12 +1,58 @@
 class_name SurfaceKit
 extends RefCounted
 
-## Front door to the shared procedural surface shader. The project has no image
-## textures, so every wall, plank, fur pelt, blade and tree gets its grain from
-## surface_detail.gdshader. Helpers here pick a pattern kind, supply sensible
-## defaults and keep a cache for the static world.
+## Front door to the shared surface shader. Every wall, plank, fur pelt, blade
+## and tree gets its grain from surface_detail.gdshader, layered with authored
+## triplanar detail textures. Helpers here pick a pattern kind, resolve an
+## optional texture override, supply sensible defaults and keep a cache for the
+## static world.
 
 const SHADER: Shader = preload("res://scenes/world/surface_detail.gdshader")
+const WORLD_TEX := "res://assets/textures/world/"
+
+## Authored tileable detail textures per surface kind. Loaded lazily once and
+## kept for the lifetime of the process so every material samples real grain.
+const DETAIL_FILES := [
+	"detail_plain.png", "detail_masonry.png", "detail_planks.png", "detail_shingles.png",
+	"detail_cloth.png", "detail_fur.png", "detail_metal.png", "detail_rock.png",
+	"detail_earth.png", "detail_foliage.png", "detail_leather.png", "detail_skin.png",
+	"detail_crystal.png", "detail_scales.png", "detail_brick.png", "detail_hay.png",
+	"detail_water.png", "detail_runestone.png",
+]
+const EXTRA_TEXTURES := {
+	"bark": "detail_bark.png",
+	"plain": "detail_plain.png",
+	"grass": "detail_foliage.png",
+	"wood": "detail_planks.png",
+	"stone": "detail_rock.png",
+}
+static var _texture_cache: Dictionary = {}
+
+static func detail_texture(kind: int) -> Texture2D:
+	var idx := clampi(kind, 0, DETAIL_FILES.size() - 1)
+	return _texture_file(DETAIL_FILES[idx])
+
+static func _texture_file(file: String) -> Texture2D:
+	if _texture_cache.has(file):
+		return _texture_cache[file]
+	var tex: Texture2D = null
+	if ResourceLoader.exists(WORLD_TEX + file):
+		tex = load(WORLD_TEX + file) as Texture2D
+	_texture_cache[file] = tex
+	return tex
+
+static func _resolve_texture(value: Variant, kind: int) -> Texture2D:
+	if value is Texture2D:
+		return value as Texture2D
+	if value is String:
+		var key := str(value)
+		if EXTRA_TEXTURES.has(key):
+			var extra := _texture_file(str(EXTRA_TEXTURES[key]))
+			if extra != null:
+				return extra
+		if key.begins_with("detail_") and ResourceLoader.exists(WORLD_TEX + key + ".png"):
+			return _texture_file(key + ".png")
+	return detail_texture(kind)
 
 const KIND_PLAIN := 0
 const KIND_MASONRY := 1
@@ -153,6 +199,11 @@ static func make(color: Color, roughness := 0.88, metallic := 0.0, kind := KIND_
 	material.set_shader_parameter("noise_offset", float(opts.get("noise_offset", 0.0)))
 	material.set_shader_parameter("use_vertex_color", bool(opts.get("vertex_color", false)))
 	material.set_shader_parameter("local_space", bool(opts.get("local_space", false)))
+	var detail_tex := _resolve_texture(opts.get("texture", null), kind)
+	if detail_tex != null:
+		material.set_shader_parameter("detail_tex", detail_tex)
+	material.set_shader_parameter("tex_strength", float(opts.get("tex_strength", 1.0)))
+	material.set_shader_parameter("tex_scale", float(opts.get("tex_scale", 1.0)))
 	var emission: Color = opts.get("emission", Color(0, 0, 0, 0))
 	material.set_shader_parameter("emission_color", emission)
 	material.set_shader_parameter("emission_energy", float(opts.get("emission_energy", 0.0)))
@@ -210,6 +261,10 @@ static func retune(material: ShaderMaterial, opts: Dictionary) -> void:
 		match key:
 			"kind":
 				material.set_shader_parameter("surface_kind", int(opts[key]))
+			"texture":
+				var swapped := _resolve_texture(opts[key], int(material.get_shader_parameter("surface_kind")))
+				if swapped != null:
+					material.set_shader_parameter("detail_tex", swapped)
 			"detail":
 				material.set_shader_parameter("detail_strength", float(opts[key]))
 			"pattern_scale":

@@ -23,6 +23,7 @@ const SKILL_LIST_PANEL := preload("res://scenes/hud/skill_list_panel.gd")
 const SHOP_PANEL := preload("res://scenes/hud/shop_panel.gd")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
 const GEAR_LIBRARY := preload("res://scenes/player/gear_library.gd")
+const REGIONAL_LOOT := preload("res://scenes/world/world_loot.gd")
 const SETTINGS_STORE := preload("res://scenes/hud/settings_store.gd")
 const SFX_PLAYER := preload("res://scenes/hud/sfx_player.gd")
 
@@ -1242,8 +1243,26 @@ func _use_gear_item(item_id: String) -> bool:
 ## growth, Bran's forge work and the best owned relic per slot. Recomputing
 ## instead of adding means tier upgrades can never stack an old heirloom under a
 ## new one, and loading a save twice stays idempotent.
+func _region_progression() -> Node:
+	return get_node_or_null("/root/RegionProgression")
+
+func can_apply_regional_gear(cost: int, _recipe: Dictionary) -> bool:
+	return _gold >= cost
+
+func apply_regional_gear(cost: int, _recipe: Dictionary) -> void:
+	_gold = maxi(0, _gold - cost)
+	_recompute_run_stats(false)
+	_refresh_progress()
+	_save_run()
+
 func _recompute_run_stats(heal := false) -> void:
 	var gear_total := GEAR_LIBRARY.total_bonus(_gear)
+	var reg: Node = _region_progression()
+	var regional: Dictionary = {"power": 0.0, "mitigation": 0.0, "health": 0.0, "mana": 0.0}
+	if reg != null and reg.has_method("equipped_gear_bonus"):
+		regional = reg.call("equipped_gear_bonus")
+	for stat in ["power", "mitigation", "health", "mana"]:
+		gear_total[stat] = float(gear_total.get(stat, 0.0)) + float(regional.get(stat, 0.0))
 	var bran: Dictionary = _purchases.get("bran", {})
 	var whetstones := int(bran.get("whetstone", 0))
 	var rivets := int(bran.get("rivet", 0))
@@ -1335,6 +1354,14 @@ func grant_dungeon_loot(entries: Array, gold: int, source := "cache") -> void:
 		var item_id := str((entry as Dictionary).get("id", ""))
 		var amount := int((entry as Dictionary).get("amount", 1))
 		if item_id.is_empty() or amount <= 0:
+			continue
+		if REGIONAL_LOOT.MATERIALS.has(item_id):
+			var reg := _region_progression()
+			var world := get_tree().get_first_node_in_group("regional_world")
+			if reg != null:
+				reg.call("gather", str(world.get("region_id")) if world != null else "hearthmere", item_id, amount)
+			var mat_name := str(REGIONAL_LOOT.MATERIALS[item_id].get("name", item_id))
+			notes.append("%s ×%d" % [mat_name, amount])
 			continue
 		# Chests roll generic class tokens so the same cache is useful to every
 		# hero. Resolve the token here, bind the relic straight onto the
@@ -1996,6 +2023,34 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 # ---------------------------------------------------------------------------
 
 func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward: float, gold_reward: int) -> void:
+	# Regional world bookkeeping: elite/boss kills, contracts, loot rolls.
+	var reg := _region_progression()
+	var world := get_tree().get_first_node_in_group("regional_world")
+	var region := str(world.get("region_id")) if world != null else ""
+	if reg != null and not region.is_empty():
+		var is_elite := monster != null and monster.has_meta("regional_elite")
+		if not is_boss and not is_elite:
+			reg.call("record_kill", region, variant, false)
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			var mats: Dictionary = reg.call("roll_regional_materials", region, 1, false, rng)
+			for mat_id in mats.keys():
+				reg.call("gather", region, str(mat_id), int(mats[mat_id]))
+		if is_elite:
+			reg.call("record_elite", region, variant)
+			reg.call("record_kill", region, variant, false)
+			var erng := RandomNumberGenerator.new()
+			erng.randomize()
+			var emats: Dictionary = reg.call("roll_regional_materials", region, 2, true, erng)
+			for mat_id in emats.keys():
+				reg.call("gather", region, str(mat_id), int(emats[mat_id]))
+		if is_boss:
+			reg.call("record_kill", region, variant, true)
+			var brng := RandomNumberGenerator.new()
+			brng.randomize()
+			var bmats: Dictionary = reg.call("roll_regional_materials", region, 3, true, brng)
+			for mat_id in bmats.keys():
+				reg.call("gather", region, str(mat_id), int(bmats[mat_id]))
 	_play_sfx("boss" if is_boss else "hit")
 	_add_camera_trauma(0.55 if is_boss else 0.14)
 	var xp_gain := xp_reward
@@ -2176,7 +2231,12 @@ func _fall() -> void:
 		_player.call("set_movement_locked", _input_blocked())
 	_refresh_vitals()
 	_refresh_progress()
-	var message := "You wake at the edge of Hearthmere."
+	var home_name := "Hearthmere"
+	var reg := _region_progression()
+	var world := get_tree().get_first_node_in_group("regional_world")
+	if reg != null and world != null:
+		home_name = str(RegionAtlas.profile(str(world.get("region_id"))).get("town", home_name))
+	var message := "You wake at the waystone of %s." % home_name
 	if lost > 0:
 		message += "  You lost %d gold on the road." % lost
 	show_toast(message, 3.2)
@@ -2397,6 +2457,9 @@ func _apply_run_data() -> void:
 	if class_label != null:
 		class_label.text = "%s  ·  %s" % [str(info.get("title", "THE KNIGHT")), str(info.get("forte", ""))]
 
+	_recompute_run_stats(false)
+	_health = minf(_health, _max_health)
+	_mana = minf(_mana, _max_mana)
 	_refresh_vitals()
 	_refresh_progress()
 	_refresh_quest()
@@ -2473,6 +2536,21 @@ func _update_zone(delta: float) -> void:
 	if _player == null:
 		return
 	var position: Vector3 = _player.global_position
+	var world := get_tree().get_first_node_in_group("regional_world")
+	if world != null and world.has_method("zone_info_at"):
+		var zone: Dictionary = world.call("zone_info_at", position)
+		var key := str(world.get("region_id")) + "|" + str(zone.get("title", ""))
+		if key != _zone_id:
+			_zone_id = key
+			_zone_title.text = str(zone.get("title", "ELDER SIGIL"))
+			_zone_sub.text = str(zone.get("subtitle", ""))
+			_zone_banner.modulate.a = 1.0
+			_zone_timer = 4.0
+		if _zone_timer > 0.0:
+			_zone_timer = maxf(0.0, _zone_timer - delta)
+			if _zone_timer < 1.0:
+				_zone_banner.modulate.a = clampf(_zone_timer, 0.0, 1.0)
+		return
 	var id := "town"
 	if position.x > -93.0 and position.x < -66.5 and position.z > -103.0 and position.z < -85.5:
 		id = "vault"
