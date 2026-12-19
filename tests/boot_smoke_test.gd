@@ -11,4 +11,4 @@ func _ready() -> void:
 	var checker := Node.new()
 	checker.set_script(CHECKER)
 	get_tree().root.add_child.call_deferred(checker)
-	get_tree().change_scene_to_file.call_deferred("res://scenes/world/verdant_reach.tscn")
+	get_tree().change_scene_to_file.call_deferred("res://scenes/world/regional_map.tscn")

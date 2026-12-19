@@ -73,8 +73,9 @@ func clear_save() -> void:
 
 ## Builds a fresh run for the chosen character and stores it as the active run.
 ## Called by the main menu before switching to the world scene.
-func start_new_game(character_id: String, character_name: String) -> Dictionary:
+func start_new_game(character_id: String, character_name: String, appearance: Dictionary = {}) -> Dictionary:
 	active_data = _default_run(character_id, character_name)
+	active_data["appearance"] = CharacterLibrary.sanitize_appearance(appearance, character_id)
 	write_save_file()
 	return active_data
 
@@ -130,6 +131,13 @@ func _default_run(character_id: String, character_name: String) -> Dictionary:
 		"shrine_lit": false,
 		"boss_defeated": false,
 		"purchases": {"mira": {}, "bran": {}},
+		"appearance": CharacterLibrary.default_appearance(character_id),
+		"realms": {"current": "hearthmere", "visited": ["hearthmere"]},
+		"world_progress": {
+			"discoveries": {}, "materials": {}, "equipped": {}, "keys": [],
+			"kills": {}, "bosses": [], "elites": [], "dungeons": {},
+			"contracts": {}, "trials": {},
+		},
 	}
 
 

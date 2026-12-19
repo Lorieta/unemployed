@@ -16,6 +16,9 @@ var _meshes: Array[MeshInstance3D] = []
 var _seeds: Array[float] = []
 var _base: Array[Vector3] = []
 var _material: StandardMaterial3D
+var _weather: Node
+var _weather_rain := 0.0
+var _weather_wind := 0.34
 
 
 func _ready() -> void:
@@ -50,14 +53,24 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().get_first_node_in_group("weather")
+	if _weather != null:
+		_weather_rain = float(_weather.get("rain_strength"))
+		_weather_wind = float(_weather.get("wind_level"))
+	# Fireflies shelter in heavy rain: they dim and sink toward the grass, and
+	# the whole swarm leans with the weather wind.
+	var shelter := 1.0 - clampf(_weather_rain, 0.0, 1.0) * 0.75
 	for i in _meshes.size():
 		var seed_value := _seeds[i]
 		var base := _base[i]
 		var drift_radius := 0.6 + 0.5 * sin(seed_value)
+		var breeze := Vector3(0.42, 0.0, 0.24) * (_weather_wind - 0.34) * 1.5
 		var offset := Vector3(
 			sin(_time * 0.7 * drift + seed_value) * drift_radius,
 			sin(_time * 1.1 * drift + seed_value * 1.7) * 0.3,
 			cos(_time * 0.55 * drift + seed_value * 0.9) * drift_radius
-		)
+		) + breeze
+		offset.y -= _weather_rain * 0.9
 		_meshes[i].position = base + offset
-		_meshes[i].scale = Vector3.ONE * (0.8 + 0.35 * sin(_time * 2.2 + seed_value))
+		_meshes[i].scale = Vector3.ONE * (0.8 + 0.35 * sin(_time * 2.2 + seed_value)) * maxf(shelter, 0.12)

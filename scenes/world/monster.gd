@@ -94,7 +94,7 @@ var _player: Node3D
 var _visual: Node3D
 var _flash := 0.0
 var _flash_color := Color(1.0, 0.92, 0.7)
-var _flash_materials: Array[StandardMaterial3D] = []
+var _flash_materials: Array[Material] = []
 var _outline_material: ShaderMaterial
 var _recoil := 0.0
 var _recoil_local := Vector3.ZERO
@@ -188,40 +188,214 @@ func _build_visual() -> void:
 		_:
 			_build_mossling()
 
+## Sculpting helpers ---------------------------------------------------------
+
+func _commit(parent: Node3D, s: RpgForms.Sculpt, material: Material, shadow := true) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = s.commit()
+	node.material_override = material
+	if not shadow:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+func _body_mat(rim := 0.24, rough := 0.9, metallic := 0.0) -> ShaderMaterial:
+	var kind := SurfaceKit.KIND_PLAIN
+	var detail := 0.8
+	match variant:
+		"briar_wolf", "ember_hound":
+			kind = SurfaceKit.KIND_FUR
+			detail = 0.9
+		"wisp":
+			kind = SurfaceKit.KIND_PLAIN
+		"obsidian_stalker":
+			kind = SurfaceKit.KIND_SCALES
+			detail = 0.85
+		"cinder_imp", "ashen_sovereign":
+			kind = SurfaceKit.KIND_SCALES
+			detail = 0.8
+		"cinder_colossus":
+			kind = SurfaceKit.KIND_ROCK
+			detail = 0.85
+		"mossling", "briar_warden":
+			kind = SurfaceKit.KIND_FOLIAGE
+			detail = 0.8
+		"barrow_wight", "barrow_king", "hollow_acolyte", "grave_knight", "ash_revenant", "frost_wraith", "ember_tyrant":
+			kind = SurfaceKit.KIND_CLOTH
+			detail = 0.75
+	var material := RpgForms.sculpt_material(rim, _outline_pass() if boss else null, rough, metallic, kind, detail)
+	_flash_materials.append(material)
+	return material
+
+func _emit_mat(color: Color, energy := 1.2, alpha := 1.0, additive := false) -> StandardMaterial3D:
+	var material := RpgForms.glow_material(color, energy, alpha, additive)
+	_flash_materials.append(material)
+	return material
+
+func _eye_gem(s: RpgForms.Sculpt, pos: Vector3, w := 0.06, h := 0.04, tilt := 0.0) -> void:
+	s.push(RpgForms.xf(pos, Vector3(PI * 0.5, 0.0, tilt)))
+	s.gem(Vector3.ZERO, w, 0.03, h, Color.WHITE, 4, Color.WHITE, 0.02)
+	s.pop()
+
+func _diamond_plate(s: RpgForms.Sculpt, center: Vector3, w: float, h: float, thick: float, color: Color) -> void:
+	s.push(RpgForms.xf(center))
+	s.slab(PackedVector2Array([Vector2(0.0, -h), Vector2(w, 0.0), Vector2(0.0, h), Vector2(-w, 0.0)]), thick, color, 0.0, color.darkened(0.12))
+	s.pop()
+
+func _plate(s: RpgForms.Sculpt, center: Vector3, outline: PackedVector2Array, thick: float, color: Color, ridge: float, color_back: Color, rot := Vector3.ZERO) -> void:
+	s.push(RpgForms.xf(center, rot))
+	s.slab(outline, thick, color, ridge, color_back)
+	s.pop()
+
+func _blade(s: RpgForms.Sculpt, pos: Vector3, outline: PackedVector2Array, thick: float, color: Color, ridge: float, color_back: Color) -> void:
+	s.push(RpgForms.xf(pos, Vector3(0.0, PI * 0.5, 0.0)))
+	s.slab(outline, thick, color, ridge, color_back)
+	s.pop()
+
+func _ragged_skirt(s: RpgForms.Sculpt, y: float, rx: float, rz: float, count: int, base_len: float, width: float, color_a: Color, color_b: Color, skip_front := 0.0, tilt := 0.16, seed := 1.0, z_off := 0.0) -> void:
+	for i in count:
+		var ang := TAU * float(i) / float(count) + 0.3
+		if skip_front > 0.0 and absf(angle_difference(ang, -PI * 0.5)) < skip_front:
+			continue
+		var wave := 0.78 + 0.26 * sin(float(i) * 2.3 + seed)
+		var length := base_len * wave
+		var col := color_a if i % 2 == 0 else color_b
+		var pos := Vector3(cos(ang) * rx, y + sin(float(i) * 1.9 + seed) * 0.05, sin(ang) * rz + z_off)
+		var yaw := -(ang + PI * 0.5)
+		var roll := 0.12 * sin(float(i) * 1.7 + seed)
+		s.push(RpgForms.xf(pos, Vector3(tilt, yaw, roll)))
+		s.tatter_slab(width * (0.86 + 0.2 * sin(float(i) * 3.1 + seed)), length, col, 0.028, 0.22, 0.035, col.darkened(0.25))
+		s.pop()
+
+func _cowl_arch(s: RpgForms.Sculpt, rx: float, ry: float, z_front: float, y_off: float, thick: float, color: Color, z_lean := 0.03) -> void:
+	var pts: Array = []
+	var rads: Array = []
+	var n := 9
+	for i in n:
+		var t := float(i) / float(n - 1)
+		var ang := lerpf(PI * 1.12, -PI * 0.12, t)
+		var puff := 0.62 + 0.38 * sin(PI * t)
+		pts.append(Vector3(cos(ang) * rx, y_off + sin(ang) * ry, z_front + z_lean * sin(PI * t)))
+		rads.append(Vector2(thick * puff, thick * puff * 0.9))
+	s.tube(pts, rads, 6, color, true, true, color.lightened(0.08), Vector3.BACK)
+
+func _skull(s: RpgForms.Sculpt, y0: float, sc: float, bone: Color, dark: Color) -> void:
+	s.loft([
+		[y0, 0.105 * sc, 0.1 * sc, 0.0, -0.015 * sc],
+		[y0 + 0.06 * sc, 0.145 * sc, 0.145 * sc, 0.0, -0.025 * sc],
+		[y0 + 0.15 * sc, 0.155 * sc, 0.145 * sc, 0.0, -0.012 * sc],
+		[y0 + 0.23 * sc, 0.1 * sc, 0.1 * sc, 0.0, 0.01 * sc],
+	], 8, bone, true, true, 0.0, bone.lightened(0.08))
+	s.loft([
+		[y0 - 0.09 * sc, 0.07 * sc, 0.065 * sc, 0.0, -0.07 * sc],
+		[y0 - 0.03 * sc, 0.095 * sc, 0.085 * sc, 0.0, -0.05 * sc],
+		[y0 + 0.01 * sc, 0.1 * sc, 0.09 * sc, 0.0, -0.03 * sc],
+	], 6, bone.darkened(0.14))
+	_plate(s, Vector3(0.0, y0 + 0.125 * sc, -0.155 * sc), PackedVector2Array([
+		Vector2(-0.15 * sc, 0.02 * sc), Vector2(-0.12 * sc, -0.04 * sc), Vector2(-0.05 * sc, -0.06 * sc), Vector2(0.0, -0.075 * sc),
+		Vector2(0.05 * sc, -0.06 * sc), Vector2(0.12 * sc, -0.04 * sc), Vector2(0.15 * sc, 0.02 * sc), Vector2(0.12 * sc, 0.045 * sc),
+		Vector2(0.0, 0.035 * sc), Vector2(-0.12 * sc, 0.045 * sc),
+	]), 0.05 * sc, bone.lightened(0.04), 0.02 * sc, bone.darkened(0.18))
+	for side in [-1, 1]:
+		_diamond_plate(s, Vector3(0.062 * sc * side, y0 + 0.085 * sc, -0.172 * sc), 0.058 * sc, 0.042 * sc, 0.02 * sc, dark)
+
+func _eye_pair(parent: Node3D, mat: Material, pos: Vector3, sep: float, w: float, h: float, tilt := 0.0, z_front := 0.0) -> void:
+	var s := RpgForms.Sculpt.new()
+	_eye_gem(s, Vector3(pos.x - sep, pos.y, pos.z), w, h, -tilt)
+	_eye_gem(s, Vector3(pos.x + sep, pos.y, pos.z), w, h, tilt)
+	_commit(parent, s, mat, false)
+
+# ---------------------------------------------------------------------------
+# Creatures
+# ---------------------------------------------------------------------------
+
 func _build_mossling() -> void:
 	_height = 1.15
 	_radius = 0.45
-	var body := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.52, 0.0), Color(0.27, 0.38, 0.19), Vector3(0.4, 0.34, 0.4))
-	body.scale = Vector3(1.0, 0.82, 0.92)
-	var hump := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.78, 0.12), Color(0.33, 0.46, 0.23), Vector3(0.28, 0.2, 0.26))
-	hump.scale = Vector3(1.0, 0.7, 0.9)
-	_add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.9, -0.22), Color(0.5, 0.55, 0.32), Vector3(0.22, 0.19, 0.21))
-	_add_glow_eye(Vector3(-0.09, 0.94, -0.4), Color(0.76, 1.0, 0.42))
-	_add_glow_eye(Vector3(0.09, 0.94, -0.4), Color(0.76, 1.0, 0.42))
+	var bark := Color(0.27, 0.21, 0.13)
+	var bark_light := Color(0.42, 0.34, 0.2)
+	var moss := Color(0.3, 0.42, 0.2)
+	var moss_light := Color(0.48, 0.6, 0.28)
+	var glow := Color(0.76, 1.0, 0.42)
+	var mat := _body_mat(0.22)
+	var s := RpgForms.Sculpt.new()
+	# Gnarled trunk torso.
+	s.loft([
+		[0.12, 0.24, 0.2, 0.0, 0.02],
+		[0.3, 0.32, 0.26, 0.0, 0.05],
+		[0.48, 0.36, 0.28, 0.0, 0.03],
+		[0.64, 0.3, 0.24, 0.0, 0.0],
+		[0.78, 0.22, 0.19, 0.0, -0.02],
+	], 9, bark, true, true, 0.0, bark_light)
+	# Shingled leaf mantle draped over the shoulders and back.
+	for i in 7:
+		var ang := TAU * float(i) / 7.0 + 0.2
+		if absf(angle_difference(ang, -PI * 0.5)) < 0.45:
+			continue
+		var yaw := -(ang + PI * 0.5)
+		var col := moss if i % 2 == 0 else moss_light
+		s.leaf(Vector3(cos(ang) * 0.33, 0.64 + 0.04 * sin(float(i) * 1.7), sin(ang) * 0.27 + 0.02), 0.36 + 0.05 * float(i % 3), 0.21, col, Vector3(0.62, yaw, 0.18 * sin(float(i) * 2.1)))
+	# Dead branch stubs on the back.
 	for side in [-1, 1]:
-		# Shoulders: pivots so the arms can wind up and slam for the claw.
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.36 * side, 0.62, 0.0)
-		shoulder.set_meta("side", side)
-		shoulder.set_meta("rest_x", 0.0)
-		shoulder.set_meta("rest_z", 0.5 * side)
-		shoulder.set_meta("phase", PI if side < 0 else 0.0)
-		_visual.add_child(shoulder)
-		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.0, -0.14, 0.0), Color(0.24, 0.33, 0.18), Vector3(0.09, 0.09, 0.5))
-		# Hips: pivots so the feet take little steps in the walk cycle.
-		var hip := Node3D.new()
-		hip.position = Vector3(0.18 * side, 0.28, -0.02)
-		hip.set_meta("phase", PI if side > 0 else 0.0)
-		hip.set_meta("rest", 0.0)
-		_visual.add_child(hip)
-		_legs.append(hip)
-		var foot := _add_mesh(hip, "SphereMesh", Vector3(0.0, -0.18, 0.0), Color(0.2, 0.26, 0.15), Vector3(0.17, 0.08, 0.22))
-		foot.scale = Vector3(1.0, 0.6, 1.2)
-	# A crown of little mossy stones and shelf fungus.
-	for i in 4:
-		var angle := float(i) * TAU / 4.0 + 0.4
-		_add_mesh(_visual, "SphereMesh", Vector3(cos(angle) * 0.22, 0.88 + 0.06 * float(i % 2), sin(angle) * 0.19), Color(0.5, 0.56, 0.26), Vector3(0.09, 0.04, 0.09))
+		s.spike(Vector3(0.2 * side, 0.7, 0.12), Vector3(0.45 * side, 0.8, 0.5), 0.3, 0.045, 5, bark_light, Vector3(0.04 * side, 0.08, 0.02))
+		s.spike(Vector3(0.1 * side, 0.68, 0.2), Vector3(0.2 * side, 1.0, 0.45), 0.22, 0.035, 5, moss, Vector3.ZERO)
+		s.spike(Vector3(0.05 * side, 0.14, 0.22), Vector3(0.1 * side, -0.3, 0.9), 0.16, 0.04, 5, bark)
+	# Little shelf mushrooms sprouting from the shoulder.
+	for i in 3:
+		var mx := -0.15 + 0.15 * float(i)
+		var mz := 0.1 + 0.05 * float(i % 2)
+		var my := 0.76 + 0.04 * float(i % 2)
+		s.tube([Vector3(mx, my, mz), Vector3(mx + 0.02, my + 0.07, mz)], [0.018, 0.021], 5, Color(0.78, 0.66, 0.42))
+		s.loft([
+			[my + 0.06, 0.06, 0.06, mx + 0.02, mz],
+			[my + 0.08, 0.078, 0.078, mx + 0.02, mz],
+			[my + 0.105, 0.045, 0.045, mx + 0.02, mz],
+		], 7, Color(0.72, 0.5, 0.26), false, true, 0.0, Color(0.86, 0.68, 0.4))
+	_commit(_visual, s, mat)
+
+	# Head: carved log face with branch antlers and a mossy beard.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 0.86, -0.02)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	hs.loft([
+		[-0.02, 0.16, 0.15, 0.0, -0.05],
+		[0.1, 0.22, 0.2, 0.0, -0.09],
+		[0.22, 0.2, 0.17, 0.0, -0.07],
+		[0.3, 0.11, 0.1, 0.0, -0.02],
+	], 9, bark_light, true, true, 0.0, moss)
+	hs.tube([
+		Vector3(0.0, 0.08, -0.13),
+		Vector3(0.0, 0.055, -0.27),
+		Vector3(0.0, 0.03, -0.37),
+	], [Vector2(0.13, 0.11), Vector2(0.09, 0.08), Vector2(0.06, 0.055)], 6, bark_light, true, true, bark)
+	hs.gem(Vector3(0.0, 0.04, -0.4), 0.045, 0.035, 0.03, Color(0.16, 0.12, 0.08), 5)
+	# Mossy brows and beard.
+	for side in [-1, 1]:
+		hs.leaf(Vector3(0.13 * side, 0.17, -0.15), 0.22, 0.11, moss, Vector3(0.9, 0.3 * side, -0.5 * side))
+		hs.leaf(Vector3(0.07 * side, -0.04, -0.2), 0.25, 0.1, moss_light, Vector3(2.55, 0.25 * side, 0.2 * side))
+		# Branch antlers with tines and leaf buds.
+		hs.tube([
+			Vector3(0.11 * side, 0.2, 0.0),
+			Vector3(0.23 * side, 0.31, 0.02),
+			Vector3(0.3 * side, 0.43, 0.04),
+			Vector3(0.36 * side, 0.55, 0.07),
+		], [0.05, 0.042, 0.03, 0.008], 5, bark, true, true, bark_light)
+		hs.tube([
+			Vector3(0.23 * side, 0.31, 0.02),
+			Vector3(0.15 * side, 0.45, 0.0),
+			Vector3(0.13 * side, 0.58, -0.02),
+		], [0.034, 0.024, 0.008], 5, bark_light, true, true, bark)
+		hs.tube([
+			Vector3(0.3 * side, 0.43, 0.04),
+			Vector3(0.44 * side, 0.5, 0.04),
+			Vector3(0.52 * side, 0.58, 0.02),
+		], [0.028, 0.018, 0.007], 5, bark_light, true, true, moss)
+		hs.leaf(Vector3(0.36 * side, 0.56, 0.06), 0.14, 0.08, moss_light, Vector3(0.4, 0.4 * side, 0.4))
+		hs.leaf(Vector3(0.14 * side, 0.58, -0.02), 0.12, 0.07, moss, Vector3(0.2, 0.3 * side, 0.5))
+	_commit(_head, hs, mat)
+	var eye_mat := _emit_mat(glow, 1.3)
+	_eye_pair(_head, eye_mat, Vector3(0.0, 0.1, -0.265), 0.105, 0.075, 0.05, 0.25)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.62, 0.92, 0.42)
 	light.light_energy = 0.28
@@ -229,70 +403,255 @@ func _build_mossling() -> void:
 	light.position = Vector3(0.0, 0.85, -0.3)
 	_visual.add_child(light)
 
-func _build_wolf() -> void:
-	_height = 1.25
-	_radius = 0.5
-	var body := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.76, 0.1), Color(0.22, 0.18, 0.13), Vector3(0.3, 0.2, 0.3))
-	body.scale = Vector3(1.0, 0.9, 2.1)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.8, -0.45), Color(0.26, 0.21, 0.15), Vector3(0.3, 0.28, 0.3))
-	chest.scale = Vector3(1.0, 1.0, 1.15)
-	# Head on a pivot so bites and idle glances can animate.
-	_head = Node3D.new()
-	_head.position = Vector3(0.0, 0.98, -0.62)
-	_visual.add_child(_head)
-	var head := _add_mesh(_head, "SphereMesh", Vector3(0.0, -0.06, -0.3), Color(0.3, 0.24, 0.17), Vector3(0.24, 0.2, 0.24))
-	head.scale = Vector3(0.95, 1.0, 1.15)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, -0.14, -0.56), Color(0.18, 0.14, 0.1), Vector3(0.12, 0.09, 0.12))
-	_add_glow_eye(Vector3(-0.09, 0.0, -0.44), Color(1.0, 0.62, 0.22), _head)
-	_add_glow_eye(Vector3(0.09, 0.0, -0.44), Color(1.0, 0.62, 0.22), _head)
 	for side in [-1, 1]:
-		var ear := _add_mesh(_head, "PrismMesh", Vector3(0.13 * side, 0.18, -0.26), Color(0.24, 0.19, 0.14), Vector3(0.13, 0.22, 0.09))
-		ear.rotation.y = 0.15 * side
-		# Four legs on hip pivots, phased for a diagonal trot.
-		for front in [-1, 1]:
-			for s2 in [-1, 1]:
-				var hip := Node3D.new()
-				hip.position = Vector3(0.22 * s2, 0.7, 0.32 * front)
-				hip.set_meta("phase", 0.0 if float(front) * float(s2) > 0.0 else PI)
-				hip.set_meta("rest", 0.08 * float(front))
-				_visual.add_child(hip)
-				_legs.append(hip)
-				_add_mesh(hip, "CylinderMesh", Vector3(0.0, -0.32, 0.0), Color(0.2, 0.16, 0.12), Vector3(0.075, 0.09, 0.62))
-		# Briar spikes running down the spine.
-		for i in 5:
-			var spike := _add_mesh(_visual, "PrismMesh", Vector3(0.0, 1.05 - float(i) * 0.04, -0.38 + float(i) * 0.22), Color(0.36, 0.44, 0.22), Vector3(0.1, 0.24 + 0.04 * float(i % 2), 0.08))
-			spike.rotation.z = 0.1 * float(side)
-	# Tail on its own pivot so it can wag.
+		var shoulder := Node3D.new()
+		shoulder.position = Vector3(0.34 * side, 0.62, 0.0)
+		shoulder.set_meta("side", side)
+		shoulder.set_meta("rest_x", 0.0)
+		shoulder.set_meta("rest_z", 0.5 * float(side))
+		shoulder.set_meta("phase", PI if side < 0 else 0.0)
+		_visual.add_child(shoulder)
+		_arm_pivots.append(shoulder)
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.0, 0.03, 0.0),
+			Vector3(0.07 * side, -0.16, -0.01),
+			Vector3(0.1 * side, -0.33, -0.05),
+		], [Vector2(0.085, 0.09), Vector2(0.077, 0.082), Vector2(0.066, 0.07)], 6, bark_light, true, true, bark)
+		arm.loft([
+			[-0.25, 0.085, 0.085, 0.09 * side, -0.02],
+			[-0.2, 0.092, 0.09, 0.085 * side, -0.015],
+			[-0.15, 0.06, 0.06, 0.08 * side, -0.01],
+		], 6, bark)
+		arm.leaf(Vector3(0.07 * side, -0.23, 0.02), 0.24, 0.14, moss, Vector3(0.25, -(0.4 * side), 0.3))
+		for f in 3:
+			var fx := (float(f) - 1.0) * 0.055
+			arm.spike(Vector3(0.1 * side + fx, -0.35, -0.06), Vector3(0.12 * side + fx * 1.5, -0.85, -0.5), 0.17, 0.034, 5, bark_light, Vector3(0.0, -0.05, -0.03), moss_light)
+		arm.spike(Vector3(0.05 * side, -0.3, -0.02), Vector3(-0.2 * side, -0.4, -0.5), 0.12, 0.03, 5, bark, Vector3.ZERO, moss)
+		_commit(shoulder, arm, mat)
+
+		var hip := Node3D.new()
+		hip.position = Vector3(0.18 * side, 0.28, -0.02)
+		hip.set_meta("phase", PI if side > 0 else 0.0)
+		hip.set_meta("rest", 0.0)
+		_visual.add_child(hip)
+		_legs.append(hip)
+		var leg := RpgForms.Sculpt.new()
+		leg.tube([Vector3(0.0, 0.02, 0.0), Vector3(0.02 * side, -0.11, 0.01), Vector3(0.0, -0.2, 0.01)], [0.095, 0.088, 0.082], 6, bark, true, true, bark_light)
+		leg.loft([
+			[-0.26, 0.13, 0.17, 0.0, -0.05],
+			[-0.22, 0.125, 0.18, 0.0, -0.05],
+			[-0.16, 0.085, 0.1, 0.0, -0.01],
+		], 7, bark, true, true, 0.0, bark_light)
+		for t in 3:
+			var tx := (float(t) - 1.0) * 0.07
+			leg.spike(Vector3(tx, -0.2, -0.12), Vector3(tx * 1.4, -0.3, -1.0), 0.13, 0.035, 5, bark_light, Vector3(0.0, -0.02, 0.0), moss)
+		_commit(hip, leg, mat)
+
+func _build_wolf() -> void:
+	_height = 1.2
+	_radius = 0.48
+	var fur := Color(0.17, 0.26, 0.16)
+	var fur_light := Color(0.28, 0.4, 0.22)
+	var belly := Color(0.42, 0.5, 0.3)
+	var bark := Color(0.28, 0.2, 0.12)
+	var claw := Color(0.12, 0.1, 0.08)
+	var glow := Color(0.76, 1.0, 0.42)
+	var mat := _body_mat(0.26, 0.84)
+	var s := RpgForms.Sculpt.new()
+	# Lean briar-wolf barrel with a shaggy back.
+	s.tube([
+		Vector3(0.0, 0.74, 0.54), Vector3(0.0, 0.72, 0.3), Vector3(0.0, 0.7, 0.04),
+		Vector3(0.0, 0.72, -0.22), Vector3(0.0, 0.78, -0.46),
+	], [Vector2(0.13, 0.14), Vector2(0.19, 0.2), Vector2(0.24, 0.24), Vector2(0.27, 0.28), Vector2(0.25, 0.28)], 7, fur, true, true, fur_light)
+	# Pale chest and ruff.
+	s.loft([
+		[0.5, 0.2, 0.17, 0.0, -0.38], [0.64, 0.27, 0.23, 0.0, -0.42],
+		[0.82, 0.24, 0.21, 0.0, -0.42], [0.96, 0.15, 0.13, 0.0, -0.4],
+	], 8, belly, true, true, 0.0, belly.lightened(0.08))
+	s.tube([Vector3(0.0, 0.84, -0.38), Vector3(0.0, 0.92, -0.54), Vector3(0.0, 0.98, -0.64)], [Vector2(0.21, 0.22), Vector2(0.2, 0.2), Vector2(0.16, 0.16)], 7, fur_light, true, true, belly)
+	# Briar tufts down the spine and flanks.
+	for i in 6:
+		var z := -0.34 + float(i) * 0.15
+		var by := 0.97 - 0.04 * absf(float(i) - 2.0)
+		var col := bark if i % 2 == 0 else fur_light
+		s.spike(Vector3(0.0, by, z), Vector3(0.05 * sin(float(i) * 2.0), 0.62, 0.72), 0.26 + 0.08 * float((i + 1) % 2), 0.06, 5, col, Vector3(0.0, 0.03, 0.08), belly if i % 2 == 0 else bark)
+		s.leaf(Vector3(0.15 * (1.0 if i % 2 == 0 else -1.0), by - 0.08, z), 0.24, 0.11, fur_light, Vector3(0.5, 0.4, 0.5))
+	# Leafy shoulder mantle.
+	for i in 5:
+		var ang := -PI * 0.5 + (float(i) - 2.0) * 0.58
+		var col := belly if i % 2 == 0 else fur_light
+		s.leaf(Vector3(cos(ang) * 0.26, 0.82, sin(ang) * 0.22 + 0.02), 0.36, 0.16, col, Vector3(0.7, 0.0, 0.0))
+	_commit(_visual, s, mat)
+
+	# Head: long-muzzled briar wolf.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 0.96, -0.58)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	hs.tube([
+		Vector3(0.0, 0.0, 0.06), Vector3(0.0, -0.01, -0.1), Vector3(0.0, -0.045, -0.26),
+		Vector3(0.0, -0.075, -0.4), Vector3(0.0, -0.085, -0.48),
+	], [Vector2(0.17, 0.16), Vector2(0.18, 0.165), Vector2(0.12, 0.11), Vector2(0.082, 0.076), Vector2(0.056, 0.05)], 6, fur_light, true, true, belly)
+	hs.tube([Vector3(0.0, -0.12, -0.12), Vector3(0.0, -0.14, -0.3), Vector3(0.0, -0.13, -0.44)], [Vector2(0.1, 0.052), Vector2(0.072, 0.042), Vector2(0.042, 0.03)], 5, fur, true, true, fur_light)
+	hs.gem(Vector3(0.0, -0.09, -0.5), 0.052, 0.042, 0.04, claw, 5)
+	for f in 4:
+		var fx := (float(f) - 1.5) * 0.036
+		hs.spike(Vector3(fx, -0.115, -0.4), Vector3(0.0, -1.0, -0.15), 0.09, 0.02, 4, Color(0.86, 0.84, 0.7))
+	for side in [-1, 1]:
+		# Tall swept ears with leafy inner tufts.
+		hs.loft([
+			[-0.02, 0.085, 0.06, 0.12 * side, 0.02],
+			[0.12, 0.07, 0.05, 0.15 * side, 0.03],
+			[0.3, 0.024, 0.02, 0.19 * side, 0.05],
+		], 5, fur, true, true, 0.0, fur_light)
+		hs.leaf(Vector3(0.14 * side, 0.05, -0.04), 0.2, 0.09, belly, Vector3(0.2, 0.4 * side, -0.3))
+		# Cheek ruff and branch antler nubs.
+		hs.leaf(Vector3(0.14 * side, -0.04, -0.04), 0.26, 0.12, belly, Vector3(0.9, 0.5 * side, 0.5))
+		hs.tube([
+			Vector3(0.11 * side, 0.1, 0.02), Vector3(0.22 * side, 0.22, 0.06), Vector3(0.28 * side, 0.38, 0.1),
+		], [0.04, 0.03, 0.008], 5, bark, true, true, fur_light)
+		hs.tube([Vector3(0.2 * side, 0.19, 0.05), Vector3(0.12 * side, 0.32, 0.06)], [0.026, 0.008], 5, bark, true, true, bark)
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(glow, 1.4)
+	_eye_pair(_head, glow_mat, Vector3(0.0, 0.01, -0.285), 0.09, 0.06, 0.036, 0.34)
+
+	# Bushy tail.
 	_tail = Node3D.new()
-	_tail.position = Vector3(0.0, 1.06, 0.46)
+	_tail.position = Vector3(0.0, 0.94, 0.46)
 	_visual.add_child(_tail)
-	var tail := _add_mesh(_tail, "CylinderMesh", Vector3(0.0, -0.16, 0.32), Color(0.22, 0.18, 0.13), Vector3(0.07, 0.02, 0.72))
-	tail.rotation.x = -1.1
+	var ts := RpgForms.Sculpt.new()
+	ts.tube([
+		Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.05, 0.16), Vector3(0.0, 0.12, 0.32),
+		Vector3(0.0, 0.22, 0.44), Vector3(0.0, 0.32, 0.5),
+	], [Vector2(0.075, 0.08), Vector2(0.1, 0.105), Vector2(0.11, 0.115), Vector2(0.08, 0.085), Vector2(0.02, 0.02)], 6, fur, true, true, fur_light)
+	for i in 3:
+		ts.leaf(Vector3(0.05 * (1.0 if i % 2 == 0 else -1.0), 0.1 + 0.07 * float(i), 0.26 + 0.075 * float(i)), 0.28, 0.13, belly if i % 2 == 0 else fur_light, Vector3(0.75, 0.6, 0.5))
+	_commit(_tail, ts, mat)
+
+	for side in [-1, 1]:
+		for front in [-1, 1]:
+			var hip := Node3D.new()
+			hip.position = Vector3(0.2 * float(side), 0.7, 0.32 * float(front))
+			hip.set_meta("phase", 0.0 if float(front) * float(side) > 0.0 else PI)
+			hip.set_meta("rest", 0.08 * float(front))
+			_visual.add_child(hip)
+			_legs.append(hip)
+			var leg := RpgForms.Sculpt.new()
+			_canine_leg(leg, float(side), float(front), fur, fur_light, belly, claw)
+			_commit(hip, leg, mat)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.58, 0.24)
-	light.light_energy = 0.3
-	light.omni_range = 2.0
-	light.position = Vector3(0.0, 1.0, -1.0)
+	light.light_color = Color(0.66, 0.94, 0.42)
+	light.light_energy = 0.35
+	light.omni_range = 2.4
+	light.position = Vector3(0.0, 0.9, -0.7)
 	_visual.add_child(light)
+
+## Jointed canine leg shared by the briar wolf and ember hound. The hip pivot
+## sits at the shoulder, so the limb hangs down to a planted paw at ground level.
+func _canine_leg(leg: RpgForms.Sculpt, side: float, front: float, base: Color, light: Color, paw: Color, claw: Color) -> void:
+	var bend := -0.04 if front < 0.0 else 0.12
+	leg.tube([
+		Vector3(0.01 * side, 0.03, 0.0),
+		Vector3(0.03 * side, -0.14, 0.02 + bend * 0.3),
+		Vector3(0.02 * side, -0.3, bend * 0.6),
+		Vector3(0.0, -0.46, bend * 0.2),
+		Vector3(0.0, -0.6, -0.04),
+	], [Vector2(0.13, 0.14), Vector2(0.105, 0.115), Vector2(0.08, 0.085), Vector2(0.06, 0.062), Vector2(0.064, 0.06)], 6, base, true, true, light)
+	# Haunch shag.
+	leg.leaf(Vector3(0.06 * side, -0.08, 0.04), 0.3, 0.15, light, Vector3(0.5, 0.3 * side, 0.4))
+	# Paw with splayed toes.
+	leg.loft([
+		[-0.68, 0.075, 0.11, 0.0, -0.07],
+		[-0.62, 0.085, 0.12, 0.0, -0.07],
+		[-0.54, 0.06, 0.07, 0.0, -0.03],
+	], 7, base, true, true, 0.0, paw)
+	for t in 3:
+		var tx := (float(t) - 1.0) * 0.055
+		leg.spike(Vector3(tx, -0.65, -0.15), Vector3(tx * 0.7, -0.75, -1.0), 0.11, 0.026, 4, claw, Vector3(0.0, -0.02, 0.0), paw)
+	leg.spike(Vector3(0.04 * side, -0.4, 0.05), Vector3(0.35 * side, 0.4, 0.75), 0.14, 0.035, 4, light, Vector3.ZERO, paw)
 
 func _build_wisp() -> void:
 	_height = 1.7
 	_radius = 0.4
-	var orb := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.25, 0.0), Color(0.52, 1.0, 0.8), Vector3(0.3, 0.3, 0.3), true)
-	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var halo := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.25, 0.0), Color(0.35, 0.9, 0.7), Vector3(0.52, 0.52, 0.52), true)
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Core and halo are tracked so the bolt charge can pulse them.
-	_orb_meshes.append(orb)
-	_orb_meshes.append(halo)
+	var teal := Color(0.3, 0.72, 0.58)
+	var teal_light := Color(0.5, 0.92, 0.75)
+	var lime := Color(0.74, 1.0, 0.42)
+	var bone := Color(0.86, 0.9, 0.8)
+	var bone_dark := Color(0.65, 0.72, 0.6)
+	var mask_ink := Color(0.12, 0.26, 0.24)
+	var glow := Color(0.5, 1.0, 0.78)
+	var mat := _body_mat(0.26)
+	var s := RpgForms.Sculpt.new()
+	# Foxfire streamers trailing below and behind the spirit.
 	for i in 5:
-		var angle := float(i) * TAU / 5.0
-		var tendril := _add_mesh(_visual, "CylinderMesh", Vector3(cos(angle) * 0.16, 0.92, sin(angle) * 0.16), Color(0.42, 1.0, 0.78), Vector3(0.035, 0.005, 0.5), true)
-		tendril.rotation.z = cos(angle) * 0.5
-		tendril.rotation.x = sin(angle) * 0.5
-	for i in 3:
-		var mote := _add_mesh(_visual, "SphereMesh", Vector3(cos(float(i) * 2.1) * 0.5, 1.3 + sin(float(i) * 1.7) * 0.25, sin(float(i) * 2.1) * 0.5), Color(0.65, 1.0, 0.85), Vector3(0.06, 0.06, 0.06), true)
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := TAU * float(i) / 5.0 + 0.3
+		var sx := cos(a) * 0.18
+		var sz := sin(a) * 0.14 + 0.05
+		s.tube([
+			Vector3(sx, 1.08, sz),
+			Vector3(sx * 1.45 + sin(a) * 0.05, 0.88, sz * 1.4),
+			Vector3(sx * 1.8 + sin(a + 1.2) * 0.12, 0.64, sz * 1.7 + cos(a) * 0.05),
+			Vector3(sx * 2.1 + sin(a + 2.0) * 0.16, 0.38, sz * 1.9),
+		], [Vector2(0.065, 0.045), Vector2(0.058, 0.038), Vector2(0.042, 0.03), Vector2(0.008, 0.008)], 5, teal, true, true, lime)
+	# Two long whisker-ribbons curling up from the cheeks.
+	for side in [-1, 1]:
+		s.tube([
+			Vector3(0.22 * side, 1.16, -0.16),
+			Vector3(0.4 * side, 1.22, -0.12),
+			Vector3(0.52 * side, 1.38, -0.02),
+			Vector3(0.56 * side, 1.58, 0.08),
+		], [Vector2(0.045, 0.045), Vector2(0.04, 0.036), Vector2(0.025, 0.025), Vector2(0.006, 0.006)], 5, teal_light, true, true, lime)
+		# Leaf-like ear tufts framing the mask.
+		s.leaf(Vector3(0.27 * side, 1.55, -0.06), 0.34, 0.14, teal, Vector3(0.15, 0.35 * side, -0.4 * side))
+	# The fox mask: bone-white with teal markings and tall ears.
+	s.push(RpgForms.xf(Vector3(0.0, 1.3, -0.2)))
+	s.slab(PackedVector2Array([
+		Vector2(0.0, -0.3), Vector2(0.1, -0.23), Vector2(0.19, -0.08), Vector2(0.22, 0.06),
+		Vector2(0.27, 0.2), Vector2(0.35, 0.46), Vector2(0.14, 0.27), Vector2(0.0, 0.17),
+		Vector2(-0.14, 0.27), Vector2(-0.35, 0.46), Vector2(-0.27, 0.2), Vector2(-0.22, 0.06),
+		Vector2(-0.19, -0.08), Vector2(-0.1, -0.23),
+	]), 0.09, bone, 0.035, bone_dark)
+	s.pop()
+	# Teal lacquer markings.
+	_diamond_plate(s, Vector3(0.0, 1.37, -0.295), 0.05, 0.095, 0.018, teal_light)
+	_diamond_plate(s, Vector3(0.0, 1.16, -0.298), 0.032, 0.06, 0.018, teal)
+	for side in [-1, 1]:
+		_diamond_plate(s, Vector3(0.245 * side, 1.6, -0.272), 0.045, 0.085, 0.018, teal)
+		_diamond_plate(s, Vector3(0.125 * side, 1.2, -0.292), 0.026, 0.06, 0.018, teal)
+		_diamond_plate(s, Vector3(0.19 * side, 1.29, -0.288), 0.035, 0.022, 0.016, mask_ink)
+	_commit(_visual, s, mat)
+	# Glowing fox eyes and a nose-spark.
+	var es := RpgForms.Sculpt.new()
+	_eye_gem(es, Vector3(-0.105, 1.33, -0.307), 0.085, 0.038, -0.32)
+	_eye_gem(es, Vector3(0.105, 1.33, -0.307), 0.085, 0.038, 0.32)
+	es.gem(Vector3(0.0, 1.16, -0.31), 0.028, 0.022, 0.02, Color.WHITE, 4)
+	_commit(_visual, es, _emit_mat(glow, 1.45), false)
+	# Core flame: tracked so the bolt charge can pulse it.
+	var core := MeshInstance3D.new()
+	var core_mesh := RpgForms.flame_mesh(1.0, 0.62, 3, Vector3(0.0, 0.0, 0.18))
+	core.mesh = core_mesh
+	core.material_override = _emit_mat(glow, 1.5)
+	core.position = Vector3(0.0, 0.86, 0.04)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(core)
+	_orb_meshes.append(core)
+	var halo := MeshInstance3D.new()
+	halo.mesh = RpgForms.flame_mesh(1.35, 0.92, 3, Vector3(0.0, 0.0, 0.22))
+	halo.material_override = _emit_mat(Color(0.35, 0.92, 0.7), 0.55, 0.35, true)
+	halo.position = Vector3(0.0, 0.76, 0.08)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(halo)
+	_orb_meshes.append(halo)
+	# Drifting firefly sparks.
+	var sparks := RpgForms.Sculpt.new()
+	for i in 6:
+		var ang := float(i) * 2.1
+		var c := Vector3(cos(ang) * 0.48, 1.2 + sin(float(i) * 1.7) * 0.34, sin(ang) * 0.44 + 0.06)
+		sparks.push(RpgForms.xf(c, Vector3(0.4, float(i), 0.5)))
+		sparks.gem(Vector3.ZERO, 0.04, 0.085, 0.04, Color.WHITE, 4, Color.WHITE, 0.03)
+		sparks.pop()
+	_commit(_visual, sparks, _emit_mat(lime, 1.15), false)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.45, 1.0, 0.72)
 	light.light_energy = 1.2
@@ -303,93 +662,307 @@ func _build_wisp() -> void:
 func _build_warden() -> void:
 	_height = 2.55
 	_radius = 0.72
-	var body := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 1.35, 0.0), Color(0.19, 0.14, 0.1), Vector3(0.56, 0.38, 1.6))
-	body.scale = Vector3(1.0, 1.0, 0.86)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.9, -0.04), Color(0.25, 0.2, 0.13), Vector3(0.5, 0.44, 0.42))
-	chest.scale = Vector3(1.0, 0.95, 0.8)
-	var head := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 2.42, -0.1), Color(0.3, 0.26, 0.16), Vector3(0.3, 0.3, 0.28))
-	_add_mesh(_visual, "PrismMesh", Vector3(0.0, 2.28, -0.35), Color(0.34, 0.3, 0.18), Vector3(0.24, 0.3, 0.22))
-	_add_glow_eye(Vector3(-0.13, 2.47, -0.36), Color(1.0, 0.42, 0.2))
-	_add_glow_eye(Vector3(0.13, 2.47, -0.36), Color(1.0, 0.42, 0.2))
-	# Antlers and a crown of briars.
+	var knight := variant == "grave_knight"
+	var bark := Color(0.2, 0.25, 0.29) if knight else Color(0.2, 0.15, 0.1)
+	var bark_light := Color(0.42, 0.47, 0.53) if knight else Color(0.33, 0.26, 0.16)
+	var moss := Color(0.27, 0.35, 0.36) if knight else Color(0.32, 0.43, 0.21)
+	var moss_light := Color(0.54, 0.63, 0.7) if knight else Color(0.48, 0.6, 0.28)
+	var cloak := Color(0.12, 0.13, 0.18) if knight else Color(0.16, 0.22, 0.13)
+	var cloak_light := Color(0.2, 0.22, 0.3) if knight else Color(0.24, 0.33, 0.18)
+	var trim := Color(0.62, 0.7, 0.82) if knight else Color(0.58, 0.48, 0.27)
+	var glow := Color(0.68, 0.84, 1.0) if knight else Color(1.0, 0.45, 0.2)
+	var mat := _body_mat(0.26, 0.86)
+	var s := RpgForms.Sculpt.new()
+	# Trunk torso with broad shoulders.
+	s.loft([
+		[0.58, 0.42, 0.34, 0.0, 0.02],
+		[0.92, 0.36, 0.3, 0.0, 0.02],
+		[1.3, 0.34, 0.27, 0.0, 0.0],
+		[1.62, 0.44, 0.33, 0.0, -0.01],
+		[1.92, 0.58, 0.4, 0.0, -0.02],
+		[2.1, 0.4, 0.32, 0.0, 0.0],
+	], 11, bark, true, true, 0.0, bark_light)
+	# Layered bark breastplate and abdominal lames.
+	_plate(s, Vector3(0.0, 1.72, -0.35), PackedVector2Array([
+		Vector2(0.0, -0.36), Vector2(0.24, -0.18), Vector2(0.3, 0.1), Vector2(0.18, 0.32),
+		Vector2(0.0, 0.38), Vector2(-0.18, 0.32), Vector2(-0.3, 0.1), Vector2(-0.24, -0.18),
+	]), 0.09, bark_light, 0.05, bark)
+	_plate(s, Vector3(0.0, 1.27, -0.31), PackedVector2Array([
+		Vector2(-0.23, -0.16), Vector2(0.23, -0.16), Vector2(0.27, 0.1), Vector2(0.0, 0.18), Vector2(-0.27, 0.1),
+	]), 0.075, bark, 0.035, bark.darkened(0.2))
+	_plate(s, Vector3(0.0, 0.98, -0.27), PackedVector2Array([
+		Vector2(-0.2, -0.13), Vector2(0.2, -0.13), Vector2(0.24, 0.1), Vector2(0.0, 0.16), Vector2(-0.24, 0.1),
+	]), 0.07, bark_light, 0.03, bark)
+	# A carved heart-knot emblem between the plates.
+	_diamond_plate(s, Vector3(0.0, 1.74, -0.415), 0.075, 0.115, 0.03, trim)
+	_diamond_plate(s, Vector3(0.0, 1.26, -0.36), 0.055, 0.085, 0.026, trim)
+	# Overlapping bark tassets around the waist.
+	_ragged_skirt(s, 1.18, 0.4, 0.31, 9, 0.62, 0.3, bark, bark_light, 0.45, 0.14, 2.2, 0.0)
+	# A mossy tattered mantle hanging from the shoulders at the back.
+	_ragged_skirt(s, 2.04, 0.5, 0.37, 9, 1.1, 0.4, cloak, cloak_light, 1.35, 0.16, 0.8, 0.04)
+	# Leaf mantle collar over the shoulders.
+	for i in 9:
+		var ang := TAU * float(i) / 9.0 + 0.15
+		if absf(angle_difference(ang, -PI * 0.5)) < 0.42:
+			continue
+		var yaw := -(ang + PI * 0.5)
+		var col := moss if i % 2 == 0 else moss_light
+		s.leaf(Vector3(cos(ang) * 0.5, 1.96 + 0.04 * sin(float(i) * 1.6), sin(ang) * 0.36 - 0.02), 0.44 + 0.06 * float(i % 3), 0.25, col, Vector3(0.7, yaw, 0.16 * sin(float(i) * 2.0)))
+	# Twisted thorn growths erupting from the back and shoulders.
 	for side in [-1, 1]:
-		var antler := _add_mesh(_visual, "CylinderMesh", Vector3(0.3 * side, 2.72, -0.02), Color(0.3, 0.26, 0.16), Vector3(0.045, 0.02, 0.86))
-		antler.rotation.z = 0.55 * side
-		var tine := _add_mesh(_visual, "CylinderMesh", Vector3(0.5 * side, 3.0, -0.02), Color(0.3, 0.26, 0.16), Vector3(0.03, 0.015, 0.42))
-		tine.rotation.z = 1.05 * side
-		# Shoulders: pivots so the Warden can sweep and slam its arms.
+		s.spike(Vector3(0.34 * side, 1.96, 0.24), Vector3(0.45 * side, 1.0, 0.55), 0.58, 0.085, 5, moss, Vector3(0.08 * side, 0.12, 0.16), moss_light)
+		s.spike(Vector3(0.24 * side, 1.86, 0.3), Vector3(0.15 * side, 1.0, 0.7), 0.46, 0.07, 5, bark_light, Vector3(0.0, 0.1, 0.12), moss)
+		s.spike(Vector3(0.46 * side, 1.22, 0.12), Vector3(0.6 * side, 0.2, 0.5), 0.34, 0.06, 5, moss, Vector3(0.05 * side, -0.05, 0.05), moss_light)
+	_commit(_visual, s, mat)
+
+	# Head: antlered bark helm.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 2.38, -0.06)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	hs.loft([
+		[-0.02, 0.13, 0.14, 0.0, -0.01],
+		[0.08, 0.19, 0.18, 0.0, -0.02],
+		[0.2, 0.17, 0.16, 0.0, 0.0],
+		[0.28, 0.1, 0.1, 0.0, 0.04],
+	], 9, bark, true, true, 0.0, bark_light)
+	# Long carved mask / visor.
+	_plate(hs, Vector3(0.0, 0.08, -0.175), PackedVector2Array([
+		Vector2(-0.14, 0.09), Vector2(0.14, 0.09), Vector2(0.12, -0.02), Vector2(0.06, -0.13),
+		Vector2(0.0, -0.17), Vector2(-0.06, -0.13), Vector2(-0.12, -0.02),
+	]), 0.07, bark_light, 0.03, bark)
+	_plate(hs, Vector3(0.0, 0.2, -0.15), PackedVector2Array([
+		Vector2(-0.17, 0.025), Vector2(-0.1, -0.035), Vector2(0.0, -0.05), Vector2(0.1, -0.035), Vector2(0.17, 0.025),
+		Vector2(0.1, 0.055), Vector2(0.0, 0.04), Vector2(-0.1, 0.055),
+	]), 0.06, trim, 0.02, bark)
+	for side in [-1, 1]:
+		# Dark visor slits.
+		_diamond_plate(hs, Vector3(0.1 * side, 0.05, -0.215), 0.045, 0.018, 0.015, bark.darkened(0.35))
+		# Branching antler crown; iron-capped on the grave knight.
+		var tip_col := trim if knight else moss_light
+		hs.tube([
+			Vector3(0.11 * side, 0.22, 0.0),
+			Vector3(0.24 * side, 0.37, 0.02),
+			Vector3(0.36 * side, 0.56, 0.04),
+			Vector3(0.44 * side, 0.76, 0.02),
+			Vector3(0.48 * side, 0.92, -0.05),
+		], [0.058, 0.05, 0.038, 0.024, 0.008], 5, bark_light if knight else bark, true, true, tip_col)
+		hs.tube([
+			Vector3(0.24 * side, 0.37, 0.02),
+			Vector3(0.13 * side, 0.58, -0.04),
+			Vector3(0.1 * side, 0.76, -0.1),
+		], [0.036, 0.026, 0.008], 5, bark_light, true, true, tip_col)
+		hs.tube([
+			Vector3(0.36 * side, 0.56, 0.04),
+			Vector3(0.56 * side, 0.66, 0.0),
+			Vector3(0.68 * side, 0.8, -0.04),
+		], [0.03, 0.022, 0.008], 5, bark_light, true, true, tip_col)
+		# Moss / frost beard hanging from the jaw.
+		hs.leaf(Vector3(0.055 * side, -0.07, -0.13), 0.26, 0.11, moss_light if knight else moss, Vector3(2.75, 0.25 * side, 0.15 * side))
+		hs.leaf(Vector3(0.14 * side, -0.01, -0.06), 0.22, 0.1, moss, Vector3(2.5, -0.5 * side, 0.4 * side))
+	_commit(_head, hs, mat)
+	var eye_mat := _emit_mat(glow, 1.35)
+	_eye_pair(_head, eye_mat, Vector3(0.0, 0.075, -0.24), 0.105, 0.065, 0.03, 0.2)
+	var core_s := RpgForms.Sculpt.new()
+	core_s.gem(Vector3(0.0, 1.74, -0.46), 0.045, 0.085, 0.03, Color.WHITE, 4)
+	core_s.gem(Vector3(0.0, 1.26, -0.42), 0.035, 0.06, 0.025, Color.WHITE, 4)
+	_commit(_visual, core_s, eye_mat, false)
+
+	for side in [-1, 1]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.58 * side, 2.0, 0.0)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.12)
-		shoulder.set_meta("rest_z", 0.16 * side)
+		shoulder.set_meta("rest_z", 0.16 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.1 * side, -0.5, 0.0), Color(0.22, 0.17, 0.11), Vector3(0.13, 0.1, 1.35))
-		var claw := _add_mesh(shoulder, "PrismMesh", Vector3(0.18 * side, -1.12, -0.1), Color(0.42, 0.48, 0.24), Vector3(0.16, 0.4, 0.16))
-		claw.rotation.z = 3.05 * side
-		for i in 4:
-			var thorn := _add_mesh(_visual, "PrismMesh", Vector3(0.36 * side, 1.05 + float(i) * 0.4, 0.15 * float(i % 2)), Color(0.4, 0.46, 0.23), Vector3(0.1, 0.34, 0.1))
-			thorn.rotation.z = -0.5 * side
-		# Feet on hip pivots, alternating phase for the heavy stomp.
+		var arm := RpgForms.Sculpt.new()
+		# Layered pauldron dome with upturned thorns.
+		arm.loft([
+			[-0.12, 0.2, 0.21, 0.04 * side, 0.0],
+			[0.02, 0.27, 0.25, 0.05 * side, 0.0],
+			[0.16, 0.21, 0.2, 0.05 * side, 0.01],
+			[0.26, 0.09, 0.09, 0.04 * side, 0.03],
+		], 8, bark_light, true, true, 0.0, moss if knight else bark)
+		_plate(arm, Vector3(0.12 * side, 0.02, -0.17), PackedVector2Array([
+			Vector2(-0.17, 0.06), Vector2(0.13, 0.14), Vector2(0.21, 0.0), Vector2(0.08, -0.13), Vector2(-0.14, -0.08),
+		]), 0.06, trim, 0.03, bark)
+		arm.spike(Vector3(0.16 * side, 0.2, 0.02), Vector3(0.5 * side, 1.0, 0.25), 0.34, 0.06, 5, moss if knight else bark_light, Vector3(0.04 * side, 0.05, 0.02), trim if knight else moss_light)
+		arm.spike(Vector3(0.02 * side, 0.24, 0.08), Vector3(0.1 * side, 1.0, 0.4), 0.26, 0.05, 5, moss, Vector3.ZERO, moss_light)
+		# Upper arm.
+		arm.tube([
+			Vector3(0.02 * side, -0.06, 0.0),
+			Vector3(0.06 * side, -0.28, 0.01),
+			Vector3(0.07 * side, -0.5, -0.02),
+		], [Vector2(0.14, 0.14), Vector2(0.12, 0.12), Vector2(0.115, 0.115)], 7, bark, true, true, bark_light)
+		arm.spike(Vector3(0.12 * side, -0.46, 0.06), Vector3(0.7 * side, -0.1, 0.7), 0.22, 0.05, 5, bark_light, Vector3.ZERO, moss_light)
+		# Bark-wrapped forearm.
+		arm.tube([
+			Vector3(0.07 * side, -0.5, -0.02),
+			Vector3(0.09 * side, -0.72, -0.07),
+			Vector3(0.1 * side, -0.96, -0.11),
+		], [Vector2(0.115, 0.12), Vector2(0.14, 0.135), Vector2(0.155, 0.145)], 7, bark_light, true, true, bark)
+		arm.loft([
+			[-0.62, 0.155, 0.15, 0.085 * side, -0.045],
+			[-0.58, 0.16, 0.155, 0.083 * side, -0.04],
+			[-0.54, 0.14, 0.135, 0.08 * side, -0.035],
+		], 7, trim)
+		# Gnarled fist and long scythe-claws.
+		arm.loft([
+			[-1.14, 0.14, 0.13, 0.1 * side, -0.11],
+			[-1.05, 0.17, 0.155, 0.1 * side, -0.11],
+			[-0.94, 0.15, 0.14, 0.095 * side, -0.1],
+		], 7, bark, true, true, 0.0, bark_light)
+		for f in 4:
+			var fx := (float(f) - 1.5) * 0.065
+			var flen := 0.48 - 0.05 * absf(float(f) - 1.0)
+			arm.spike(Vector3(0.1 * side + fx, -1.14, -0.16), Vector3(fx * 0.8 + 0.12 * side, -1.0, -0.55), flen, 0.062, 5, bark_light, Vector3(0.0, -0.06, -0.16), trim if knight else moss_light)
+		arm.spike(Vector3(0.02 * side, -1.04, -0.08), Vector3(-0.4 * side, -0.5, -0.8), 0.34, 0.055, 5, bark, Vector3(0.0, -0.04, -0.08), moss_light)
+		_commit(shoulder, arm, mat)
+
 		var hip := Node3D.new()
-		hip.position = Vector3(0.28 * side, 0.6, -0.06)
+		hip.position = Vector3(0.28 * side, 0.62, -0.04)
 		hip.set_meta("phase", 0.0 if side < 0 else PI)
 		hip.set_meta("rest", 0.0)
 		_visual.add_child(hip)
 		_legs.append(hip)
-		var foot := _add_mesh(hip, "CylinderMesh", Vector3(0.0, -0.44, 0.0), Color(0.18, 0.14, 0.09), Vector3(0.23, 0.28, 0.4))
-		foot.scale = Vector3(1.0, 0.7, 1.1)
-	# A ragged cloak of leaves.
-	for i in 7:
-		var angle := float(i) * TAU / 7.0
-		var leaf := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.34, 1.5 + sin(float(i) * 1.3) * 0.25, sin(angle) * 0.3), Color(0.28, 0.36, 0.2), Vector3(0.22, 0.5, 0.1))
-		leaf.rotation.y = angle
-		leaf.rotation.x = 0.2
+		var leg := RpgForms.Sculpt.new()
+		leg.tube([
+			Vector3(0.0, 0.02, 0.0),
+			Vector3(0.02 * side, -0.22, 0.02),
+			Vector3(0.0, -0.42, 0.0),
+		], [Vector2(0.17, 0.16), Vector2(0.15, 0.145), Vector2(0.125, 0.12)], 7, bark, true, true, bark_light)
+		leg.leaf(Vector3(0.04 * side, -0.32, -0.1), 0.3, 0.16, moss, Vector3(0.3, -0.2 * side, 0.2))
+		leg.tube([
+			Vector3(0.0, -0.4, 0.0),
+			Vector3(0.0, -0.5, 0.01),
+		], [Vector2(0.135, 0.13), Vector2(0.145, 0.14)], 7, bark_light, true, true, bark)
+		# Root-foot stump with clawed toes.
+		leg.loft([
+			[-0.6, 0.19, 0.27, 0.0, -0.07],
+			[-0.54, 0.2, 0.28, 0.0, -0.07],
+			[-0.46, 0.14, 0.17, 0.0, -0.02],
+		], 8, bark, true, true, 0.0, bark_light)
+		for t in 3:
+			var tx := (float(t) - 1.0) * 0.1
+			leg.spike(Vector3(tx, -0.55, -0.26), Vector3(tx * 0.8, -0.22, -1.0), 0.19, 0.05, 5, bark_light, Vector3(0.0, -0.02, 0.0), trim if knight else moss_light)
+		_commit(hip, leg, mat)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.4, 0.2)
+	light.light_color = Color(0.6, 0.78, 1.0) if knight else Color(1.0, 0.4, 0.2)
 	light.light_energy = 0.7
 	light.omni_range = 4.0
 	light.position = Vector3(0.0, 2.1, -0.4)
 	_visual.add_child(light)
 
-## Ember Hound: a fire-cursed cousin of the briar wolf, molten mane and all.
 func _build_ember_hound() -> void:
 	_height = 1.2
 	_radius = 0.48
-	var body := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.72, 0.1), Color(0.16, 0.1, 0.08), Vector3(0.28, 0.18, 0.28))
-	body.scale = Vector3(1.0, 0.9, 2.2)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.76, -0.42), Color(0.22, 0.12, 0.08), Vector3(0.28, 0.26, 0.28))
-	chest.scale = Vector3(1.0, 1.0, 1.15)
+	var char := Color(0.13, 0.08, 0.065)
+	var char_light := Color(0.24, 0.14, 0.095)
+	var ash := Color(0.36, 0.26, 0.2)
+	var ember := Color(1.0, 0.42, 0.12)
+	var ember_hot := Color(1.0, 0.72, 0.3)
+	var claw := Color(0.16, 0.11, 0.09)
+	var mat := _body_mat(0.26, 0.82)
+	var s := RpgForms.Sculpt.new()
+	# Lean charred barrel.
+	s.tube([
+		Vector3(0.0, 0.72, 0.52),
+		Vector3(0.0, 0.7, 0.28),
+		Vector3(0.0, 0.68, 0.04),
+		Vector3(0.0, 0.7, -0.22),
+		Vector3(0.0, 0.76, -0.46),
+	], [Vector2(0.12, 0.13), Vector2(0.18, 0.19), Vector2(0.23, 0.23), Vector2(0.26, 0.27), Vector2(0.24, 0.27)], 7, char, true, true, char_light)
+	# Ashen chest and exposed rib ridges.
+	s.loft([
+		[0.5, 0.19, 0.17, 0.0, -0.37], [0.62, 0.25, 0.22, 0.0, -0.4],
+		[0.8, 0.23, 0.2, 0.0, -0.4], [0.94, 0.14, 0.12, 0.0, -0.38],
+	], 8, char_light, true, true, 0.0, ash)
+	s.tube([Vector3(0.0, 0.8, -0.38), Vector3(0.0, 0.88, -0.52), Vector3(0.0, 0.94, -0.62)], [Vector2(0.2, 0.21), Vector2(0.19, 0.19), Vector2(0.15, 0.15)], 7, char_light, true, true, ash)
+	# Charred dorsal spines.
+	for i in 6:
+		var z := -0.32 + float(i) * 0.15
+		var base_y := 0.95 - 0.05 * absf(float(i) - 2.0)
+		s.spike(Vector3(0.0, base_y, z), Vector3(0.05 * sin(float(i) * 2.0), 0.8, 0.6), 0.24 + 0.08 * float((i + 1) % 2), 0.06, 5, char_light, Vector3(0.0, 0.04, 0.1), ash)
+	# Ember cracks across the flanks.
+	for side in [-1, 1]:
+		s.tube([
+			Vector3(0.21 * side, 0.8, 0.36),
+			Vector3(0.27 * side, 0.7, 0.14),
+			Vector3(0.3 * side, 0.62, -0.06),
+			Vector3(0.25 * side, 0.68, -0.3),
+		], [0.03, 0.035, 0.03, 0.018], 5, char_light, true, true, ember.darkened(0.3))
+	_commit(_visual, s, mat)
+
+	# Head.
 	_head = Node3D.new()
 	_head.position = Vector3(0.0, 0.94, -0.58)
 	_visual.add_child(_head)
-	var head := _add_mesh(_head, "SphereMesh", Vector3(0.0, -0.05, -0.3), Color(0.24, 0.13, 0.08), Vector3(0.22, 0.19, 0.23))
-	head.scale = Vector3(0.95, 1.0, 1.15)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, -0.13, -0.54), Color(0.12, 0.07, 0.05), Vector3(0.11, 0.08, 0.11))
-	_add_glow_eye(Vector3(-0.08, 0.02, -0.42), Color(1.0, 0.55, 0.18), _head)
-	_add_glow_eye(Vector3(0.08, 0.02, -0.42), Color(1.0, 0.55, 0.18), _head)
+	var hs := RpgForms.Sculpt.new()
+	hs.tube([
+		Vector3(0.0, 0.0, 0.06), Vector3(0.0, -0.01, -0.1), Vector3(0.0, -0.045, -0.26),
+		Vector3(0.0, -0.075, -0.4), Vector3(0.0, -0.085, -0.48),
+	], [Vector2(0.16, 0.15), Vector2(0.17, 0.155), Vector2(0.115, 0.105), Vector2(0.08, 0.075), Vector2(0.055, 0.05)], 6, char_light, true, true, ash)
+	hs.tube([Vector3(0.0, -0.12, -0.12), Vector3(0.0, -0.14, -0.3), Vector3(0.0, -0.13, -0.43)], [Vector2(0.095, 0.05), Vector2(0.07, 0.04), Vector2(0.042, 0.03)], 5, char, true, true, char_light)
+	hs.gem(Vector3(0.0, -0.09, -0.5), 0.05, 0.04, 0.04, char, 5)
+	for f in 4:
+		var fx := (float(f) - 1.5) * 0.035
+		hs.spike(Vector3(fx, -0.115, -0.4), Vector3(0.0, -1.0, -0.15), 0.085, 0.02, 4, ember_hot)
 	for side in [-1, 1]:
-		var ear := _add_mesh(_head, "PrismMesh", Vector3(0.12 * side, 0.17, -0.24), Color(0.2, 0.11, 0.07), Vector3(0.12, 0.2, 0.08))
-		ear.rotation.y = 0.15 * side
-		for front in [-1, 1]:
-			for s2 in [-1, 1]:
-				var hip := Node3D.new()
-				hip.position = Vector3(0.2 * s2, 0.68, 0.3 * front)
-				hip.set_meta("phase", 0.0 if float(front) * float(s2) > 0.0 else PI)
-				hip.set_meta("rest", 0.08 * float(front))
-				_visual.add_child(hip)
-				_legs.append(hip)
-				_add_mesh(hip, "CylinderMesh", Vector3(0.0, -0.3, 0.0), Color(0.14, 0.09, 0.06), Vector3(0.07, 0.085, 0.6))
-		# A burning mane of ember spikes down the spine.
-		for i in 5:
-			var spike := _add_mesh(_visual, "PrismMesh", Vector3(0.0, 1.0 - float(i) * 0.04, -0.34 + float(i) * 0.2), Color(1.0, 0.42, 0.14), Vector3(0.09, 0.2 + 0.03 * float(i % 2), 0.07), true)
-			spike.rotation.z = 0.1 * float(side)
+		# Swept-back hellish horns.
+		hs.tube([
+			Vector3(0.1 * side, 0.11, -0.02), Vector3(0.19 * side, 0.26, 0.02),
+			Vector3(0.24 * side, 0.4, 0.1), Vector3(0.22 * side, 0.5, 0.2),
+		], [0.06, 0.05, 0.035, 0.008], 5, char, true, true, ash)
+		hs.tube([
+			Vector3(0.14 * side, 0.06, 0.02), Vector3(0.25 * side, 0.15, 0.1), Vector3(0.3 * side, 0.24, 0.18),
+		], [0.04, 0.028, 0.008], 5, char_light, true, true, char)
+		hs.spike(Vector3(0.12 * side, 0.14, -0.02), Vector3(0.25 * side, 1.0, -0.2), 0.19, 0.045, 5, char, Vector3(0.03 * side, 0.02, 0.03), ember.darkened(0.2))
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(ember, 1.35)
+	_eye_pair(_head, glow_mat, Vector3(0.0, 0.01, -0.285), 0.085, 0.055, 0.034, 0.3)
+	# Glowing throat and spine cracks.
+	var es := RpgForms.Sculpt.new()
+	es.tube([Vector3(0.0, 0.76, -0.55), Vector3(0.0, 0.64, -0.6), Vector3(0.0, 0.5, -0.5)], [0.022, 0.026, 0.018], 5, Color.WHITE)
+	for i in 4:
+		es.tube([Vector3(0.0, 0.5, -0.4), Vector3(0.0, 0.54 - float(i) * 0.07, -0.56)], [0.018, 0.014], 4, Color.WHITE)
+		es.tube([Vector3(0.0, 0.52 - float(i) * 0.1, -0.3), Vector3(0.0, 0.5 - float(i) * 0.11, 0.0 + float(i) * 0.15)], [0.02, 0.014], 4, Color.WHITE)
+	_commit(_visual, es, glow_mat, false)
+	# Burning mane flames crowning the neck and spine.
+	var mane := RpgForms.Sculpt.new()
+	for i in 5:
+		var z := -0.5 + float(i) * 0.16
+		var base_y := 0.98 - 0.03 * absf(float(i) - 1.0)
+		mane.flame(Vector3((float(i % 2) - 0.5) * 0.08, base_y, z), 0.3 + 0.08 * float((i + 1) % 3), 0.2, Color.WHITE, Color.WHITE, 2, Vector3(0.0, 0.0, 0.1))
+	_commit(_visual, mane, _emit_mat(ember, 1.25), false)
+
+	# Tail with a flame tuft.
 	_tail = Node3D.new()
-	_tail.position = Vector3(0.0, 1.0, 0.42)
+	_tail.position = Vector3(0.0, 0.96, 0.46)
 	_visual.add_child(_tail)
-	var tail := _add_mesh(_tail, "CylinderMesh", Vector3(0.0, -0.15, 0.3), Color(0.16, 0.1, 0.07), Vector3(0.06, 0.02, 0.68))
-	tail.rotation.x = -1.1
+	var ts := RpgForms.Sculpt.new()
+	ts.tube([
+		Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.06, 0.16), Vector3(0.0, 0.14, 0.32),
+		Vector3(0.0, 0.26, 0.42), Vector3(0.0, 0.4, 0.48),
+	], [Vector2(0.07, 0.075), Vector2(0.065, 0.07), Vector2(0.05, 0.055), Vector2(0.03, 0.035), Vector2(0.008, 0.008)], 5, char, true, true, char_light)
+	for i in 2:
+		ts.spike(Vector3(0.0, 0.12 + 0.12 * float(i), 0.26 + 0.1 * float(i)), Vector3(0.0, 0.8, 0.6), 0.18, 0.04, 5, char_light, Vector3.ZERO, ash)
+	_commit(_tail, ts, mat)
+	var tf := RpgForms.Sculpt.new()
+	tf.flame(Vector3(0.0, 0.3, 0.44), 0.42, 0.24, Color.WHITE, Color.WHITE, 2, Vector3(0.0, 0.0, 0.12))
+	_commit(_tail, tf, glow_mat, false)
+
+	for side in [-1, 1]:
+		for front in [-1, 1]:
+			var hip := Node3D.new()
+			hip.position = Vector3(0.2 * float(side), 0.68, 0.3 * float(front))
+			hip.set_meta("phase", 0.0 if float(front) * float(side) > 0.0 else PI)
+			hip.set_meta("rest", 0.08 * float(front))
+			_visual.add_child(hip)
+			_legs.append(hip)
+			var leg := RpgForms.Sculpt.new()
+			_canine_leg(leg, float(side), float(front), char, char_light, ash, claw)
+			_commit(hip, leg, mat)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.5, 0.2)
 	light.light_energy = 0.5
@@ -397,75 +970,286 @@ func _build_ember_hound() -> void:
 	light.position = Vector3(0.0, 0.9, -0.7)
 	_visual.add_child(light)
 
-## Cinder Imp: a floating knot of ember that lobs firebolts from range.
 func _build_cinder_imp() -> void:
 	_height = 1.15
 	_radius = 0.38
-	# Body and halo are tracked so the bolt charge can pulse them.
-	var body := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.05, 0.0), Color(0.5, 0.22, 0.12), Vector3(0.26, 0.24, 0.26), true)
-	_orb_meshes.append(body)
-	var halo := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.05, 0.0), Color(1.0, 0.45, 0.18), Vector3(0.46, 0.46, 0.46), true)
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_orb_meshes.append(halo)
+	var skin := Color(0.36, 0.15, 0.1)
+	var skin_light := Color(0.56, 0.24, 0.12)
+	var char := Color(0.15, 0.08, 0.07)
+	var horn := Color(0.28, 0.2, 0.16)
+	var horn_light := Color(0.52, 0.42, 0.32)
+	var ember := Color(1.0, 0.45, 0.18)
+	var ember_hot := Color(1.0, 0.78, 0.36)
+	var mat := _body_mat(0.26, 0.82)
+	var s := RpgForms.Sculpt.new()
+	# Compact pot-bellied imp torso.
+	s.loft([
+		[0.68, 0.1, 0.1, 0.0, 0.02],
+		[0.82, 0.19, 0.16, 0.0, 0.02],
+		[0.98, 0.23, 0.19, 0.0, 0.0],
+		[1.12, 0.2, 0.16, 0.0, -0.01],
+		[1.22, 0.13, 0.12, 0.0, 0.0],
+	], 8, skin, true, true, 0.0, skin_light)
+	# Belly plate and smouldering cracks.
+	_plate(s, Vector3(0.0, 0.92, -0.18), PackedVector2Array([
+		Vector2(-0.12, -0.1), Vector2(0.12, -0.1), Vector2(0.15, 0.06), Vector2(0.0, 0.13), Vector2(-0.15, 0.06),
+	]), 0.05, ember_hot.darkened(0.25), 0.02, skin)
+	# Bat wings swept back from the shoulder blades.
 	for side in [-1, 1]:
-		var horn := _add_mesh(_visual, "PrismMesh", Vector3(0.1 * side, 1.32, 0.02), Color(0.3, 0.14, 0.08), Vector3(0.07, 0.2, 0.07))
-		horn.rotation.z = -0.4 * side
-	_add_glow_eye(Vector3(-0.08, 1.12, -0.2), Color(1.0, 0.85, 0.4))
-	_add_glow_eye(Vector3(0.08, 1.12, -0.2), Color(1.0, 0.85, 0.4))
+		var wx := 0.12 * float(side)
+		var wy := 1.08
+		var wz := 0.12
+		var pts := [
+			Vector3(0.0, 0.0, 0.0), Vector3(0.3 * side, 0.34, 0.14), Vector3(0.62 * side, 0.42, 0.22),
+			Vector3(0.82 * side, 0.22, 0.28), Vector3(0.64 * side, 0.06, 0.24), Vector3(0.7 * side, -0.16, 0.28),
+			Vector3(0.46 * side, -0.08, 0.2), Vector3(0.48 * side, -0.38, 0.24), Vector3(0.26 * side, -0.2, 0.14),
+			Vector3(0.2 * side, -0.44, 0.14), Vector3(0.02 * side, -0.18, 0.04),
+		]
+		# Build the wing sail from bat-wing triangles around the shoulder.
+		var cols := [skin.darkened(0.2), char.darkened(0.05), char, char.darkened(0.1)]
+		for k in range(1, pts.size() - 1):
+			var p0: Vector3 = pts[0] + Vector3(wx, wy, wz)
+			var pa: Vector3 = pts[k] + Vector3(wx, wy, wz)
+			var pb: Vector3 = pts[k + 1] + Vector3(wx, wy, wz)
+			var outward := Vector3(0.0, 0.35, 0.9)
+			if side < 0:
+				outward.x = 0.0
+			var i0 := s.v(p0, cols[0])
+			var ia := s.v(pa, cols[min(k, cols.size() - 1)])
+			var ib := s.v(pb, cols[min(k + 1, cols.size() - 1) + 0])
+			s.face(i0, p0, ia, pa, ib, pb, outward)
+			# Back side so wings read from both angles.
+			var j0 := s.v(p0, cols[0].darkened(0.2))
+			var ja := s.v(pa, cols[min(k, cols.size() - 1)].darkened(0.2))
+			var jb := s.v(pb, cols[min(k + 1, cols.size() - 1)].darkened(0.2))
+			s.face(j0, p0, jb, pb, ja, pa, -outward)
+		# Wing arms and finger spars.
+		var base := Vector3(wx, wy, wz)
+		s.tube([base, base + Vector3(0.3 * side, 0.34, 0.14), base + Vector3(0.62 * side, 0.42, 0.22)], [0.045, 0.036, 0.02], 5, horn, true, true, horn_light)
+		s.tube([base + Vector3(0.22 * side, 0.24, 0.1), base + Vector3(0.46 * side, -0.08, 0.2), base + Vector3(0.48 * side, -0.38, 0.24)], [0.04, 0.03, 0.012], 5, horn, true, true, horn_light)
+		s.tube([base + Vector3(0.14 * side, 0.14, 0.06), base + Vector3(0.2 * side, -0.44, 0.14)], [0.035, 0.01], 5, horn, true, true, horn_light)
+		# A hooked wing thumb claw.
+		s.spike(base + Vector3(0.08 * side, 0.08, 0.06), Vector3(0.45 * side, 0.75, 0.25), 0.18, 0.035, 5, horn_light, Vector3.ZERO, ember_hot)
+	# Tail: a curling ember-tipped whip.
+	_tail = Node3D.new()
+	_tail.position = Vector3(0.0, 0.72, 0.12)
+	_visual.add_child(_tail)
+	var ts := RpgForms.Sculpt.new()
+	ts.tube([
+		Vector3(0.0, 0.0, 0.0), Vector3(0.02, -0.12, 0.14), Vector3(0.06, -0.26, 0.24),
+		Vector3(0.12, -0.4, 0.28), Vector3(0.16, -0.52, 0.24),
+	], [0.055, 0.045, 0.034, 0.024, 0.01], 5, skin, true, true, char)
+	ts.spike(Vector3(0.12, -0.4, 0.28), Vector3(0.3, -0.7, 0.2), 0.16, 0.035, 5, char, Vector3.ZERO, ember_hot)
+	_commit(_tail, ts, mat)
+	var tail_flame := RpgForms.Sculpt.new()
+	tail_flame.flame(Vector3(0.16, -0.52, 0.24), 0.3, 0.16, Color.WHITE, Color.WHITE, 2)
+	_commit(_tail, tail_flame, _emit_mat(ember, 1.25), false)
+	_commit(_visual, s, mat)
+
+	# Head: horned, grinning imp.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 1.24, -0.02)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	hs.loft([
+		[-0.04, 0.1, 0.1, 0.0, -0.01],
+		[0.06, 0.17, 0.16, 0.0, -0.02],
+		[0.18, 0.18, 0.16, 0.0, 0.0],
+		[0.27, 0.12, 0.11, 0.0, 0.03],
+	], 8, skin, true, true, 0.0, skin_light)
+	# Muzzle and pointed chin.
+	_plate(hs, Vector3(0.0, -0.02, -0.16), PackedVector2Array([
+		Vector2(-0.11, 0.05), Vector2(0.11, 0.05), Vector2(0.08, -0.06), Vector2(0.0, -0.11), Vector2(-0.08, -0.06),
+	]), 0.08, skin_light, 0.03, skin)
+	# Toothsome grin.
+	for f in 4:
+		var fx := (float(f) - 1.5) * 0.04
+		hs.spike(Vector3(fx, -0.07, -0.17), Vector3(0.0, -1.0, -0.15), 0.055 + 0.02 * float(f % 2), 0.016, 4, ember_hot)
+	# Ram horns and pointed ears.
+	for side in [-1, 1]:
+		hs.tube([
+			Vector3(0.12 * side, 0.18, 0.02), Vector3(0.25 * side, 0.27, 0.04),
+			Vector3(0.32 * side, 0.4, 0.02), Vector3(0.3 * side, 0.52, -0.08), Vector3(0.22 * side, 0.56, -0.16),
+		], [0.07, 0.058, 0.045, 0.03, 0.008], 5, horn, true, true, horn_light)
+		hs.tube([
+			Vector3(0.15 * side, 0.06, 0.0), Vector3(0.32 * side, 0.12, 0.02), Vector3(0.43 * side, 0.05, 0.0),
+		], [0.06, 0.04, 0.008], 5, skin, true, true, char)
+		_diamond_plate(hs, Vector3(0.07 * side, 0.06, -0.185), 0.045, 0.03, 0.02, char)
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(ember_hot, 1.4)
+	_eye_pair(_head, glow_mat, Vector3(0.0, 0.075, -0.195), 0.08, 0.052, 0.032, 0.35)
+
 	for side in [-1, 1]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.24 * side, 1.0, 0.0)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.15)
-		shoulder.set_meta("rest_z", 0.45 * side)
+		shoulder.set_meta("rest_z", 0.45 * float(side))
 		shoulder.set_meta("phase", PI if side < 0 else 0.0)
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.0, -0.11, 0.0), Color(0.34, 0.15, 0.09), Vector3(0.055, 0.05, 0.34))
-	# A tail of falling sparks.
-	for i in 3:
-		var spark := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.62 - float(i) * 0.17, 0.1), Color(1.0, 0.5, 0.2), Vector3(0.06 - 0.012 * float(i), 0.06 - 0.012 * float(i), 0.06), true)
-		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.0, 0.04, 0.0), Vector3(0.06 * side, -0.14, -0.02), Vector3(0.1 * side, -0.32, -0.08),
+		], [0.075, 0.066, 0.062], 6, skin, true, true, skin_light)
+		# Spiked bracer.
+		arm.loft([[-0.28, 0.075, 0.075, 0.09 * side, -0.06], [-0.22, 0.08, 0.08, 0.075 * side, -0.045], [-0.18, 0.065, 0.065, 0.07 * side, -0.035]], 6, char, true, true, 0.0, horn)
+		arm.spike(Vector3(0.1 * side, -0.24, -0.02), Vector3(0.6 * side, 0.4, 0.6), 0.15, 0.035, 5, horn, Vector3.ZERO, horn_light)
+		for f in 3:
+			var fx := (float(f) - 1.0) * 0.045
+			arm.spike(Vector3(0.1 * side + fx, -0.33, -0.09), Vector3(0.2 * side + fx * 1.2, -0.6, -0.8), 0.16, 0.03, 5, char, Vector3(0.0, -0.03, -0.04), ember_hot)
+		_commit(shoulder, arm, mat)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.25)
 	light.light_energy = 1.1
 	light.omni_range = 3.0
 	light.position = Vector3(0.0, 1.05, 0.0)
 	_visual.add_child(light)
+	# The chargeable ember heart: a flame core and additive halo tracked by the bolt pose.
+	var core := MeshInstance3D.new()
+	core.mesh = RpgForms.flame_mesh(0.42, 0.28, 2, Vector3(0.0, 0.0, 0.08))
+	core.material_override = _emit_mat(ember, 1.5)
+	core.position = Vector3(0.0, 0.86, -0.17)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(core)
+	_orb_meshes.append(core)
+	var halo := MeshInstance3D.new()
+	halo.mesh = RpgForms.flame_mesh(0.56, 0.4, 2, Vector3(0.0, 0.0, 0.1))
+	halo.material_override = _emit_mat(Color(1.0, 0.42, 0.16), 0.5, 0.32, true)
+	halo.position = Vector3(0.0, 0.8, -0.15)
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(halo)
+	_orb_meshes.append(halo)
 
-## Barrow Wight: a gaunt armored shade with scythe arms and a pale sweep.
 func _build_barrow_wight() -> void:
 	_height = 2.2
 	_radius = 0.42
-	var body := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 1.05, 0.0), Color(0.15, 0.17, 0.22), Vector3(0.2, 0.26, 1.1))
-	body.scale = Vector3(1.0, 1.0, 0.8)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.68, 0.0), Color(0.18, 0.2, 0.26), Vector3(0.24, 0.22, 0.2))
-	chest.scale = Vector3(1.0, 0.9, 0.75)
+	var frost := variant == "frost_wraith"
+	var shroud := Color(0.12, 0.22, 0.32) if frost else Color(0.11, 0.13, 0.18)
+	var shroud_light := Color(0.26, 0.4, 0.52) if frost else Color(0.2, 0.24, 0.32)
+	var bone := Color(0.84, 0.92, 0.96) if frost else Color(0.72, 0.76, 0.82)
+	var bone_dark := Color(0.48, 0.6, 0.72) if frost else Color(0.4, 0.45, 0.54)
+	var trim := Color(0.66, 0.88, 1.0) if frost else Color(0.46, 0.54, 0.66)
+	var glow := Color(0.55, 0.92, 1.0) if frost else Color(0.65, 0.9, 1.0)
+	var mat := _body_mat(0.26)
+	var s := RpgForms.Sculpt.new()
+	# Tapering grave shroud.
+	s.loft([
+		[0.04, 0.3, 0.25, 0.0, 0.05],
+		[0.3, 0.27, 0.23, 0.0, 0.04],
+		[0.65, 0.2, 0.18, 0.0, 0.02],
+		[0.95, 0.16, 0.14, 0.0, 0.01],
+		[1.2, 0.18, 0.15, 0.0, 0.0],
+	], 9, shroud, true, true, 0.0, shroud_light)
+	s.loft([
+		[1.15, 0.18, 0.15, 0.0, 0.0],
+		[1.4, 0.25, 0.19, 0.0, -0.01],
+		[1.62, 0.34, 0.23, 0.0, -0.01],
+		[1.8, 0.36, 0.22, 0.0, 0.0],
+		[1.88, 0.17, 0.15, 0.0, 0.0],
+	], 9, shroud, true, true, 0.0, shroud_light)
+	# Long ragged strips drifting from the waist.
+	_ragged_skirt(s, 1.22, 0.29, 0.24, 10, 1.08, 0.33, shroud, shroud_light, 0.0, 0.14, 1.6)
+	# Shorter shoulder shreds.
+	_ragged_skirt(s, 1.78, 0.37, 0.26, 9, 0.42, 0.28, shroud_light, trim.darkened(0.25), 0.55, 0.22, 2.4)
+	# Bone rosary across the chest and a soul pendant.
+	for i in 5:
+		var bx := (float(i) - 2.0) * 0.085
+		var by := 1.58 - 0.05 * absf(bx) / 0.17
+		var bz := -0.245 + 0.085 * absf(bx) / 0.17
+		_diamond_plate(s, Vector3(bx, by, bz), 0.032, 0.045, 0.022, bone)
+	_diamond_plate(s, Vector3(0.0, 1.42, -0.215), 0.05, 0.075, 0.03, trim)
+	# Shoulder guards: hooked bone/ice spurs.
+	for side in [-1, 1]:
+		if frost:
+			s.spike(Vector3(0.3 * side, 1.8, 0.0), Vector3(0.45 * side, 1.0, 0.08), 0.3, 0.075, 5, bone, Vector3(0.03 * side, 0.04, 0.02), trim)
+			s.spike(Vector3(0.38 * side, 1.7, 0.06), Vector3(0.75 * side, 0.55, 0.2), 0.2, 0.055, 5, bone_dark, Vector3.ZERO, trim)
+			s.spike(Vector3(0.24 * side, 1.82, 0.1), Vector3(0.25 * side, 0.9, 0.5), 0.2, 0.055, 5, trim.darkened(0.2), Vector3.ZERO, bone)
+		else:
+			s.tube([
+				Vector3(0.28 * side, 1.78, 0.02), Vector3(0.4 * side, 1.94, 0.04),
+				Vector3(0.46 * side, 2.1, 0.02), Vector3(0.44 * side, 2.24, -0.06),
+			], [0.075, 0.062, 0.045, 0.008], 5, bone_dark, true, true, bone)
+			s.tube([
+				Vector3(0.38 * side, 1.72, 0.04), Vector3(0.5 * side, 1.8, 0.08), Vector3(0.58 * side, 1.94, 0.08),
+			], [0.05, 0.036, 0.008], 5, trim.darkened(0.2), true, true, trim)
+	# Ragged shoulder cape panels at the back.
+	_ragged_skirt(s, 1.84, 0.36, 0.25, 7, 1.15, 0.38, shroud.darkened(0.1), shroud_light.darkened(0.1), 1.85, 0.18, 3.1, 0.04)
+	_commit(_visual, s, mat)
+
+	# Head: skull in a deep cowl.
 	_head = Node3D.new()
 	_head.position = Vector3(0.0, 1.92, 0.0)
 	_visual.add_child(_head)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, 0.08, 0.0), Color(0.72, 0.76, 0.82), Vector3(0.15, 0.13, 0.15))
-	var hood := _add_mesh(_head, "PrismMesh", Vector3(0.0, 0.2, 0.03), Color(0.12, 0.14, 0.19), Vector3(0.34, 0.4, 0.3))
-	hood.rotation.x = 0.2
-	_add_glow_eye(Vector3(-0.06, 0.08, -0.12), Color(0.65, 0.9, 1.0), _head)
-	_add_glow_eye(Vector3(0.06, 0.08, -0.12), Color(0.65, 0.9, 1.0), _head)
-	# Scythe arms on shoulder pivots — the sweep pose drives these.
+	var hs := RpgForms.Sculpt.new()
+	_skull(hs, 0.0, 0.95, bone, bone_dark)
+	# Cowl shell drooping behind the skull.
+	hs.loft([
+		[-0.08, 0.26, 0.17, 0.0, 0.1],
+		[0.1, 0.28, 0.18, 0.0, 0.1],
+		[0.3, 0.22, 0.16, 0.0, 0.12],
+		[0.46, 0.1, 0.09, 0.0, 0.16],
+		[0.56, 0.015, 0.015, 0.0, 0.22],
+	], 9, shroud, true, true, 0.0, shroud_light)
+	_cowl_arch(hs, 0.29, 0.34, -0.1, 0.05, 0.07, shroud_light)
+	for side in [-1, 1]:
+		hs.push(RpgForms.xf(Vector3(0.23 * side, 0.06, 0.02), Vector3(0.08, -0.35 * float(side), 0.1 * float(side))))
+		hs.tatter_slab(0.15, 0.34, shroud, 0.025, 0.2, 0.02, shroud.darkened(0.2))
+		hs.pop()
+		if frost:
+			hs.spike(Vector3(0.13 * side, 0.33, 0.0), Vector3(0.45 * side, 1.0, 0.05), 0.28, 0.058, 5, bone, Vector3(0.02 * side, 0.03, 0.02), trim)
+			hs.spike(Vector3(0.22 * side, 0.24, 0.04), Vector3(0.7 * side, 0.6, 0.1), 0.17, 0.045, 5, trim.darkened(0.15), Vector3.ZERO, bone)
+		else:
+			hs.spike(Vector3(0.13 * side, 0.31, 0.02), Vector3(0.35 * side, 0.9, 0.1), 0.16, 0.045, 5, trim.darkened(0.2), Vector3.ZERO, bone)
+	if frost:
+		hs.spike(Vector3(0.0, 0.38, 0.02), Vector3(0.0, 1.0, 0.05), 0.3, 0.06, 5, bone, Vector3.ZERO, trim)
+	else:
+		hs.spike(Vector3(0.0, 0.35, 0.02), Vector3(0.0, 1.0, 0.12), 0.2, 0.05, 5, trim, Vector3.ZERO, bone)
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(glow, 1.35)
+	_eye_pair(_head, glow_mat, Vector3(0.0, 0.08, -0.2), 0.062, 0.055, 0.036, 0.22)
+	# Drifting grave-lights.
+	var lights := RpgForms.Sculpt.new()
+	for i in 4:
+		var ang := float(i) * 2.2 + 0.4
+		var c := Vector3(cos(ang) * 0.56, 0.62 + 0.24 * float(i), sin(ang) * 0.48 + 0.04)
+		lights.push(RpgForms.xf(c, Vector3(0.5, float(i) * 1.3, 0.4)))
+		lights.gem(Vector3.ZERO, 0.045, 0.105, 0.045, Color.WHITE, 4, Color.WHITE, 0.04)
+		lights.pop()
+	_commit(_visual, lights, glow_mat, false)
+
+	# Scythe arms.
 	for side in [-1, 1]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.34 * side, 1.78, 0.0)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.15)
-		shoulder.set_meta("rest_z", 0.12 * side)
+		shoulder.set_meta("rest_z", 0.12 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.04 * side, -0.4, 0.0), Color(0.14, 0.16, 0.2), Vector3(0.06, 0.05, 0.9))
-		var blade := _add_mesh(shoulder, "PrismMesh", Vector3(0.08 * side, -0.88, -0.14), Color(0.68, 0.74, 0.8), Vector3(0.07, 0.5, 0.2))
-		blade.rotation.x = 0.5
-	# A ragged cloak of shadow panels.
-	for i in 6:
-		var angle := float(i) * TAU / 6.0
-		var panel := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.26, 0.75 + sin(float(i) * 1.7) * 0.12, sin(angle) * 0.24), Color(0.1, 0.11, 0.15), Vector3(0.2, 0.7, 0.08))
-		panel.rotation.y = angle
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.0, 0.02, 0.0), Vector3(0.04 * side, -0.22, 0.0), Vector3(0.05 * side, -0.46, -0.03),
+		], [Vector2(0.12, 0.12), Vector2(0.11, 0.105), Vector2(0.085, 0.08)], 7, shroud, true, true, shroud_light)
+		# Ragged sleeve tail.
+		arm.push(RpgForms.xf(Vector3(0.05 * side, -0.4, 0.02), Vector3(0.2, 0.0, 0.12 * side)))
+		arm.tatter_slab(0.16, 0.34, shroud_light, 0.025, 0.25, 0.02, shroud.darkened(0.2))
+		arm.pop()
+		arm.tube([
+			Vector3(0.05 * side, -0.44, -0.03), Vector3(0.06 * side, -0.66, -0.08), Vector3(0.06 * side, -0.78, -0.1),
+		], [Vector2(0.058, 0.056), Vector2(0.046, 0.044), Vector2(0.052, 0.048)], 6, bone_dark, true, true, bone)
+		arm.loft([
+			[-0.88, 0.06, 0.045, 0.06 * side, -0.1],
+			[-0.8, 0.07, 0.052, 0.06 * side, -0.1],
+			[-0.72, 0.055, 0.045, 0.06 * side, -0.09],
+		], 6, bone)
+		_blade(arm, Vector3(0.07 * side, -0.78, -0.08), PackedVector2Array([
+			Vector2(0.02, -0.04), Vector2(0.16, -0.05), Vector2(0.3, -0.16), Vector2(0.42, -0.34),
+			Vector2(0.56, -0.42), Vector2(0.48, -0.16), Vector2(0.34, 0.04), Vector2(0.16, 0.12), Vector2(0.0, 0.08),
+		]), 0.045, bone, 0.03, bone_dark)
+		if frost:
+			arm.spike(Vector3(0.1 * side, -0.56, -0.04), Vector3(0.5 * side, 0.85, 0.2), 0.18, 0.045, 5, bone, Vector3.ZERO, trim)
+		_commit(shoulder, arm, mat)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.6, 0.8, 1.0)
 	light.light_energy = 0.55
@@ -473,106 +1257,366 @@ func _build_barrow_wight() -> void:
 	light.position = Vector3(0.0, 1.6, 0.0)
 	_visual.add_child(light)
 
-## The Barrow King: a vast crowned wraith holding his mound in the far south.
 func _build_barrow_king() -> void:
 	_height = 3.1
 	_radius = 0.85
-	var cloak := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 1.3, 0.0), Color(0.09, 0.1, 0.13), Vector3(0.2, 0.95, 2.3))
-	cloak.scale = Vector3(1.0, 1.0, 0.85)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 2.35, -0.05), Color(0.14, 0.15, 0.2), Vector3(0.42, 0.36, 0.34))
-	chest.scale = Vector3(1.0, 0.95, 0.8)
-	_head = Node3D.new()
-	_head.position = Vector3(0.0, 2.62, -0.05)
-	_visual.add_child(_head)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, 0.12, 0.0), Color(0.6, 0.66, 0.74), Vector3(0.19, 0.17, 0.19))
-	_add_glow_eye(Vector3(-0.08, 0.12, -0.16), Color(0.6, 1.0, 0.9), _head)
-	_add_glow_eye(Vector3(0.08, 0.12, -0.16), Color(0.6, 1.0, 0.9), _head)
-	# A crown of tomb spikes, tallest at the brow.
-	for i in 5:
-		var angle := (float(i) - 2.0) * 0.38
-		var spike := _add_mesh(_head, "PrismMesh", Vector3(sin(angle) * 0.14, 0.32, -cos(angle) * 0.1 + 0.06), Color(0.5, 0.56, 0.62), Vector3(0.07, 0.3 + 0.06 * float(2 - absi(i - 2)), 0.07))
+	var ember_style := variant == "ash_revenant" or variant == "ember_tyrant"
+	var tyrant := variant == "ember_tyrant"
+	var cloak := Color(0.1, 0.075, 0.08) if ember_style else Color(0.08, 0.09, 0.13)
+	var cloak_light := Color(0.22, 0.13, 0.1) if ember_style else Color(0.14, 0.16, 0.22)
+	var armor := Color(0.14, 0.1, 0.11) if ember_style else Color(0.2, 0.23, 0.3)
+	var armor_light := Color(0.38, 0.22, 0.15) if tyrant else (Color(0.42, 0.3, 0.21) if ember_style else Color(0.38, 0.44, 0.54))
+	var trim := Color(1.0, 0.62, 0.24) if tyrant else (Color(0.8, 0.52, 0.24) if ember_style else Color(0.62, 0.7, 0.78))
+	var bone := Color(0.7, 0.62, 0.55) if tyrant else (Color(0.58, 0.5, 0.44) if ember_style else Color(0.62, 0.68, 0.76))
+	var glow := Color(1.0, 0.45, 0.16) if tyrant else (Color(1.0, 0.56, 0.25) if ember_style else Color(0.62, 0.95, 1.0))
+	var banner := Color(0.32, 0.08, 0.07) if ember_style else Color(0.12, 0.16, 0.26)
+	var mat := _body_mat(0.28, 0.82, 0.1)
+	var s := RpgForms.Sculpt.new()
+	# Swelling royal wraith robe.
+	s.loft([
+		[0.06, 0.78, 0.62, 0.0, 0.06],
+		[0.4, 0.66, 0.54, 0.0, 0.05],
+		[0.9, 0.55, 0.45, 0.0, 0.03],
+		[1.35, 0.48, 0.4, 0.0, 0.02],
+		[1.75, 0.44, 0.35, 0.0, 0.0],
+		[2.05, 0.46, 0.35, 0.0, -0.01],
+		[2.3, 0.52, 0.38, 0.0, -0.02],
+	], 12, cloak, true, true, 0.0, cloak_light)
+	# Armored cuirass.
+	s.loft([
+		[2.0, 0.48, 0.36, 0.0, -0.02],
+		[2.25, 0.56, 0.4, 0.0, -0.03],
+		[2.55, 0.66, 0.44, 0.0, -0.04],
+		[2.78, 0.58, 0.4, 0.0, -0.03],
+		[2.92, 0.38, 0.3, 0.0, -0.01],
+		[3.0, 0.22, 0.2, 0.0, 0.0],
+	], 11, armor, true, true, 0.0, armor_light)
+	# Layered royal breastplate.
+	_plate(s, Vector3(0.0, 2.45, -0.43), PackedVector2Array([
+		Vector2(0.0, -0.4), Vector2(0.28, -0.2), Vector2(0.34, 0.12), Vector2(0.2, 0.34),
+		Vector2(0.0, 0.42), Vector2(-0.2, 0.34), Vector2(-0.34, 0.12), Vector2(-0.28, -0.2),
+	]), 0.1, armor_light, 0.06, armor)
+	_plate(s, Vector3(0.0, 1.98, -0.38), PackedVector2Array([
+		Vector2(-0.26, -0.16), Vector2(0.26, -0.16), Vector2(0.3, 0.1), Vector2(0.0, 0.18), Vector2(-0.3, 0.1),
+	]), 0.08, armor, 0.04, armor.darkened(0.2))
+	_diamond_plate(s, Vector3(0.0, 2.48, -0.52), 0.075, 0.28, 0.035, trim)
+	# High spiked gorget collar.
+	s.loft([
+		[2.84, 0.3, 0.23, 0.0, 0.0],
+		[2.92, 0.35, 0.26, 0.0, 0.0],
+		[2.99, 0.3, 0.23, 0.0, 0.0],
+	], 9, trim.darkened(0.1), true, true, 0.0, trim)
+	for i in 4:
+		var ang := (float(i) - 1.5) * 0.52
+		s.spike(Vector3(sin(ang) * 0.26, 2.9, cos(ang) * 0.1 + 0.12), Vector3(sin(ang) * 0.5, 1.0, 0.3), 0.28 + 0.06 * float(2 - absi(i * 2 - 3) / 2), 0.06, 5, armor_light, Vector3(0.0, 0.03, 0.03), trim)
+	# Long tattered royal skirt, leaving the front tabard clear.
+	_ragged_skirt(s, 2.25, 0.62, 0.46, 12, 1.65, 0.48, cloak, cloak_light, 0.72, 0.12, 0.9, 0.02)
+	# Long tabard with trimmed edges.
+	s.push(RpgForms.xf(Vector3(0.0, 2.26, -0.48), Vector3(0.07, 0.0, 0.0)))
+	s.tatter_slab(0.46, 1.62, banner, 0.035, 0.18, 0.04, banner.darkened(0.25))
+	s.pop()
 	for side in [-1, 1]:
-		var pauldron := _add_mesh(_visual, "SphereMesh", Vector3(0.62 * side, 2.52, 0.0), Color(0.4, 0.46, 0.54), Vector3(0.22, 0.18, 0.22))
-		pauldron.scale = Vector3(1.0, 0.7, 1.0)
+		s.push(RpgForms.xf(Vector3(0.2 * side, 2.24, -0.5), Vector3(0.07, 0.0, 0.0)))
+		s.tatter_slab(0.065, 1.5, trim, 0.03, 0.14, 0.025, trim.darkened(0.3))
+		s.pop()
+	# Long back banner.
+	s.push(RpgForms.xf(Vector3(0.0, 2.86, 0.44), Vector3(-0.08, PI, 0.0)))
+	s.tatter_slab(0.68, 2.2, banner, 0.04, 0.2, 0.045, banner.darkened(0.25))
+	s.pop()
+	# Towering spiked pauldrons.
+	for side in [-1, 1]:
+		s.push(RpgForms.xf(Vector3(0.68 * side, 2.68, 0.0)))
+		s.loft([
+			[-0.16, 0.28, 0.27, 0.06 * side, 0.0],
+			[-0.02, 0.34, 0.3, 0.07 * side, 0.0],
+			[0.14, 0.3, 0.26, 0.06 * side, 0.02],
+			[0.26, 0.14, 0.12, 0.05 * side, 0.04],
+		], 9, armor_light, true, true, 0.0, armor)
+		_plate(s, Vector3(0.07 * side, 0.02, -0.26), PackedVector2Array([
+			Vector2(-0.2, 0.08), Vector2(0.16, 0.16), Vector2(0.26, 0.0), Vector2(0.12, -0.16), Vector2(-0.16, -0.1),
+		]), 0.075, trim.darkened(0.15), 0.04, armor)
+		_plate(s, Vector3(0.07 * side, 0.02, -0.31), PackedVector2Array([
+			Vector2(-0.11, 0.04), Vector2(0.09, 0.09), Vector2(0.13, 0.0), Vector2(0.06, -0.09), Vector2(-0.09, -0.055),
+		]), 0.04, armor_light, 0.02, armor)
+		s.spike(Vector3(0.06 * side, 0.2, 0.0), Vector3(0.35 * side, 1.0, 0.1), 0.36, 0.075, 5, armor_light, Vector3(0.03 * side, 0.03, 0.02), trim)
+		s.spike(Vector3(0.2 * side, 0.12, -0.06), Vector3(0.8 * side, 0.75, -0.15), 0.3, 0.062, 5, armor, Vector3(0.02 * side, 0.03, 0.0), trim)
+		s.spike(Vector3(0.04 * side, 0.22, 0.12), Vector3(0.1 * side, 0.9, 0.5), 0.26, 0.06, 5, armor, Vector3(0.0, 0.02, 0.04), trim)
+		s.pop()
+	# Hanging tassets layered over the hips.
+	_ragged_skirt(s, 2.0, 0.55, 0.4, 10, 0.78, 0.32, armor, armor_light, 0.5, 0.16, 2.8, 0.0)
+	_commit(_visual, s, mat)
+
+	# Head: horned/crowned skull.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 2.86, -0.04)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	_skull(hs, 0.0, 1.28, bone, armor.darkened(0.2))
+	# Fanged maw.
+	for f in 5:
+		var fx := (float(f) - 2.0) * 0.055
+		hs.spike(Vector3(fx, -0.075, -0.14), Vector3(0.0, -1.0, -0.2), 0.07, 0.018, 4, bone.lightened(0.1))
+	# Circlet and crown of tomb spires.
+	hs.loft([
+		[0.21, 0.2, 0.18, 0.0, -0.005],
+		[0.27, 0.22, 0.2, 0.0, -0.005],
+		[0.33, 0.2, 0.18, 0.0, -0.005],
+	], 10, armor_light, true, true, 0.0, trim.darkened(0.1))
+	for i in 7:
+		var ang := (float(i) - 3.0) * 0.34
+		var h := 0.3 + 0.16 * float(3 - absi(i - 3))
+		var base := Vector3(sin(ang) * 0.2, 0.29, -cos(ang) * 0.15 + 0.02)
+		hs.spike(base, Vector3(sin(ang) * 0.35, 1.0, -cos(ang) * 0.25), h, 0.062, 5, armor, Vector3(0.0, 0.03, 0.0), trim)
+	if ember_style:
+		for side in [-1, 1]:
+			hs.tube([
+				Vector3(0.17 * side, 0.18, 0.02), Vector3(0.32 * side, 0.31, 0.06),
+				Vector3(0.43 * side, 0.48, 0.14), Vector3(0.41 * side, 0.64, 0.28),
+			], [0.075, 0.062, 0.044, 0.008], 5, armor, true, true, trim)
+			hs.tube([Vector3(0.34 * side, 0.34, 0.06), Vector3(0.52 * side, 0.38, 0.1), Vector3(0.6 * side, 0.5, 0.16)], [0.04, 0.028, 0.008], 5, armor_light, true, true, trim)
+	# Cheek guards.
+	for side in [-1, 1]:
+		_diamond_plate(hs, Vector3(0.235 * side, 0.07, -0.06), 0.05, 0.13, 0.03, trim.darkened(0.15))
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(glow, 1.35)
+	var head_glow := RpgForms.Sculpt.new()
+	_eye_gem(head_glow, Vector3(-0.09, 0.105, -0.255), 0.07, 0.04, -0.25)
+	_eye_gem(head_glow, Vector3(0.09, 0.105, -0.255), 0.07, 0.04, 0.25)
+	_diamond_plate(head_glow, Vector3(0.0, 0.27, -0.245), 0.045, 0.075, 0.02, Color.WHITE)
+	_commit(_head, head_glow, glow_mat, false)
+
+	# Armored arms with clawed gauntlets.
+	for side in [-1, 1]:
 		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.66 * side, 2.38, 0.0)
+		shoulder.position = Vector3(0.64 * side, 2.5, 0.0)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.12)
-		shoulder.set_meta("rest_z", 0.14 * side)
+		shoulder.set_meta("rest_z", 0.14 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.1 * side, -0.62, 0.0), Color(0.12, 0.13, 0.17), Vector3(0.16, 0.12, 1.4))
-		var claw := _add_mesh(shoulder, "PrismMesh", Vector3(0.16 * side, -1.36, -0.12), Color(0.55, 0.62, 0.7), Vector3(0.14, 0.55, 0.14))
-		claw.rotation.z = 3.05 * side
-	# Tattered cloak hem and drifting grave-lights.
-	for i in 8:
-		var angle := float(i) * TAU / 8.0
-		var tatter := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.5, 0.5 + sin(float(i) * 2.1) * 0.18, sin(angle) * 0.45), Color(0.08, 0.09, 0.12), Vector3(0.24, 0.8, 0.1))
-		tatter.rotation.y = angle
-	for i in 3:
-		var angle := float(i) * TAU / 3.0 + 0.5
-		var grave_light := _add_mesh(_visual, "SphereMesh", Vector3(cos(angle) * 0.9, 0.7, sin(angle) * 0.85), Color(0.6, 0.95, 1.0), Vector3(0.08, 0.08, 0.08), true)
-		grave_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.02 * side, 0.02, 0.0),
+			Vector3(0.08 * side, -0.3, 0.0),
+			Vector3(0.11 * side, -0.58, -0.02),
+		], [Vector2(0.16, 0.155), Vector2(0.14, 0.135), Vector2(0.13, 0.125)], 8, armor, true, true, armor_light)
+		arm.loft([
+			[-0.66, 0.15, 0.14, 0.115 * side, -0.025],
+			[-0.61, 0.17, 0.16, 0.112 * side, -0.02],
+			[-0.56, 0.14, 0.13, 0.108 * side, -0.015],
+		], 7, trim.darkened(0.12))
+		arm.spike(Vector3(0.18 * side, -0.62, 0.06), Vector3(0.6 * side, -0.2, 0.6), 0.27, 0.062, 5, armor_light, Vector3(0.0, 0.02, 0.03), trim)
+		arm.tube([
+			Vector3(0.11 * side, -0.58, -0.02),
+			Vector3(0.14 * side, -0.86, -0.06),
+			Vector3(0.16 * side, -1.12, -0.1),
+		], [Vector2(0.135, 0.13), Vector2(0.165, 0.155), Vector2(0.15, 0.145)], 8, armor_light, true, true, armor)
+		# Layered gauntlet plate.
+		_plate(arm, Vector3(0.14 * side, -0.86, -0.2), PackedVector2Array([
+			Vector2(-0.13, 0.18), Vector2(0.16, 0.14), Vector2(0.18, -0.04), Vector2(0.05, -0.22), Vector2(-0.12, -0.16),
+		]), 0.06, armor, 0.035, armor_light)
+		arm.loft([
+			[-1.04, 0.17, 0.16, 0.15 * side, -0.075],
+			[-1.0, 0.185, 0.175, 0.145 * side, -0.07],
+			[-0.96, 0.16, 0.15, 0.14 * side, -0.065],
+		], 7, trim.darkened(0.1))
+		# Gauntlet fist.
+		arm.loft([
+			[-1.44, 0.15, 0.14, 0.18 * side, -0.12],
+			[-1.3, 0.205, 0.185, 0.18 * side, -0.12],
+			[-1.15, 0.18, 0.16, 0.17 * side, -0.11],
+		], 8, armor, true, true, 0.0, armor_light)
+		# Long clawed fingers and thumb.
+		for f in 4:
+			var fx := (float(f) - 1.5) * 0.06
+			arm.spike(Vector3(0.18 * side + fx, -1.4, -0.2), Vector3(fx * 0.8 + 0.1 * side, -0.9, -0.45), 0.42, 0.058, 5, bone, Vector3(0.0, -0.06, -0.16), trim)
+		arm.spike(Vector3(0.06 * side, -1.22, -0.1), Vector3(-0.35 * side, -0.55, -0.75), 0.34, 0.05, 5, armor_light, Vector3(0.0, -0.04, -0.1), trim)
+		if ember_style:
+			var cs := RpgForms.Sculpt.new()
+			cs.tube([
+				Vector3(0.13 * side, -0.62, -0.17), Vector3(0.15 * side, -0.82, -0.21),
+				Vector3(0.17 * side, -0.98, -0.23),
+			], [0.022, 0.028, 0.018], 4, Color.WHITE)
+			cs.tube([Vector3(0.16 * side, -0.84, -0.21), Vector3(0.25 * side, -0.78, -0.14)], [0.02, 0.012], 4, Color.WHITE)
+			_commit(shoulder, cs, glow_mat, false)
+		_commit(shoulder, arm, mat)
+
+	# Glow accents: furnace heart for the ember dead, sigil and grave-lights for the King.
+	var accents := RpgForms.Sculpt.new()
+	if ember_style:
+		accents.tube([
+			Vector3(0.0, 2.76, -0.52), Vector3(0.035, 2.56, -0.53), Vector3(-0.02, 2.36, -0.52),
+		], [0.024, 0.034, 0.022], 4, Color.WHITE)
+		accents.tube([Vector3(0.015, 2.52, -0.53), Vector3(0.15, 2.42, -0.48)], [0.024, 0.012], 4, Color.WHITE)
+		accents.tube([Vector3(-0.01, 2.42, -0.52), Vector3(-0.16, 2.32, -0.47)], [0.022, 0.012], 4, Color.WHITE)
+		accents.gem(Vector3(0.0, 2.52, -0.55), 0.06, 0.075, 0.035, Color.WHITE, 4)
+		accents.gem(Vector3(0.0, 1.66, -0.55), 0.1, 0.06, 0.035, Color.WHITE, 6)
+	else:
+		_diamond_plate(accents, Vector3(0.0, 1.64, -0.55), 0.11, 0.19, 0.03, Color.WHITE)
+		_diamond_plate(accents, Vector3(0.0, 1.64, -0.55), 0.045, 0.09, 0.03, Color.WHITE)
+	for i in 5:
+		var ang := float(i) * TAU / 5.0 + 0.35
+		var c := Vector3(cos(ang) * 1.0, 0.9 + 0.24 * float(i % 3), sin(ang) * 0.9 + 0.04)
+		accents.push(RpgForms.xf(c, Vector3(0.45, float(i) * 1.2, 0.35)))
+		accents.gem(Vector3.ZERO, 0.05, 0.12, 0.05, Color.WHITE, 4, Color.WHITE, 0.045)
+		accents.pop()
+	_commit(_visual, accents, glow_mat, false)
+	# Ghostly blue crown flames for the Barrow King.
+	if not ember_style:
+		var wisps := RpgForms.Sculpt.new()
+		for i in 3:
+			wisps.flame(Vector3((float(i) - 1.0) * 0.22, 0.86, 0.2 + 0.1 * float(i % 2)), 0.3, 0.16, Color.WHITE, Color.WHITE, 2)
+		_commit(_visual, wisps, _emit_mat(Color(0.5, 0.88, 1.0), 1.1, 0.85, true), false)
 	var light := OmniLight3D.new()
-	light.light_color = Color(0.55, 0.85, 1.0)
+	light.light_color = Color(1.0, 0.45, 0.16) if ember_style else Color(0.55, 0.85, 1.0)
 	light.light_energy = 0.8
 	light.omni_range = 5.0
 	light.position = Vector3(0.0, 2.4, -0.3)
 	_visual.add_child(light)
 
-## Obsidian Stalker: a swift, low-slung hunter of black glass, its forelimbs
-## ending in long blades and its spine split by seams of ember light.
 func _build_obsidian_stalker() -> void:
 	_height = 1.5
 	_radius = 0.58
 	var glass := Color(0.08, 0.075, 0.1)
-	var glass_light := Color(0.16, 0.14, 0.2)
+	var glass_light := Color(0.17, 0.15, 0.22)
+	var glass_edge := Color(0.32, 0.29, 0.42)
 	var ember := Color(1.0, 0.4, 0.12)
-	var body := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.9, 0.12), glass, Vector3(0.32, 0.22, 0.34))
-	body.scale = Vector3(1.0, 0.82, 2.35)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 0.94, -0.48), glass_light, Vector3(0.32, 0.28, 0.3))
-	chest.scale = Vector3(1.0, 0.95, 1.2)
+	var ember_hot := Color(1.0, 0.68, 0.3)
+	var mat := _body_mat(0.32, 0.58, 0.25)
+	var s := RpgForms.Sculpt.new()
+	# Low-slung faceted glass carapace.
+	s.tube([
+		Vector3(0.0, 0.84, 0.54),
+		Vector3(0.0, 0.87, 0.26),
+		Vector3(0.0, 0.9, -0.04),
+		Vector3(0.0, 0.94, -0.32),
+		Vector3(0.0, 0.98, -0.52),
+	], [Vector2(0.16, 0.14), Vector2(0.24, 0.2), Vector2(0.3, 0.22), Vector2(0.32, 0.24), Vector2(0.27, 0.23)], 6, glass, true, true, glass_light)
+	# Raised carapace plates across the back.
+	_plate(s, Vector3(0.0, 1.06, -0.24), PackedVector2Array([
+		Vector2(-0.2, -0.16), Vector2(0.0, -0.24), Vector2(0.2, -0.16), Vector2(0.16, 0.16), Vector2(0.0, 0.22), Vector2(-0.16, 0.16),
+	]), 0.07, glass_light, 0.05, glass, Vector3(-0.25, 0.0, 0.0))
+	_plate(s, Vector3(0.0, 0.98, 0.16), PackedVector2Array([
+		Vector2(-0.16, -0.20), Vector2(0.0, -0.15), Vector2(0.16, -0.20), Vector2(0.18, 0.18), Vector2(0.0, 0.24), Vector2(-0.18, 0.18),
+	]), 0.065, glass_light, 0.045, glass, Vector3(0.2, 0.0, 0.0))
+	# Jagged glass shards erupting along the spine.
+	for i in 7:
+		var z := -0.42 + float(i) * 0.15
+		var base_y := 1.06 - 0.045 * absf(float(i) - 2.0)
+		var h := 0.26 + 0.15 * float((i * 2 + 1) % 3)
+		var col := glass_light if i % 2 == 0 else glass
+		s.spike(Vector3(0.02 * sin(float(i) * 2.4), base_y, z), Vector3(0.12 * sin(float(i) * 1.6), 0.85, 0.5), h, 0.075, 4, col, Vector3(0.0, 0.05, 0.09), glass_edge if i % 3 == 0 else ember.darkened(0.15))
+	# Faceted flank spurs.
+	for side in [-1, 1]:
+		for k in 3:
+			s.spike(Vector3(0.26 * side, 0.96 - 0.04 * float(k), -0.2 + 0.2 * float(k)), Vector3(0.85 * side, 0.25, 0.55), 0.24 + 0.05 * float(k % 2), 0.062, 4, glass_light if k % 2 == 0 else glass, Vector3(0.05 * side, 0.02, 0.06), glass_edge)
+	_commit(_visual, s, mat)
+
+	# Raptor head with a glass crest.
 	_head = Node3D.new()
 	_head.position = Vector3(0.0, 1.12, -0.7)
 	_visual.add_child(_head)
-	var skull := _add_mesh(_head, "SphereMesh", Vector3(0.0, -0.04, -0.28), glass, Vector3(0.24, 0.19, 0.24))
-	skull.scale = Vector3(0.9, 0.85, 1.25)
-	_add_mesh(_head, "PrismMesh", Vector3(0.0, -0.13, -0.55), glass_light, Vector3(0.18, 0.16, 0.3))
-	_add_glow_eye(Vector3(-0.09, 0.02, -0.46), ember, _head)
-	_add_glow_eye(Vector3(0.09, 0.02, -0.46), ember, _head)
+	var hs := RpgForms.Sculpt.new()
+	hs.tube([
+		Vector3(0.0, 0.0, 0.08), Vector3(0.0, -0.015, -0.1), Vector3(0.0, -0.06, -0.3),
+		Vector3(0.0, -0.1, -0.46), Vector3(0.0, -0.12, -0.56),
+	], [Vector2(0.15, 0.14), Vector2(0.16, 0.15), Vector2(0.115, 0.105), Vector2(0.078, 0.07), Vector2(0.045, 0.042)], 6, glass, true, true, glass_light)
+	# Armored brow ridge and nose horn.
+	_plate(hs, Vector3(0.0, 0.04, -0.2), PackedVector2Array([
+		Vector2(-0.16, 0.02), Vector2(-0.08, 0.09), Vector2(0.08, 0.09), Vector2(0.16, 0.02),
+		Vector2(0.1, -0.045), Vector2(0.0, -0.07), Vector2(-0.1, -0.045),
+	]), 0.07, glass_light, 0.035, glass)
+	hs.spike(Vector3(0.0, -0.02, -0.44), Vector3(0.0, 0.45, -1.0), 0.2, 0.055, 4, glass_light, Vector3(0.0, 0.02, 0.0), glass_edge)
 	for side in [-1, 1]:
-		var horn := _add_mesh(_head, "PrismMesh", Vector3(0.14 * side, 0.18, -0.15), glass_light, Vector3(0.09, 0.42, 0.08))
-		horn.rotation.z = -0.45 * side
-		# Bladed forelimbs on shoulder pivots so the sweep reads as a lunge.
+		# Mantis-like mandibles.
+		hs.tube([
+			Vector3(0.1 * side, -0.1, -0.36), Vector3(0.12 * side, -0.17, -0.46),
+			Vector3(0.08 * side, -0.19, -0.56), Vector3(0.02 * side, -0.17, -0.62),
+		], [0.045, 0.036, 0.026, 0.008], 5, glass, true, true, glass_edge)
+		# Swept-back horns.
+		hs.tube([
+			Vector3(0.13 * side, 0.08, -0.04), Vector3(0.26 * side, 0.19, 0.1),
+			Vector3(0.33 * side, 0.36, 0.24), Vector3(0.3 * side, 0.5, 0.34),
+		], [0.062, 0.05, 0.032, 0.008], 4, glass_light, true, true, glass_edge)
+		# Tall glass crest shards.
+		hs.spike(Vector3(0.07 * side, 0.12, -0.06), Vector3(0.25 * side, 0.85, 0.75), 0.42, 0.07, 4, glass_light, Vector3(0.0, 0.04, 0.1), glass_edge)
+		_diamond_plate(hs, Vector3(0.09 * side, 0.008, -0.3), 0.052, 0.03, 0.02, glass_edge)
+	hs.spike(Vector3(0.0, 0.14, -0.02), Vector3(0.0, 0.8, 1.0), 0.52, 0.08, 4, glass, Vector3(0.0, 0.06, 0.12), glass_edge)
+	_commit(_head, hs, mat)
+	var glow_mat := _emit_mat(ember, 1.35)
+	_eye_pair(_head, glow_mat, Vector3(0.0, 0.0, -0.315), 0.085, 0.06, 0.035, 0.35)
+
+	# Ember seams along the spine and flanks.
+	var seams := RpgForms.Sculpt.new()
+	seams.tube([
+		Vector3(0.0, 1.12, -0.36), Vector3(0.0, 1.06, -0.1), Vector3(0.0, 1.04, 0.16), Vector3(0.0, 0.98, 0.42),
+	], [0.024, 0.03, 0.026, 0.014], 4, Color.WHITE)
+	for side in [-1, 1]:
+		seams.tube([Vector3(0.05 * side, 0.99, -0.25), Vector3(0.2 * side, 0.86, -0.12), Vector3(0.27 * side, 0.8, 0.06)], [0.024, 0.02, 0.012], 4, Color.WHITE)
+		seams.tube([Vector3(0.17 * side, 0.96, -0.3), Vector3(0.24 * side, 0.92, -0.22)], [0.02, 0.012], 4, Color.WHITE)
+	_commit(_visual, seams, glow_mat, false)
+
+	# Segmented obsidian blade tail.
+	_tail = Node3D.new()
+	_tail.position = Vector3(0.0, 0.96, 0.5)
+	_visual.add_child(_tail)
+	var ts := RpgForms.Sculpt.new()
+	ts.tube([
+		Vector3(0.0, 0.0, 0.0), Vector3(0.02, 0.02, 0.2), Vector3(0.06, 0.1, 0.4),
+		Vector3(0.1, 0.22, 0.56), Vector3(0.1, 0.36, 0.66),
+	], [Vector2(0.1, 0.09), Vector2(0.085, 0.075), Vector2(0.065, 0.055), Vector2(0.04, 0.036), Vector2(0.008, 0.008)], 5, glass, true, true, glass_light)
+	ts.spike(Vector3(0.04, 0.06, 0.32), Vector3(0.25, 0.85, 0.45), 0.24, 0.05, 4, glass_light, Vector3.ZERO, glass_edge)
+	ts.spike(Vector3(0.08, 0.16, 0.48), Vector3(0.2, 0.6, -0.4), 0.2, 0.04, 4, glass, Vector3.ZERO, glass_edge)
+	ts.spike(Vector3(0.1, 0.34, 0.64), Vector3(0.15, 0.5, 1.0), 0.3, 0.05, 4, glass_light, Vector3(0.0, 0.04, 0.04), ember_hot)
+	_commit(_tail, ts, mat)
+
+	# Bladed forelimbs on shoulder pivots.
+	for side in [-1, 1]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.33 * side, 0.98, -0.34)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.08)
-		shoulder.set_meta("rest_z", 0.2 * side)
+		shoulder.set_meta("rest_z", 0.2 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.05 * side, -0.36, 0.0), glass, Vector3(0.09, 0.06, 0.9))
-		var blade := _add_mesh(shoulder, "PrismMesh", Vector3(0.12 * side, -0.82, -0.22), glass_light, Vector3(0.1, 0.86, 0.18))
-		blade.rotation.x = 0.55
-		blade.rotation.z = 0.12 * side
-		# Four legs, phased for a fast diagonal trot.
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.0, 0.02, 0.0), Vector3(0.05 * side, -0.18, 0.0), Vector3(0.1 * side, -0.38, -0.05),
+		], [Vector2(0.115, 0.11), Vector2(0.1, 0.09), Vector2(0.075, 0.07)], 5, glass, true, true, glass_light)
+		arm.spike(Vector3(0.06 * side, -0.2, 0.04), Vector3(0.6 * side, 0.3, 0.7), 0.2, 0.05, 4, glass_light, Vector3.ZERO, glass_edge)
+		arm.spike(Vector3(0.02 * side, 0.06, -0.04), Vector3(0.35 * side, 0.8, -0.5), 0.18, 0.05, 4, glass_light, Vector3.ZERO, glass_edge)
+		_blade(arm, Vector3(0.1 * side, -0.34, -0.06), PackedVector2Array([
+			Vector2(-0.06, -0.16), Vector2(0.12, -0.26), Vector2(0.3, -0.4), Vector2(0.46, -0.62),
+			Vector2(0.42, -0.34), Vector2(0.28, -0.12), Vector2(0.1, 0.02), Vector2(-0.06, 0.12),
+		]), 0.055, glass_light, 0.045, glass)
+		# Ember-hot edge glint along the blade root.
+		var edge := RpgForms.Sculpt.new()
+		edge.tube([Vector3(0.12 * side, -0.48, -0.22), Vector3(0.2 * side, -0.62, -0.38)], [0.02, 0.01], 4, Color.WHITE)
+		_commit(shoulder, edge, glow_mat, false)
+		_commit(shoulder, arm, mat)
+
+	# Four blade-taloned legs.
+	for side in [-1, 1]:
 		for front in [-1, 1]:
-			for s2 in [-1, 1]:
-				var hip := Node3D.new()
-				hip.position = Vector3(0.24 * s2, 0.8, 0.34 * front)
-				hip.set_meta("phase", 0.0 if float(front) * float(s2) > 0.0 else PI)
-				hip.set_meta("rest", 0.06 * float(front))
-				_visual.add_child(hip)
-				_legs.append(hip)
-				_add_mesh(hip, "CylinderMesh", Vector3(0.0, -0.38, 0.0), glass, Vector3(0.08, 0.06, 0.72))
-		# Glass shards jutting from the spine.
-		for i in 6:
-			var shard := _add_mesh(_visual, "PrismMesh", Vector3(0.0, 1.16 - float(i) * 0.02, -0.44 + float(i) * 0.2), glass_light if i % 2 == 0 else glass, Vector3(0.11, 0.3 + 0.06 * float(i % 3), 0.09))
-			shard.rotation.z = 0.12 * float(side)
-		# A long blade of a tail.
-		var tail := _add_mesh(_visual, "PrismMesh", Vector3(0.0, 1.08, 0.66), glass, Vector3(0.09, 0.11, 1.0))
-		tail.rotation.x = 0.34
-		_mesh_ember_seam(_visual, Vector3(0.0, 1.08, -0.1), Vector3(0.06, 0.04, 1.55), ember)
+			var hip := Node3D.new()
+			hip.position = Vector3(0.24 * float(side), 0.8, 0.34 * float(front))
+			hip.set_meta("phase", 0.0 if float(front) * float(side) > 0.0 else PI)
+			hip.set_meta("rest", 0.06 * float(front))
+			_visual.add_child(hip)
+			_legs.append(hip)
+			var leg := RpgForms.Sculpt.new()
+			var bend := -0.05 if front < 0 else 0.12
+			leg.tube([
+				Vector3(0.01 * side, 0.02, 0.0), Vector3(0.03 * side, -0.2, bend * 0.5),
+				Vector3(-0.01 * side, -0.42, bend), Vector3(0.0, -0.58, bend * 0.4 - 0.02),
+				Vector3(0.0, -0.68, -0.04),
+			], [Vector2(0.105, 0.105), Vector2(0.095, 0.09), Vector2(0.07, 0.068), Vector2(0.058, 0.056), Vector2(0.06, 0.055)], 5, glass, true, true, glass_light)
+			leg.spike(Vector3(0.02 * side, -0.34, bend + 0.05), Vector3(0.4 * side, 0.35, 0.75), 0.18, 0.045, 4, glass_light, Vector3.ZERO, glass_edge)
+			leg.tube([Vector3(0.0, -0.66, -0.02), Vector3(0.0, -0.71, -0.1), Vector3(0.0, -0.72, -0.17)], [Vector2(0.062, 0.055), Vector2(0.07, 0.056), Vector2(0.045, 0.04)], 5, glass_light, true, true, glass_edge)
+			for t in 3:
+				var tx := (float(t) - 1.0) * 0.048
+				leg.spike(Vector3(tx, -0.71, -0.15), Vector3(tx * 0.7, -0.45, -1.0), 0.12, 0.026, 4, glass_edge, Vector3(0.0, -0.02, 0.0), glass_light)
+			_commit(hip, leg, mat)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.42, 0.14)
 	light.light_energy = 0.55
@@ -580,54 +1624,177 @@ func _build_obsidian_stalker() -> void:
 	light.position = Vector3(0.0, 1.05, -0.5)
 	_visual.add_child(light)
 
-## Hollow Acolyte: a gaunt, floating priest of the crown, its face hidden under
-## a torn hood and its staff crowned with a cinder star.
 func _build_hollow_acolyte() -> void:
 	_height = 2.15
 	_radius = 0.42
 	var robe := Color(0.15, 0.12, 0.19)
-	var robe_light := Color(0.24, 0.2, 0.3)
-	var bone := Color(0.72, 0.68, 0.62)
-	var violet := Color(0.72, 0.5, 1.0)
-	var ember := Color(1.0, 0.5, 0.18)
-	var skirt := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 0.82, 0.0), robe, Vector3(0.18, 0.46, 1.55))
-	skirt.scale = Vector3(1.0, 1.0, 0.86)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 1.62, 0.0), robe_light, Vector3(0.28, 0.26, 0.24))
-	chest.scale = Vector3(1.0, 0.9, 0.74)
+	var robe_light := Color(0.25, 0.2, 0.32)
+	var trim := Color(0.56, 0.42, 0.74)
+	var bone := Color(0.76, 0.72, 0.64)
+	var bone_dark := Color(0.52, 0.48, 0.46)
+	var violet := Color(0.75, 0.54, 1.0)
+	var ember := Color(1.0, 0.55, 0.2)
+	var ember_hot := Color(1.0, 0.82, 0.42)
+	var mat := _body_mat(0.26)
+	var s := RpgForms.Sculpt.new()
+	# Hovering robe with a flared skirt.
+	s.loft([
+		[0.24, 0.34, 0.29, 0.0, 0.02],
+		[0.5, 0.34, 0.29, 0.0, 0.02],
+		[0.85, 0.28, 0.24, 0.0, 0.01],
+		[1.15, 0.22, 0.18, 0.0, 0.0],
+		[1.4, 0.24, 0.19, 0.0, 0.0],
+		[1.58, 0.3, 0.2, 0.0, 0.0],
+	], 10, robe, true, true, 0.0, robe_light)
+	# Drifting robe strips around the hem.
+	_ragged_skirt(s, 1.12, 0.3, 0.24, 10, 0.82, 0.32, robe, robe_light, 0.0, 0.16, 1.9)
+	# Two embroidered stole tails down the front.
+	for side in [-1, 1]:
+		s.push(RpgForms.xf(Vector3(0.12 * side, 1.34, -0.225), Vector3(0.08, 0.06 * side, 0.04 * side)))
+		s.tatter_slab(0.13, 0.94, robe_light if side < 0 else trim.darkened(0.15), 0.026, 0.12, 0.025, robe)
+		s.pop()
+		_diamond_plate(s, Vector3(0.115 * side, 0.46, -0.3), 0.035, 0.065, 0.02, trim)
+	# Layered cowl mantle over the shoulders.
+	_ragged_skirt(s, 1.58, 0.35, 0.26, 10, 0.42, 0.28, robe_light, trim.darkened(0.32), 0.38, 0.24, 2.6)
+	# Bone rosary beads and an amulet.
+	for i in 5:
+		var bx := (float(i) - 2.0) * 0.08
+		var by := 1.42 - 0.055 * absf(bx) / 0.16
+		var bz := -0.235 + 0.075 * absf(bx) / 0.16
+		_diamond_plate(s, Vector3(bx, by, bz), 0.03, 0.042, 0.02, bone)
+	_plate(s, Vector3(0.0, 1.28, -0.245), PackedVector2Array([
+		Vector2(0.0, -0.09), Vector2(0.065, 0.0), Vector2(0.0, 0.09), Vector2(-0.065, 0.0),
+	]), 0.03, trim, 0.02, robe)
+	# Ornate cinder-star staff planted at the priest's side.
+	s.tube([
+		Vector3(0.47, 0.16, -0.02), Vector3(0.45, 0.8, 0.02), Vector3(0.47, 1.45, 0.03),
+		Vector3(0.51, 1.95, 0.02), Vector3(0.54, 2.2, 0.02),
+	], [0.04, 0.035, 0.032, 0.03, 0.036], 6, Color(0.2, 0.13, 0.1), true, true, trim.darkened(0.25))
+	for band in [0.9, 1.5, 1.92]:
+		var bx2 := 0.45 + 0.09 * (float(band) - 0.8) / 1.4
+		s.loft([
+			[band - 0.035, 0.055, 0.055, bx2, 0.025],
+			[band, 0.07, 0.07, bx2, 0.025],
+			[band + 0.035, 0.055, 0.055, bx2, 0.025],
+		], 6, trim)
+	# Prongs cradling the star.
+	for side in [-1, 1]:
+		s.tube([
+			Vector3(0.54, 2.16, 0.02), Vector3(0.54 + 0.2 * side, 2.24, 0.02),
+			Vector3(0.54 + 0.23 * side, 2.42, 0.02), Vector3(0.54 + 0.12 * side, 2.56, 0.02),
+		], [0.045, 0.042, 0.032, 0.008], 5, trim, true, true, bone)
+	s.tube([
+		Vector3(0.54, 2.16, 0.02), Vector3(0.54, 2.28, 0.16), Vector3(0.54, 2.5, 0.12),
+	], [0.04, 0.032, 0.008], 5, trim.darkened(0.15), true, true, bone)
+	# Tattered ribbon tied below the head.
+	s.push(RpgForms.xf(Vector3(0.52, 2.1, 0.03), Vector3(0.12, 0.4, 0.2)))
+	s.tatter_slab(0.11, 0.55, robe_light, 0.022, 0.22, 0.02, robe)
+	s.pop()
+	s.push(RpgForms.xf(Vector3(0.5, 2.08, 0.05), Vector3(-0.1, -0.5, -0.2)))
+	s.tatter_slab(0.1, 0.45, trim.darkened(0.18), 0.022, 0.22, 0.02, robe)
+	s.pop()
+	_commit(_visual, s, mat)
+
+	# Hooded head with a bone mask.
 	_head = Node3D.new()
 	_head.position = Vector3(0.0, 1.94, -0.02)
 	_visual.add_child(_head)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, 0.06, 0.0), bone, Vector3(0.14, 0.15, 0.14))
-	var hood := _add_mesh(_head, "PrismMesh", Vector3(0.0, 0.23, 0.04), robe, Vector3(0.38, 0.48, 0.33))
-	hood.rotation.x = 0.22
-	_add_glow_eye(Vector3(-0.055, 0.06, -0.13), violet, _head)
-	_add_glow_eye(Vector3(0.055, 0.06, -0.13), violet, _head)
-	# Cinder star at the staff's head.
-	var staff := _add_mesh(_visual, "CylinderMesh", Vector3(0.46, 1.15, 0.02), robe_light, Vector3(0.035, 0.05, 2.35))
-	staff.rotation.z = -0.08
-	var star := _add_mesh(_visual, "SphereMesh", Vector3(0.54, 2.36, 0.02), ember, Vector3(0.16, 0.16, 0.16), true)
-	_orb_meshes.append(star)
-	for i in 4:
-		var angle := float(i) * TAU / 4.0
-		var ray := _add_mesh(_visual, "PrismMesh", Vector3(0.54 + cos(angle) * 0.2, 2.36 + sin(angle) * 0.2, 0.02), ember, Vector3(0.06, 0.3, 0.06), true)
-		ray.rotation.z = -angle + PI * 0.5
+	var hs := RpgForms.Sculpt.new()
+	# Dark void under the hood.
+	hs.loft([
+		[-0.04, 0.11, 0.1, 0.0, -0.02],
+		[0.08, 0.14, 0.12, 0.0, -0.02],
+		[0.2, 0.1, 0.09, 0.0, 0.0],
+	], 7, Color(0.05, 0.04, 0.07))
+	# Hood shell.
+	hs.loft([
+		[-0.08, 0.26, 0.17, 0.0, 0.1],
+		[0.1, 0.29, 0.19, 0.0, 0.1],
+		[0.3, 0.23, 0.17, 0.0, 0.12],
+		[0.48, 0.11, 0.1, 0.0, 0.17],
+		[0.58, 0.015, 0.015, 0.0, 0.24],
+	], 9, robe, true, true, 0.0, robe_light)
+	_cowl_arch(hs, 0.3, 0.36, -0.11, 0.06, 0.072, robe_light)
+	for side in [-1, 1]:
+		hs.push(RpgForms.xf(Vector3(0.24 * side, 0.06, 0.02), Vector3(0.08, -0.35 * float(side), 0.1 * float(side))))
+		hs.tatter_slab(0.16, 0.38, robe, 0.025, 0.2, 0.02, robe.darkened(0.2))
+		hs.pop()
+		# Curved bone headdress prongs.
+		hs.tube([
+			Vector3(0.2 * side, 0.3, 0.04), Vector3(0.3 * side, 0.46, 0.04),
+			Vector3(0.34 * side, 0.62, 0.0), Vector3(0.31 * side, 0.72, -0.08),
+		], [0.045, 0.036, 0.024, 0.008], 5, bone, true, true, trim)
+		hs.spike(Vector3(0.1 * side, 0.34, 0.02), Vector3(0.3 * side, 0.9, 0.15), 0.2, 0.035, 5, bone_dark, Vector3.ZERO, bone)
+	# Long bone mask covering the face.
+	_plate(hs, Vector3(0.0, 0.04, -0.165), PackedVector2Array([
+		Vector2(0.0, -0.22), Vector2(0.09, -0.15), Vector2(0.14, -0.02), Vector2(0.16, 0.12),
+		Vector2(0.09, 0.21), Vector2(0.0, 0.25), Vector2(-0.09, 0.21), Vector2(-0.16, 0.12),
+		Vector2(-0.14, -0.02), Vector2(-0.09, -0.15),
+	]), 0.07, bone, 0.035, bone_dark)
+	_diamond_plate(hs, Vector3(0.0, 0.15, -0.215), 0.038, 0.07, 0.02, trim)
+	for side in [-1, 1]:
+		_diamond_plate(hs, Vector3(0.075 * side, 0.055, -0.212), 0.055, 0.038, 0.02, Color(0.09, 0.07, 0.12))
+		_diamond_plate(hs, Vector3(0.09 * side, -0.06, -0.2), 0.018, 0.055, 0.015, bone_dark)
+		_diamond_plate(hs, Vector3(0.045 * side, 0.2, -0.205), 0.016, 0.045, 0.015, bone_dark)
+	_commit(_head, hs, mat)
+
 	for side in [-1, 1]:
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.3 * side, 1.62, 0.0)
 		shoulder.set_meta("side", side)
 		shoulder.set_meta("rest_x", 0.18)
-		shoulder.set_meta("rest_z", 0.5 * side)
+		shoulder.set_meta("rest_z", 0.5 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.03 * side, -0.3, 0.0), robe, Vector3(0.06, 0.04, 0.72))
-	# Tattered robe panels and a drift of violet grave-motes.
-	for i in 7:
-		var angle := float(i) * TAU / 7.0
-		var panel := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.3, 0.52 + sin(float(i) * 1.9) * 0.14, sin(angle) * 0.28), robe if i % 2 == 0 else robe_light, Vector3(0.18, 0.62, 0.07))
-		panel.rotation.y = angle
-	for i in 3:
-		var mote := _add_mesh(_visual, "SphereMesh", Vector3(cos(float(i) * 2.3) * 0.5, 1.2 + sin(float(i) * 1.7) * 0.3, sin(float(i) * 2.3) * 0.4), violet, Vector3(0.055, 0.055, 0.055), true)
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var arm := RpgForms.Sculpt.new()
+		# Bell sleeve.
+		arm.tube([
+			Vector3(0.0, 0.03, 0.0), Vector3(0.05 * side, -0.2, 0.0), Vector3(0.09 * side, -0.42, -0.03),
+		], [Vector2(0.1, 0.1), Vector2(0.14, 0.13), Vector2(0.19, 0.16)], 7, robe, true, true, robe_light)
+		arm.loft([
+			[-0.46, 0.18, 0.155, 0.09 * side, -0.035],
+			[-0.42, 0.2, 0.17, 0.09 * side, -0.032],
+			[-0.38, 0.175, 0.15, 0.088 * side, -0.03],
+		], 8, trim.darkened(0.12))
+		# Withdrawn bony hand.
+		arm.tube([
+			Vector3(0.1 * side, -0.42, -0.03), Vector3(0.12 * side, -0.52, -0.07),
+		], [0.04, 0.032], 5, bone_dark, true, true, bone)
+		for f in 3:
+			var fx := (float(f) - 1.0) * 0.045
+			arm.spike(Vector3(0.12 * side + fx, -0.52, -0.07), Vector3(0.1 * side + fx * 1.2, -0.3, -0.7), 0.11, 0.022, 4, bone, Vector3(0.0, -0.02, -0.02), bone_dark)
+		_commit(shoulder, arm, mat)
+
+	# Violet soul glow: mask eyes, pendant and drifting grave-motes.
+	var violet_mat := _emit_mat(violet, 1.35)
+	var vs := RpgForms.Sculpt.new()
+	_eye_gem(vs, Vector3(0.0, 2.0, -0.245), 0.042, 0.028, 0.0)
+	# Actual pair either side of the mask.
+	var ve := RpgForms.Sculpt.new()
+	_eye_gem(ve, Vector3(-0.072, 1.995, -0.245), 0.04, 0.026, -0.2)
+	_eye_gem(ve, Vector3(0.072, 1.995, -0.245), 0.04, 0.026, 0.2)
+	_commit(_head, ve, violet_mat, false)
+	_diamond_plate(vs, Vector3(0.0, 1.28, -0.275), 0.045, 0.075, 0.02, Color.WHITE)
+	for i in 4:
+		var ang := float(i) * 2.2 + 0.5
+		var c := Vector3(cos(ang) * 0.48, 0.95 + 0.22 * float(i), sin(ang) * 0.4 + 0.04)
+		vs.push(RpgForms.xf(c, Vector3(0.5, float(i) * 1.4, 0.4)))
+		vs.gem(Vector3.ZERO, 0.04, 0.095, 0.04, Color.WHITE, 4, Color.WHITE, 0.035)
+		vs.pop()
+	_commit(_visual, vs, violet_mat, false)
+
+	# The cinder star at the staff's head.
+	var star := MeshInstance3D.new()
+	star.mesh = RpgForms.star_mesh(8, 0.22, 0.08, 0.09)
+	star.material_override = _emit_mat(ember, 1.45)
+	star.position = Vector3(0.54, 2.4, 0.02)
+	star.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(star)
+	_orb_meshes.append(star)
+	var cinder := RpgForms.Sculpt.new()
+	cinder.gem(Vector3(0.54, 2.4, 0.02), 0.075, 0.11, 0.04, Color.WHITE, 5)
+	_commit(_visual, cinder, _emit_mat(ember_hot, 1.25), false)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.72, 0.5, 1.0)
 	light.light_energy = 0.85
@@ -635,189 +1802,446 @@ func _build_hollow_acolyte() -> void:
 	light.position = Vector3(0.3, 1.8, 0.0)
 	_visual.add_child(light)
 
-## Cinder Colossus: a walking furnace of cracked basalt, all shoulders and fists.
 func _build_cinder_colossus() -> void:
-	_height = 3.0
-	_radius = 0.95
-	var basalt := Color(0.16, 0.13, 0.12)
-	var basalt_light := Color(0.27, 0.22, 0.19)
-	var ember := Color(1.0, 0.42, 0.12)
-	var body := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 1.55, 0.0), basalt, Vector3(0.66, 0.48, 1.9))
-	body.scale = Vector3(1.0, 1.0, 0.8)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 2.28, -0.08), basalt_light, Vector3(0.62, 0.52, 0.5))
-	chest.scale = Vector3(1.0, 0.9, 0.78)
-	_head = Node3D.new()
-	_head.position = Vector3(0.0, 2.86, -0.08)
-	_visual.add_child(_head)
-	_add_mesh(_head, "BoxMesh", Vector3(0.0, 0.05, -0.14), basalt, Vector3(0.34, 0.28, 0.3))
-	_add_glow_eye(Vector3(-0.1, 0.06, -0.3), ember, _head)
-	_add_glow_eye(Vector3(0.1, 0.06, -0.3), ember, _head)
-	# A furnace mouth across the ribs.
-	_mesh_ember_seam(_visual, Vector3(0.0, 2.18, -0.53), Vector3(0.44, 0.08, 0.05), ember)
-	_mesh_ember_seam(_visual, Vector3(0.0, 1.75, -0.49), Vector3(0.34, 0.06, 0.05), ember)
+	_height = 3.4
+	_radius = 1.0
+	var basalt := Color(0.15, 0.13, 0.14)
+	var basalt_mid := Color(0.25, 0.22, 0.22)
+	var basalt_light := Color(0.37, 0.33, 0.32)
+	var ember := Color(1.0, 0.4, 0.12)
+	var ember_hot := Color(1.0, 0.78, 0.34)
+	var mat := _body_mat(0.24, 0.92)
+	var s := RpgForms.Sculpt.new()
+	# Colossal hunched torso of stacked basalt slabs.
+	s.loft([
+		[0.95, 0.62, 0.48, 0.0, 0.05],
+		[1.25, 0.74, 0.56, 0.0, 0.04],
+		[1.65, 0.82, 0.6, 0.0, 0.0],
+		[2.1, 0.96, 0.62, 0.0, -0.06],
+		[2.5, 1.02, 0.6, 0.0, -0.02],
+		[2.78, 0.72, 0.48, 0.0, 0.06],
+		[2.94, 0.4, 0.34, 0.0, 0.1],
+	], 10, basalt, true, true, 0.0, basalt_mid)
+	# Heavy overlapping chest plates.
+	_plate(s, Vector3(0.0, 2.18, -0.56), PackedVector2Array([
+		Vector2(-0.66, -0.3), Vector2(-0.78, 0.06), Vector2(-0.5, 0.4), Vector2(0.0, 0.34),
+		Vector2(0.5, 0.4), Vector2(0.78, 0.06), Vector2(0.66, -0.3), Vector2(0.3, -0.46), Vector2(0.0, -0.28), Vector2(-0.3, -0.46),
+	]), 0.14, basalt_mid, 0.08, basalt)
+	_plate(s, Vector3(0.0, 1.56, -0.52), PackedVector2Array([
+		Vector2(-0.62, -0.22), Vector2(0.62, -0.22), Vector2(0.7, 0.12), Vector2(0.0, 0.28), Vector2(-0.7, 0.12),
+	]), 0.12, basalt_light, 0.06, basalt)
+	_plate(s, Vector3(0.0, 1.12, -0.46), PackedVector2Array([
+		Vector2(-0.56, -0.18), Vector2(0.56, -0.18), Vector2(0.6, 0.14), Vector2(0.0, 0.26), Vector2(-0.6, 0.14),
+	]), 0.11, basalt_mid, 0.05, basalt)
+	# Furnace heart: a caged ember core set into the chest.
+	s.loft([
+		[1.92, 0.26, 0.1, 0.0, -0.62],
+		[2.1, 0.3, 0.12, 0.0, -0.66],
+		[2.3, 0.24, 0.1, 0.0, -0.62],
+	], 8, basalt_light)
+	for i in 3:
+		var by := 1.98 + 0.13 * float(i)
+		s.tube([Vector3(-0.26, by, -0.68), Vector3(0.0, by - 0.03, -0.75), Vector3(0.26, by, -0.68)], [0.032, 0.038, 0.032], 5, basalt_light, true, true, basalt)
 	for side in [-1, 1]:
-		var pauldron := _add_mesh(_visual, "SphereMesh", Vector3(0.72 * side, 2.46, 0.0), basalt_light, Vector3(0.32, 0.26, 0.3))
-		pauldron.scale = Vector3(1.0, 0.72, 1.0)
+		s.tube([Vector3(0.1 * side, 1.92, -0.68), Vector3(0.13 * side, 2.1, -0.76), Vector3(0.09 * side, 2.32, -0.68)], [0.03, 0.036, 0.03], 5, basalt, true, true, basalt_light)
+	# Basalt shoulder boulders.
+	for side in [-1, 1]:
+		s.push(RpgForms.xf(Vector3(0.98 * side, 2.52, 0.0)))
+		s.loft([
+			[-0.3, 0.38, 0.36, 0.1 * side, 0.0],
+			[-0.05, 0.5, 0.44, 0.12 * side, 0.0],
+			[0.22, 0.44, 0.38, 0.1 * side, 0.02],
+			[0.46, 0.24, 0.2, 0.08 * side, 0.06],
+		], 7, basalt_mid, true, true, 0.0, basalt_light)
+		_plate(s, Vector3(0.1 * side, 0.02, -0.4), PackedVector2Array([
+			Vector2(-0.3, 0.12), Vector2(0.26, 0.24), Vector2(0.36, 0.0), Vector2(0.16, -0.24), Vector2(-0.24, -0.16),
+		]), 0.1, basalt_light, 0.055, basalt)
+		s.spike(Vector3(0.12 * side, 0.3, 0.06), Vector3(0.45 * side, 1.0, 0.3), 0.62, 0.13, 5, basalt_light, Vector3(0.06 * side, 0.08, 0.05), ember_hot.darkened(0.1))
+		s.spike(Vector3(0.26 * side, 0.16, -0.08), Vector3(0.9 * side, 0.7, -0.2), 0.48, 0.1, 5, basalt_mid, Vector3(0.04 * side, 0.06, 0.02), basalt_light)
+		s.spike(Vector3(0.06 * side, 0.34, 0.16), Vector3(0.15 * side, 0.9, 0.6), 0.44, 0.095, 5, basalt, Vector3(0.0, 0.05, 0.06), basalt_light)
+		s.pop()
+	# Jagged shards thrusting from the back.
+	for i in 4:
+		var ang := (float(i) - 1.5) * 0.45
+		s.spike(Vector3(sin(ang) * 0.5, 2.5 + 0.08 * float(i % 2), 0.36), Vector3(sin(ang) * 0.7, 0.9, 0.8), 0.72 + 0.14 * float((i + 1) % 2), 0.16, 5, basalt_mid, Vector3(sin(ang) * 0.06, 0.08, 0.1), basalt_light)
+	# Riveted waist slab and hanging shards.
+	s.loft([
+		[0.86, 0.68, 0.52, 0.0, 0.04],
+		[0.98, 0.74, 0.56, 0.0, 0.04],
+		[1.1, 0.68, 0.52, 0.0, 0.04],
+	], 10, basalt_light, true, true, 0.0, basalt)
+	_ragged_skirt(s, 0.96, 0.66, 0.5, 10, 0.72, 0.44, basalt, basalt_mid, 0.0, 0.1, 1.4)
+	_commit(_visual, s, mat)
+
+	# Molten furnace glow and seams.
+	var glow_mat := _emit_mat(ember, 1.35)
+	var gs := RpgForms.Sculpt.new()
+	gs.gem(Vector3(0.0, 2.1, -0.66), 0.16, 0.23, 0.07, Color.WHITE, 6)
+	# Cracks radiating down the torso.
+	gs.tube([Vector3(0.0, 2.2, -0.7), Vector3(0.12, 2.36, -0.64), Vector3(0.26, 2.44, -0.56)], [0.03, 0.026, 0.012], 4, Color.WHITE)
+	gs.tube([Vector3(-0.04, 2.02, -0.68), Vector3(-0.16, 1.86, -0.64), Vector3(-0.3, 1.78, -0.58)], [0.032, 0.026, 0.012], 4, Color.WHITE)
+	gs.tube([Vector3(0.06, 2.0, -0.68), Vector3(0.2, 1.82, -0.6), Vector3(0.34, 1.66, -0.56)], [0.028, 0.022, 0.012], 4, Color.WHITE)
+	gs.tube([Vector3(0.0, 1.96, -0.68), Vector3(0.02, 1.72, -0.58), Vector3(-0.02, 1.5, -0.56)], [0.03, 0.024, 0.012], 4, Color.WHITE)
+	for side in [-1, 1]:
+		gs.tube([Vector3(0.42 * side, 1.5, -0.54), Vector3(0.56 * side, 1.34, -0.48), Vector3(0.66 * side, 1.1, -0.4)], [0.034, 0.028, 0.014], 4, Color.WHITE)
+		gs.tube([Vector3(0.5 * side, 2.3, -0.46), Vector3(0.66 * side, 2.14, -0.36), Vector3(0.74 * side, 1.9, -0.3)], [0.03, 0.024, 0.012], 4, Color.WHITE)
+		gs.tube([Vector3(0.52 * side, 2.5, 0.18), Vector3(0.72 * side, 2.34, 0.3)], [0.03, 0.014], 4, Color.WHITE)
+	_commit(_visual, gs, glow_mat, false)
+
+	# Horned furnace head sunk between the shoulders.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 2.78, -0.24)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	hs.loft([
+		[-0.12, 0.22, 0.2, 0.0, 0.0],
+		[0.04, 0.3, 0.27, 0.0, -0.03],
+		[0.24, 0.28, 0.24, 0.0, 0.0],
+		[0.42, 0.18, 0.16, 0.0, 0.05],
+		[0.52, 0.09, 0.09, 0.0, 0.08],
+	], 9, basalt_mid, true, true, 0.0, basalt_light)
+	# Heavy brow and slab jaw.
+	_plate(hs, Vector3(0.0, 0.16, -0.255), PackedVector2Array([
+		Vector2(-0.26, 0.06), Vector2(-0.16, -0.07), Vector2(0.0, -0.1), Vector2(0.16, -0.07), Vector2(0.26, 0.06),
+		Vector2(0.2, 0.12), Vector2(0.0, 0.08), Vector2(-0.2, 0.12),
+	]), 0.1, basalt_light, 0.05, basalt)
+	_plate(hs, Vector3(0.0, -0.01, -0.23), PackedVector2Array([
+		Vector2(-0.2, 0.1), Vector2(0.2, 0.1), Vector2(0.17, -0.02), Vector2(0.06, -0.12), Vector2(0.0, -0.15),
+		Vector2(-0.06, -0.12), Vector2(-0.17, -0.02),
+	]), 0.09, basalt, 0.035, basalt_mid)
+	for f in 4:
+		var fx := (float(f) - 1.5) * 0.07
+		hs.spike(Vector3(fx, -0.1, -0.25), Vector3(0.0, -1.0, -0.15), 0.1, 0.025, 4, basalt_light)
+	for side in [-1, 1]:
+		# Massive curved basalt horns with ember-heated tips.
+		hs.tube([
+			Vector3(0.24 * side, 0.3, 0.02), Vector3(0.5 * side, 0.46, 0.06),
+			Vector3(0.72 * side, 0.66, 0.12), Vector3(0.76 * side, 0.92, 0.1), Vector3(0.62 * side, 1.08, 0.0),
+		], [0.13, 0.11, 0.085, 0.055, 0.012], 5, basalt_mid, true, true, ember_hot.darkened(0.05))
+		hs.tube([
+			Vector3(0.72 * side, 0.66, 0.12), Vector3(0.9 * side, 0.72, 0.18), Vector3(0.98 * side, 0.9, 0.18),
+		], [0.055, 0.038, 0.01], 5, basalt_mid, true, true, basalt_light)
+		hs.spike(Vector3(0.16 * side, 0.26, -0.14), Vector3(0.4 * side, -0.9, -0.35), 0.2, 0.05, 5, basalt, Vector3.ZERO, basalt_light)
+		_diamond_plate(hs, Vector3(0.12 * side, 0.08, -0.3), 0.07, 0.04, 0.025, basalt.darkened(0.3))
+	_commit(_head, hs, mat)
+	var eye_mat := _emit_mat(ember_hot, 1.4)
+	_eye_pair(_head, eye_mat, Vector3(0.0, 0.085, -0.315), 0.115, 0.075, 0.04, 0.3)
+	# Belching furnace mouth glow.
+	var mouth := RpgForms.Sculpt.new()
+	mouth.gem(Vector3(0.0, -0.04, -0.3), 0.085, 0.03, 0.025, Color.WHITE, 4)
+	mouth.tube([Vector3(0.0, 0.42, 0.1), Vector3(0.03, 0.6, 0.16), Vector3(-0.02, 0.78, 0.24)], [0.04, 0.026, 0.008], 4, Color.WHITE)
+	_commit(_head, mouth, glow_mat, false)
+
+	# Colossal arms with hammer fists.
+	for side in [-1, 1]:
 		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.82 * side, 2.28, 0.0)
+		shoulder.position = Vector3(1.02 * side, 2.36, 0.0)
 		shoulder.set_meta("side", side)
-		shoulder.set_meta("rest_x", 0.14)
-		shoulder.set_meta("rest_z", 0.1 * side)
+		shoulder.set_meta("rest_x", 0.08)
+		shoulder.set_meta("rest_z", 0.2 * float(side))
 		_visual.add_child(shoulder)
 		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.12 * side, -0.66, 0.0), basalt, Vector3(0.18, 0.12, 1.55))
-		var fist := _add_mesh(shoulder, "SphereMesh", Vector3(0.18 * side, -1.38, -0.1), basalt_light, Vector3(0.38, 0.32, 0.34))
-		fist.scale = Vector3(1.0, 0.9, 1.1)
-		for i in 3:
-			var knuckle := _add_mesh(fist, "PrismMesh", Vector3((float(i) - 1.0) * 0.16, 0.16, -0.26), ember, Vector3(0.06, 0.18, 0.06), true)
-			knuckle.rotation.x = 0.4
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.04 * side, 0.02, 0.0), Vector3(0.14 * side, -0.42, 0.0),
+			Vector3(0.2 * side, -0.86, -0.02), Vector3(0.24 * side, -1.24, -0.06),
+		], [Vector2(0.3, 0.28), Vector2(0.25, 0.23), Vector2(0.22, 0.2), Vector2(0.24, 0.22)], 8, basalt_mid, true, true, basalt_light)
+		# Elbow boulder and forearm slabs.
+		arm.loft([
+			[-1.0, 0.25, 0.24, 0.21 * side, -0.03],
+			[-0.88, 0.3, 0.27, 0.2 * side, -0.02],
+			[-0.76, 0.24, 0.22, 0.19 * side, -0.01],
+		], 7, basalt, true, true, 0.0, basalt_mid)
+		arm.spike(Vector3(0.26 * side, -0.78, 0.14), Vector3(0.6 * side, -0.4, 0.8), 0.34, 0.08, 5, basalt_light, Vector3(0.0, 0.04, 0.04), ember_hot.darkened(0.1))
+		_plate(arm, Vector3(0.2 * side, -1.04, -0.2), PackedVector2Array([
+			Vector2(-0.2, 0.22), Vector2(0.24, 0.16), Vector2(0.28, -0.08), Vector2(0.06, -0.28), Vector2(-0.2, -0.22),
+		]), 0.09, basalt_light, 0.05, basalt)
+		# Thick bracer ring.
+		arm.loft([
+			[-1.26, 0.27, 0.25, 0.24 * side, -0.06],
+			[-1.18, 0.3, 0.275, 0.235 * side, -0.055],
+			[-1.1, 0.27, 0.25, 0.23 * side, -0.05],
+		], 8, basalt_light, true, true, 0.0, basalt)
+		# Massive hammer fist.
+		arm.loft([
+			[-1.72, 0.3, 0.28, 0.3 * side, -0.12],
+			[-1.58, 0.38, 0.34, 0.3 * side, -0.12],
+			[-1.36, 0.34, 0.3, 0.28 * side, -0.1],
+			[-1.22, 0.25, 0.23, 0.25 * side, -0.07],
+		], 9, basalt_mid, true, true, 0.0, basalt_light)
+		# Obsidian knuckle shards.
+		for f in 4:
+			var fx := (float(f) - 1.5) * 0.1
+			arm.spike(Vector3(0.3 * side + fx, -1.68, -0.32), Vector3(0.15 * side + fx * 0.8, -1.0, -0.6), 0.44, 0.08, 5, basalt_light, Vector3(0.0, -0.05, -0.1), ember_hot.darkened(0.1))
+		arm.spike(Vector3(0.12 * side, -1.42, -0.2), Vector3(-0.5 * side, -0.6, -0.8), 0.4, 0.075, 5, basalt, Vector3(0.0, -0.05, -0.1), basalt_light)
+		# Ember seams in the forearm.
+		var fseams := RpgForms.Sculpt.new()
+		fseams.tube([Vector3(0.22 * side, -0.86, -0.2), Vector3(0.25 * side, -1.06, -0.26), Vector3(0.28 * side, -1.26, -0.24)], [0.028, 0.034, 0.02], 4, Color.WHITE)
+		fseams.tube([Vector3(0.24 * side, -1.04, -0.26), Vector3(0.36 * side, -0.96, -0.18)], [0.024, 0.012], 4, Color.WHITE)
+		_commit(shoulder, fseams, glow_mat, false)
+		_commit(shoulder, arm, mat)
+
+	# Pillar legs with stone boots.
+	for side in [-1, 1]:
 		var hip := Node3D.new()
-		hip.position = Vector3(0.34 * side, 0.68, -0.04)
+		hip.position = Vector3(0.42 * side, 0.98, 0.0)
 		hip.set_meta("phase", 0.0 if side < 0 else PI)
 		hip.set_meta("rest", 0.0)
 		_visual.add_child(hip)
 		_legs.append(hip)
-		var foot := _add_mesh(hip, "CylinderMesh", Vector3(0.0, -0.42, 0.0), basalt, Vector3(0.26, 0.32, 0.52))
-		foot.scale = Vector3(1.0, 0.75, 1.2)
-	# Basalt growths and a crown of broken horns.
-	for i in 5:
-		var angle := (float(i) - 2.0) * 0.4
-		var horn := _add_mesh(_head, "PrismMesh", Vector3(sin(angle) * 0.18, 0.32, cos(angle) * 0.08), basalt_light, Vector3(0.1, 0.5 + 0.08 * float(2 - absi(i - 2)), 0.1))
-		horn.rotation.z = -angle * 0.35
-	for i in 6:
-		var angle := float(i) * TAU / 6.0
-		var shard := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.5, 1.1 + sin(float(i) * 1.4) * 0.2, sin(angle) * 0.44), basalt, Vector3(0.14, 0.42, 0.12))
-		shard.rotation.z = cos(angle) * 0.5
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.42, 0.14)
-	light.light_energy = 1.25
-	light.omni_range = 4.0
-	light.position = Vector3(0.0, 2.1, -0.5)
-	_visual.add_child(light)
-
-## Ashen Sovereign: the crowned lord of the Hollow Crown. Obsidian plate over a
-## furnace heart, a crown of black spires, and a cloak of ember-eaten banners.
-func _build_ashen_sovereign() -> void:
-	_height = 3.6
-	_radius = 0.95
-	var obsidian := Color(0.07, 0.065, 0.09)
-	var obsidian_light := Color(0.17, 0.15, 0.21)
-	var gold := Color(1.0, 0.68, 0.24)
-	var ember := Color(1.0, 0.44, 0.12)
-	var bone := Color(0.7, 0.67, 0.6)
-	var cloak := _add_mesh(_visual, "CylinderMesh", Vector3(0.0, 1.5, 0.08), obsidian, Vector3(0.25, 1.12, 2.8))
-	cloak.scale = Vector3(1.0, 1.0, 0.9)
-	var chest := _add_mesh(_visual, "SphereMesh", Vector3(0.0, 2.7, -0.06), obsidian_light, Vector3(0.54, 0.48, 0.45))
-	chest.scale = Vector3(1.0, 0.95, 0.78)
-	_mesh_ember_seam(_visual, Vector3(0.0, 2.62, -0.48), Vector3(0.34, 0.1, 0.06), ember)
-	_head = Node3D.new()
-	_head.position = Vector3(0.0, 3.02, -0.04)
-	_visual.add_child(_head)
-	_add_mesh(_head, "SphereMesh", Vector3(0.0, 0.12, 0.0), bone, Vector3(0.22, 0.2, 0.21))
-	_add_glow_eye(Vector3(-0.085, 0.12, -0.18), ember, _head)
-	_add_glow_eye(Vector3(0.085, 0.12, -0.18), ember, _head)
-	# The crown: five black-glass spikes tipped in gold.
-	for i in 7:
-		var angle := (float(i) - 3.0) * 0.32
-		var spike := _add_mesh(_head, "PrismMesh", Vector3(sin(angle) * 0.18, 0.37, -cos(angle) * 0.12 + 0.04), obsidian, Vector3(0.08, 0.36 + 0.1 * float(3 - absi(i - 3)), 0.08))
-		spike.rotation.z = -angle * 0.3
-		_add_mesh(spike, "PrismMesh", Vector3(0.0, 0.26, 0.0), gold, Vector3(0.055, 0.12, 0.055))
-	# Pauldrons, arms and fists.
-	for side in [-1, 1]:
-		var pauldron := _add_mesh(_visual, "SphereMesh", Vector3(0.72 * side, 2.88, 0.0), obsidian_light, Vector3(0.3, 0.24, 0.28))
-		pauldron.scale = Vector3(1.0, 0.72, 1.0)
-		for i in 3:
-			var spike := _add_mesh(pauldron, "PrismMesh", Vector3((float(i) - 1.0) * 0.16, 0.18, 0.0), gold, Vector3(0.06, 0.22, 0.06))
-			spike.rotation.z = (float(i) - 1.0) * 0.25
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.78 * side, 2.72, 0.0)
-		shoulder.set_meta("side", side)
-		shoulder.set_meta("rest_x", 0.12)
-		shoulder.set_meta("rest_z", 0.16 * side)
-		_visual.add_child(shoulder)
-		_arm_pivots.append(shoulder)
-		_add_mesh(shoulder, "CylinderMesh", Vector3(0.12 * side, -0.72, 0.0), obsidian, Vector3(0.16, 0.12, 1.6))
-		var claw := _add_mesh(shoulder, "PrismMesh", Vector3(0.18 * side, -1.58, -0.14), obsidian_light, Vector3(0.16, 0.7, 0.2))
-		claw.rotation.z = 3.05 * side
-		_mesh_ember_seam(shoulder, Vector3(0.12 * side, -0.72, -0.15), Vector3(0.05, 1.2, 0.05), ember)
-	# A cloak of banner-tatters and ember motes.
-	for i in 9:
-		var angle := float(i) * TAU / 9.0
-		var tatter := _add_mesh(_visual, "PrismMesh", Vector3(cos(angle) * 0.64, 0.72 + sin(float(i) * 2.2) * 0.22, sin(angle) * 0.55), obsidian if i % 2 == 0 else obsidian_light, Vector3(0.26, 1.0, 0.1))
-		tatter.rotation.y = angle
-		tatter.rotation.x = 0.15
-	for i in 4:
-		var angle := float(i) * TAU / 4.0 + 0.4
-		var mote := _add_mesh(_visual, "SphereMesh", Vector3(cos(angle) * 1.0, 1.0 + sin(float(i) * 1.8) * 0.4, sin(angle) * 0.9), ember, Vector3(0.075, 0.075, 0.075), true)
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var leg := RpgForms.Sculpt.new()
+		leg.tube([
+			Vector3(0.0, 0.04, 0.0), Vector3(0.03 * side, -0.24, 0.02),
+			Vector3(0.0, -0.46, -0.02), Vector3(-0.02 * side, -0.64, 0.0),
+		], [Vector2(0.32, 0.3), Vector2(0.28, 0.26), Vector2(0.24, 0.22), Vector2(0.26, 0.24)], 8, basalt, true, true, basalt_mid)
+		leg.loft([
+			[-0.46, 0.3, 0.28, 0.02 * side, 0.0],
+			[-0.34, 0.34, 0.31, 0.03 * side, 0.01],
+			[-0.22, 0.3, 0.28, 0.03 * side, 0.02],
+		], 8, basalt_light, true, true, 0.0, basalt)
+		# Heavy stone foot.
+		leg.loft([
+			[-0.96, 0.36, 0.48, -0.02 * side, -0.12],
+			[-0.86, 0.38, 0.5, -0.02 * side, -0.12],
+			[-0.68, 0.28, 0.32, -0.01 * side, -0.04],
+		], 8, basalt_mid, true, true, 0.0, basalt_light)
+		for t in 3:
+			var tx := (float(t) - 1.0) * 0.16
+			leg.spike(Vector3(tx - 0.02 * side, -0.86, -0.46), Vector3(0.2 * side + tx * 0.8, -0.2, -1.0), 0.34, 0.085, 5, basalt_light, Vector3(0.0, -0.03, -0.02), ember_hot.darkened(0.15))
+		leg.spike(Vector3(0.26 * side, -0.4, 0.1), Vector3(0.7 * side, 0.4, 0.5), 0.3, 0.07, 5, basalt_light, Vector3.ZERO, basalt_mid)
+		_commit(hip, leg, mat)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.45, 0.16)
-	light.light_energy = 1.1
-	light.omni_range = 5.4
-	light.position = Vector3(0.0, 2.7, -0.4)
+	light.light_energy = 1.2
+	light.omni_range = 5.5
+	light.position = Vector3(0.0, 2.0, -0.9)
 	_visual.add_child(light)
 
-## A thin emissive crack used by the Hollow Crown's stone-and-fire silhouettes.
-func _mesh_ember_seam(parent: Node3D, position: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
-	var seam := _add_mesh(parent, "BoxMesh", position, color, size, true)
-	seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return seam
+func _build_ashen_sovereign() -> void:
+	_height = 3.9
+	_radius = 1.0
+	var plate := Color(0.13, 0.11, 0.14)
+	var plate_mid := Color(0.22, 0.18, 0.21)
+	var plate_light := Color(0.36, 0.3, 0.3)
+	var gold := Color(0.72, 0.52, 0.22)
+	var gold_light := Color(0.95, 0.74, 0.34)
+	var crimson := Color(0.36, 0.07, 0.07)
+	var crimson_light := Color(0.56, 0.12, 0.1)
+	var bone := Color(0.72, 0.64, 0.56)
+	var ember := Color(1.0, 0.42, 0.12)
+	var ember_hot := Color(1.0, 0.76, 0.32)
+	var mat := _body_mat(0.3, 0.78, 0.18)
+	var s := RpgForms.Sculpt.new()
+	# Sweeping royal wraith body.
+	s.loft([
+		[0.06, 0.9, 0.7, 0.0, 0.08],
+		[0.46, 0.78, 0.62, 0.0, 0.06],
+		[1.0, 0.62, 0.5, 0.0, 0.04],
+		[1.5, 0.52, 0.42, 0.0, 0.02],
+		[1.98, 0.48, 0.38, 0.0, 0.0],
+		[2.34, 0.52, 0.4, 0.0, -0.02],
+		[2.62, 0.64, 0.44, 0.0, -0.04],
+	], 12, plate, true, true, 0.0, plate_mid)
+	# Armored cuirass with segmented plates.
+	s.loft([
+		[2.22, 0.54, 0.4, 0.0, -0.02],
+		[2.52, 0.64, 0.45, 0.0, -0.04],
+		[2.86, 0.78, 0.5, 0.0, -0.06],
+		[3.14, 0.7, 0.46, 0.0, -0.04],
+		[3.32, 0.46, 0.36, 0.0, -0.01],
+		[3.42, 0.26, 0.24, 0.0, 0.0],
+	], 12, plate_mid, true, true, 0.0, plate_light)
+	_plate(s, Vector3(0.0, 2.8, -0.5), PackedVector2Array([
+		Vector2(0.0, -0.46), Vector2(0.32, -0.24), Vector2(0.4, 0.12), Vector2(0.24, 0.36),
+		Vector2(0.0, 0.46), Vector2(-0.24, 0.36), Vector2(-0.4, 0.12), Vector2(-0.32, -0.24),
+	]), 0.12, plate_light, 0.07, plate)
+	# Gold filigree collar and chest sigil.
+	_plate(s, Vector3(0.0, 2.56, -0.46), PackedVector2Array([
+		Vector2(-0.3, -0.18), Vector2(0.3, -0.18), Vector2(0.36, 0.1), Vector2(0.0, 0.2), Vector2(-0.36, 0.1),
+	]), 0.09, gold.darkened(0.2), 0.045, plate)
+	_diamond_plate(s, Vector3(0.0, 2.86, -0.62), 0.1, 0.34, 0.04, gold)
+	_diamond_plate(s, Vector3(0.0, 2.86, -0.65), 0.055, 0.2, 0.035, ember_hot)
+	# High flared collar of black iron and gold.
+	s.loft([
+		[3.2, 0.34, 0.27, 0.0, 0.0],
+		[3.3, 0.42, 0.32, 0.0, 0.0],
+		[3.4, 0.38, 0.3, 0.0, 0.0],
+	], 10, gold.darkened(0.15), true, true, 0.0, gold)
+	for i in 5:
+		var ang := (float(i) - 2.0) * 0.44
+		s.spike(Vector3(sin(ang) * 0.32, 3.3, -cos(ang) * 0.14 + 0.14), Vector3(sin(ang) * 0.55, 1.0, 0.25), 0.36 + 0.12 * float(2 - absi(i - 2)), 0.07, 5, plate_light, Vector3(0.0, 0.03, 0.03), gold)
+	# Long crimson tattered skirt.
+	_ragged_skirt(s, 2.56, 0.74, 0.56, 13, 1.95, 0.56, crimson, crimson_light, 0.74, 0.13, 1.1, 0.03)
+	# Gold-trimmed tabard.
+	s.push(RpgForms.xf(Vector3(0.0, 2.58, -0.56), Vector3(0.07, 0.0, 0.0)))
+	s.tatter_slab(0.54, 1.9, crimson.darkened(0.1), 0.04, 0.16, 0.045, crimson)
+	s.pop()
+	for side in [-1, 1]:
+		s.push(RpgForms.xf(Vector3(0.24 * side, 2.56, -0.59), Vector3(0.07, 0.0, 0.0)))
+		s.tatter_slab(0.075, 1.78, gold, 0.035, 0.12, 0.03, gold.darkened(0.3))
+		s.pop()
+	_diamond_plate(s, Vector3(0.0, 1.86, -0.62), 0.11, 0.17, 0.03, gold)
+	# Great crimson back banner on a spiked pole.
+	s.push(RpgForms.xf(Vector3(0.0, 3.3, 0.52), Vector3(-0.1, PI, 0.0)))
+	s.tatter_slab(0.86, 2.6, crimson, 0.045, 0.22, 0.05, crimson.darkened(0.25))
+	s.pop()
+	s.tube([Vector3(0.0, 2.2, 0.5), Vector3(0.0, 3.3, 0.56), Vector3(0.0, 4.1, 0.6)], [0.055, 0.05, 0.035], 6, gold.darkened(0.2), true, true, gold)
+	s.spike(Vector3(0.0, 4.06, 0.6), Vector3(0.0, 1.0, 0.1), 0.5, 0.075, 5, gold, Vector3.ZERO, gold_light)
+	# Towering layered pauldrons with gold rims and horns.
+	for side in [-1, 1]:
+		s.push(RpgForms.xf(Vector3(0.82 * side, 3.06, 0.0)))
+		s.loft([
+			[-0.2, 0.32, 0.3, 0.08 * side, 0.0],
+			[-0.02, 0.4, 0.35, 0.09 * side, 0.0],
+			[0.18, 0.36, 0.31, 0.08 * side, 0.02],
+			[0.32, 0.18, 0.15, 0.06 * side, 0.05],
+		], 9, plate_light, true, true, 0.0, plate)
+		_plate(s, Vector3(0.09 * side, 0.02, -0.32), PackedVector2Array([
+			Vector2(-0.24, 0.1), Vector2(0.18, 0.2), Vector2(0.32, 0.0), Vector2(0.14, -0.2), Vector2(-0.2, -0.13),
+		]), 0.085, gold, 0.045, plate)
+		_plate(s, Vector3(0.09 * side, 0.02, -0.38), PackedVector2Array([
+			Vector2(-0.13, 0.05), Vector2(0.1, 0.11), Vector2(0.17, 0.0), Vector2(0.07, -0.11), Vector2(-0.11, -0.07),
+		]), 0.05, plate_mid, 0.025, plate)
+		# Sweeping crown-horns off each shoulder.
+		s.tube([
+			Vector3(0.1 * side, 0.24, 0.02), Vector3(0.36 * side, 0.42, 0.06),
+			Vector3(0.5 * side, 0.68, 0.12), Vector3(0.44 * side, 0.92, 0.06),
+		], [0.1, 0.082, 0.055, 0.01], 5, plate_mid, true, true, gold)
+		s.spike(Vector3(0.08 * side, 0.26, 0.02), Vector3(0.25 * side, 1.0, 0.1), 0.48, 0.09, 5, plate_light, Vector3(0.04 * side, 0.05, 0.02), gold)
+		s.spike(Vector3(0.26 * side, 0.16, -0.08), Vector3(0.9 * side, 0.7, -0.2), 0.38, 0.075, 5, plate, Vector3(0.03 * side, 0.04, 0.0), gold)
+		s.pop()
+	# Ring of tassets.
+	_ragged_skirt(s, 2.24, 0.64, 0.46, 11, 0.92, 0.36, plate_mid, plate_light, 0.5, 0.16, 3.0, 0.0)
+	_commit(_visual, s, mat)
 
-func _add_mesh(parent: Node3D, mesh_type: String, position: Vector3, color: Color, size: Vector3, emissive := false) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var mesh: PrimitiveMesh
-	match mesh_type:
-		"CylinderMesh":
-			var cylinder := CylinderMesh.new()
-			cylinder.top_radius = size.x
-			cylinder.bottom_radius = size.y
-			cylinder.height = size.z
-			cylinder.radial_segments = 7
-			cylinder.rings = 2
-			mesh = cylinder
-		"PrismMesh":
-			var prism := PrismMesh.new()
-			prism.size = size
-			mesh = prism
-		"BoxMesh":
-			var box := BoxMesh.new()
-			box.size = size
-			mesh = box
-		_:
-			var sphere := SphereMesh.new()
-			sphere.radius = size.x
-			sphere.height = size.y * 2.0
-			sphere.radial_segments = 8
-			sphere.rings = 5
-			mesh = sphere
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.92
-	if emissive:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = 1.8
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	else:
-		# Cel bands plus a cool rim give the beasts the same painted-anime
-		# read as the hero. Named elites also get an ink contour; rank-and-file
-		# mobs skip it so a full field stays cheap on the mobile renderer.
-		material.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		material.rim_enabled = true
-		material.rim = 0.24
-		material.rim_tint = 0.6
-		if boss:
-			material.next_pass = _outline_pass()
-	_flash_materials.append(material)
-	mesh.material = material
-	node.mesh = mesh
-	node.position = position
-	parent.add_child(node)
-	return node
+	# Furnace heart glow and seam cracks.
+	var glow_mat := _emit_mat(ember, 1.4)
+	var gs := RpgForms.Sculpt.new()
+	gs.gem(Vector3(0.0, 2.86, -0.68), 0.06, 0.17, 0.04, Color.WHITE, 4)
+	gs.gem(Vector3(0.0, 1.86, -0.645), 0.055, 0.08, 0.03, Color.WHITE, 4)
+	gs.tube([Vector3(0.0, 2.68, -0.58), Vector3(0.14, 2.52, -0.56), Vector3(0.3, 2.46, -0.48)], [0.03, 0.026, 0.012], 4, Color.WHITE)
+	gs.tube([Vector3(0.0, 2.62, -0.58), Vector3(-0.16, 2.46, -0.54), Vector3(-0.34, 2.38, -0.46)], [0.03, 0.026, 0.012], 4, Color.WHITE)
+	gs.tube([Vector3(0.0, 4.02, 0.6), Vector3(0.0, 4.24, 0.62)], [0.045, 0.01], 5, Color.WHITE)
+	# Molten crown eyes at the collar.
+	for side in [-1, 1]:
+		gs.gem(Vector3(0.24 * side, 3.46, -0.22), 0.05, 0.065, 0.03, Color.WHITE, 4)
+	_commit(_visual, gs, glow_mat, false)
 
-func _add_glow_eye(position: Vector3, color: Color, parent: Node3D = null) -> void:
-	var eye := _add_mesh(parent if parent != null else _visual, "SphereMesh", position, color, Vector3(0.06, 0.06, 0.055), true)
-	eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Horned skull crown head.
+	_head = Node3D.new()
+	_head.position = Vector3(0.0, 3.42, -0.06)
+	_visual.add_child(_head)
+	var hs := RpgForms.Sculpt.new()
+	# Deep hood crown behind the skull.
+	hs.loft([
+		[-0.14, 0.34, 0.24, 0.0, 0.14],
+		[0.12, 0.37, 0.26, 0.0, 0.14],
+		[0.42, 0.3, 0.23, 0.0, 0.17],
+		[0.68, 0.14, 0.12, 0.0, 0.24],
+		[0.82, 0.02, 0.02, 0.0, 0.32],
+	], 10, crimson.darkened(0.12), true, true, 0.0, crimson_light)
+	_skull(hs, 0.0, 1.5, bone, plate.darkened(0.1))
+	for f in 6:
+		var fx := (float(f) - 2.5) * 0.06
+		hs.spike(Vector3(fx, -0.09, -0.17), Vector3(0.0, -1.0, -0.2), 0.085, 0.02, 4, bone.lightened(0.1))
+	# Tall golden crown with jagged spires.
+	hs.loft([
+		[0.24, 0.23, 0.21, 0.0, -0.005],
+		[0.31, 0.26, 0.23, 0.0, -0.005],
+		[0.38, 0.24, 0.21, 0.0, -0.005],
+	], 11, gold, true, true, 0.0, gold_light)
+	for i in 9:
+		var ang := (float(i) - 4.0) * 0.3
+		var h := 0.34 + 0.24 * float(4 - absi(i - 4)) / 4.0
+		var base := Vector3(sin(ang) * 0.24, 0.35, -cos(ang) * 0.19 + 0.02)
+		hs.spike(base, Vector3(sin(ang) * 0.42, 1.0, -cos(ang) * 0.32), h, 0.07, 5, gold.darkened(0.1), Vector3(0.0, 0.04, 0.0), gold_light)
+	# Great curved demon horns wrapping back from the temples.
+	for side in [-1, 1]:
+		hs.tube([
+			Vector3(0.19 * side, 0.22, 0.0), Vector3(0.4 * side, 0.36, 0.06),
+			Vector3(0.56 * side, 0.58, 0.16), Vector3(0.56 * side, 0.86, 0.34), Vector3(0.42 * side, 1.02, 0.52),
+		], [0.095, 0.08, 0.06, 0.036, 0.008], 5, plate, true, true, gold.darkened(0.1))
+		hs.tube([
+			Vector3(0.42 * side, 0.4, 0.07), Vector3(0.62 * side, 0.42, 0.18), Vector3(0.72 * side, 0.56, 0.3),
+		], [0.04, 0.028, 0.008], 5, plate_mid, true, true, gold)
+		hs.spike(Vector3(0.12 * side, 0.4, -0.02), Vector3(0.25 * side, 0.9, 0.1), 0.28, 0.045, 5, gold.darkened(0.15), Vector3.ZERO, gold_light)
+		# Cheek guards framing the skull.
+		_diamond_plate(hs, Vector3(0.27 * side, 0.08, -0.06), 0.055, 0.16, 0.035, gold.darkened(0.15))
+	_commit(_head, hs, mat)
+	var head_glow := RpgForms.Sculpt.new()
+	_eye_gem(head_glow, Vector3(-0.105, 0.115, -0.3), 0.085, 0.048, -0.28)
+	_eye_gem(head_glow, Vector3(0.105, 0.115, -0.3), 0.085, 0.048, 0.28)
+	_diamond_plate(head_glow, Vector3(0.0, 0.32, -0.285), 0.055, 0.09, 0.025, Color.WHITE)
+	_commit(_head, head_glow, _emit_mat(ember_hot, 1.5), false)
+
+	# Armored arms with clawed gauntlets and furnace cracks.
+	for side in [-1, 1]:
+		var shoulder := Node3D.new()
+		shoulder.position = Vector3(0.76 * side, 2.86, 0.0)
+		shoulder.set_meta("side", side)
+		shoulder.set_meta("rest_x", 0.12)
+		shoulder.set_meta("rest_z", 0.16 * float(side))
+		_visual.add_child(shoulder)
+		_arm_pivots.append(shoulder)
+		var arm := RpgForms.Sculpt.new()
+		arm.tube([
+			Vector3(0.02 * side, 0.02, 0.0), Vector3(0.09 * side, -0.34, 0.0),
+			Vector3(0.13 * side, -0.66, -0.02),
+		], [Vector2(0.19, 0.18), Vector2(0.165, 0.155), Vector2(0.15, 0.14)], 8, plate_mid, true, true, plate_light)
+		arm.loft([
+			[-0.74, 0.17, 0.16, 0.135 * side, -0.025],
+			[-0.68, 0.2, 0.185, 0.13 * side, -0.02],
+			[-0.62, 0.165, 0.15, 0.125 * side, -0.015],
+		], 8, gold, true, true, 0.0, gold_light)
+		arm.spike(Vector3(0.2 * side, -0.68, 0.06), Vector3(0.6 * side, -0.2, 0.6), 0.32, 0.07, 5, plate_light, Vector3(0.0, 0.02, 0.03), gold)
+		arm.tube([
+			Vector3(0.13 * side, -0.66, -0.02), Vector3(0.17 * side, -0.98, -0.06),
+			Vector3(0.19 * side, -1.3, -0.1),
+		], [Vector2(0.155, 0.15), Vector2(0.19, 0.18), Vector2(0.17, 0.165)], 8, plate_light, true, true, plate_mid)
+		_plate(arm, Vector3(0.17 * side, -0.98, -0.23), PackedVector2Array([
+			Vector2(-0.15, 0.22), Vector2(0.18, 0.17), Vector2(0.21, -0.05), Vector2(0.06, -0.26), Vector2(-0.14, -0.19),
+		]), 0.07, gold, 0.04, plate)
+		_plate(arm, Vector3(0.17 * side, -0.98, -0.28), PackedVector2Array([
+			Vector2(-0.07, 0.11), Vector2(0.09, 0.085), Vector2(0.1, -0.025), Vector2(0.03, -0.13), Vector2(-0.07, -0.095),
+		]), 0.045, plate_mid, 0.025, plate)
+		arm.loft([
+			[-1.2, 0.19, 0.18, 0.18 * side, -0.08],
+			[-1.15, 0.21, 0.2, 0.175 * side, -0.075],
+			[-1.1, 0.18, 0.17, 0.17 * side, -0.07],
+		], 8, gold.darkened(0.1))
+		# Gauntlet fist and long talons.
+		arm.loft([
+			[-1.68, 0.17, 0.16, 0.22 * side, -0.14],
+			[-1.52, 0.24, 0.215, 0.22 * side, -0.14],
+			[-1.34, 0.21, 0.19, 0.2 * side, -0.125],
+		], 9, plate_mid, true, true, 0.0, plate_light)
+		for f in 4:
+			var fx := (float(f) - 1.5) * 0.07
+			arm.spike(Vector3(0.22 * side + fx, -1.64, -0.24), Vector3(fx * 0.8 + 0.12 * side, -0.9, -0.45), 0.48, 0.065, 5, bone, Vector3(0.0, -0.06, -0.16), gold)
+		arm.spike(Vector3(0.08 * side, -1.42, -0.12), Vector3(-0.4 * side, -0.55, -0.75), 0.38, 0.058, 5, plate_light, Vector3(0.0, -0.04, -0.1), gold)
+		# Ember cracks along the forearm.
+		var cs := RpgForms.Sculpt.new()
+		cs.tube([Vector3(0.15 * side, -0.74, -0.2), Vector3(0.18 * side, -0.96, -0.25), Vector3(0.2 * side, -1.16, -0.27)], [0.026, 0.032, 0.018], 4, Color.WHITE)
+		cs.tube([Vector3(0.17 * side, -0.94, -0.25), Vector3(0.29 * side, -0.84, -0.18)], [0.024, 0.012], 4, Color.WHITE)
+		cs.tube([Vector3(0.19 * side, -1.1, -0.27), Vector3(0.3 * side, -1.02, -0.19)], [0.022, 0.012], 4, Color.WHITE)
+		_commit(shoulder, cs, glow_mat, false)
+		_commit(shoulder, arm, mat)
+	# Embers drifting around the Sovereign.
+	var motes := RpgForms.Sculpt.new()
+	for i in 7:
+		var ang := float(i) * TAU / 7.0 + 0.3
+		var c := Vector3(cos(ang) * 1.2, 1.0 + 0.36 * float(i % 4), sin(ang) * 1.1 + 0.05)
+		motes.push(RpgForms.xf(c, Vector3(0.45, float(i) * 1.1, 0.35)))
+		motes.gem(Vector3.ZERO, 0.055, 0.14, 0.055, Color.WHITE, 4, Color.WHITE, 0.05)
+		motes.pop()
+	_commit(_visual, motes, _emit_mat(ember, 1.2), false)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.48, 0.18)
+	light.light_energy = 1.3
+	light.omni_range = 6.5
+	light.position = Vector3(0.0, 2.7, -0.5)
+	_visual.add_child(light)
+
 
 ## Shared ink pass for named elites, built once per monster instance.
 func _outline_pass() -> ShaderMaterial:
@@ -1258,6 +2682,26 @@ func _nova_pillar(spot: Vector3, color: Color) -> void:
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.75).set_delay(0.25)
 	tween.chain().tween_callback(pillar.queue_free)
 	_shock_ring(spot, 1.4, Color(color.r, color.g, color.b, 0.55))
+	VFXKit.embers(parent, spot + Vector3(0.0, 0.25, 0.0), color, {
+		"amount": 12,
+		"lifetime": 0.9,
+		"radius": 0.22,
+		"scale": 0.8,
+		"speed_min": 0.5,
+		"speed_max": 2.2,
+		"gravity": Vector3(0.0, 1.8, 0.0),
+		"turbulence": 1.0,
+	})
+	VFXKit.sparks(parent, spot + Vector3(0.0, 0.35, 0.0), color, {
+		"amount": 8,
+		"scale": 0.55,
+		"speed": 4.2,
+		"lifetime": 0.42,
+		"spread": 55.0,
+		"quad": "glow",
+		"align": false,
+		"gravity": Vector3(0.0, -6.0, 0.0),
+	})
 
 func _pounce_impact() -> void:
 	var spot := global_position
@@ -1312,6 +2756,17 @@ func _spawn_arc_fx(color: Color, radius: float, duration: float, energy: float, 
 	tween.tween_property(pivot, "rotation:y", pivot.rotation.y + 2.2, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_property(pivot, "scale", Vector3(0.9, 0.05, 0.9), duration)
 	tween.chain().tween_callback(pivot.queue_free)
+	VFXKit.sparks(parent, global_position + Vector3(0.0, height, 0.0), color, {
+		"amount": 10,
+		"scale": clampf(radius * 0.28, 0.5, 1.2),
+		"speed": 4.0,
+		"lifetime": minf(duration * 1.2, 0.55),
+		"spread": 85.0,
+		"quad": "glow",
+		"align": false,
+		"gravity": Vector3(0.0, -3.0, 0.0),
+		"explosiveness": 0.9,
+	})
 
 func _spawn_dust_puff(spot: Vector3, color: Color) -> void:
 	var parent := get_parent()
@@ -1339,6 +2794,15 @@ func _spawn_dust_puff(spot: Vector3, color: Color) -> void:
 	tween.tween_property(puff, "global_position", spot + Vector3(randf_range(-0.3, 0.3), 0.55, randf_range(-0.3, 0.3)), 0.5)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
 	tween.chain().tween_callback(puff.queue_free)
+	VFXKit.dust(parent, spot, Color(0.58, 0.51, 0.4), {
+		"amount": 5,
+		"scale": 0.55,
+		"lifetime": 0.7,
+		"radius": 0.12,
+		"speed_min": 0.3,
+		"speed_max": 1.2,
+		"alpha": 0.34,
+	})
 
 func _spawn_dust_burst(radius: float) -> void:
 	for i in 10:
@@ -1346,6 +2810,22 @@ func _spawn_dust_burst(radius: float) -> void:
 		var spot := global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius * randf_range(0.35, 1.0)
 		spot.y = 0.18
 		_spawn_dust_puff(spot, Color(0.7, 0.58, 0.4, 0.7))
+	var parent := get_parent()
+	if parent != null:
+		VFXKit.dust(parent, Vector3(global_position.x, 0.1, global_position.z), Color(0.6, 0.53, 0.4), {
+			"shape": "ring",
+			"ring_radius": radius * 0.6,
+			"ring_inner": radius * 0.32,
+			"ring_height": 0.12,
+			"flatness": 0.55,
+			"amount": 18,
+			"scale": 0.85,
+			"lifetime": 0.9,
+			"speed_min": 0.8,
+			"speed_max": 2.8,
+			"alpha": 0.4,
+			"scale_curve": "grow",
+		})
 
 ## The Warden hurls three thorn bolts in a loose fan — staggered, so a rolling
 ## hero can slip between them.
@@ -1383,13 +2863,18 @@ func _spawn_thorn_bolt(delay: float, fan: float) -> void:
 	thorn.rotate_x(-PI * 0.5)
 	thorn.visible = false
 	var flight := clampf(start.distance_to(goal) / 14.0, 0.35, 0.9)
+	var bolt_color: Color = _theme("bolt", Color(0.55, 0.85, 0.3, 1.0))
 	var tween := thorn.create_tween()
 	tween.tween_interval(delay)
-	tween.tween_callback(func() -> void: thorn.visible = true)
+	tween.tween_callback(func() -> void:
+		thorn.visible = true
+		VFXKit.trail(thorn, bolt_color, {"amount": 12, "lifetime": 0.3, "scale": 0.16, "speed": 0.15, "gravity": Vector3(0.0, 0.4, 0.0), "turbulence": 0.7})
+	)
 	tween.tween_property(thorn, "global_position", goal, flight)
 	tween.parallel().tween_property(thorn, "rotation:y", thorn.rotation.y + TAU * 2.0, flight)
 	tween.tween_callback(func() -> void:
 		if is_instance_valid(thorn):
+			VFXKit.impact(parent, thorn.global_position, bolt_color, 1.15, {"big": true, "dust": true, "embers": true})
 			_spawn_dust_puff(thorn.global_position, Color(0.55, 0.8, 0.35, 0.8))
 			thorn.queue_free()
 		if _player != null and is_instance_valid(_player):
@@ -1462,11 +2947,15 @@ func _cast_bolt() -> void:
 	var start := global_position + Vector3(0.0, _height * 0.9, 0.0)
 	var goal := _player.global_position + Vector3(0.0, 0.95, 0.0)
 	mote.global_position = start
+	var bolt_color: Color = _theme("bolt_glow", Color(0.5, 1.0, 0.78, 1.0))
+	VFXKit.trail(mote, bolt_color, {"amount": 16, "lifetime": 0.38, "scale": 0.18, "speed": 0.2, "gravity": Vector3(0.0, 0.45, 0.0), "turbulence": 0.9, "spin": 30.0})
+	VFXKit.flash(parent, start, bolt_color, 1.0, 0.2)
 	var tween := mote.create_tween()
 	tween.tween_property(mote, "global_position", goal, 0.5).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func() -> void:
 		if mote == null or not is_instance_valid(mote):
 			return
+		VFXKit.impact(parent, mote.global_position, bolt_color, 1.1, {"big": true, "embers": true})
 		if _player != null and is_instance_valid(_player):
 			var chest := _player.global_position + Vector3(0.0, 0.95, 0.0)
 			if chest.distance_to(goal) < 1.25:
@@ -1498,9 +2987,7 @@ func _animate(delta: float, distance: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 4.5)
 		for material in _flash_materials:
-			material.emission_enabled = _flash > 0.01
-			material.emission = _flash_color
-			material.emission_energy_multiplier = _flash * 1.4
+			SurfaceKit.apply_flash(material, _flash_color, _flash if _flash > 0.01 else 0.0)
 	# A short damped shove away from the last blow, layered over the pose so it
 	# works during idle, walk and attack alike.
 	if _recoil > 0.0:
@@ -1903,3 +3390,16 @@ func _spawn_burst() -> void:
 		tween.tween_property(mote, "global_position", mote.global_position + spread + Vector3(0.0, randf_range(0.6, 1.4), 0.0), 0.55)
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.55)
 		tween.chain().tween_callback(mote.queue_free)
+	var center := global_position + Vector3(0.0, _height * 0.5, 0.0)
+	var burst_radius := clampf(_height * 0.55, 0.9, 2.4)
+	VFXKit.explosion(parent, center, color, burst_radius, {"dust_color": Color(0.4, 0.36, 0.3)})
+	VFXKit.embers(parent, center, color, {
+		"amount": 22,
+		"radius": burst_radius * 0.4,
+		"lifetime": 1.4,
+		"scale": 1.0,
+		"speed_min": 0.6,
+		"speed_max": 2.8,
+		"gravity": Vector3(0.0, 1.4, 0.0),
+		"turbulence": 1.2,
+	})

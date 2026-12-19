@@ -59,51 +59,56 @@ const ILLUSION_CLONE := preload("res://scenes/player/illusions/illusion_clone.gd
 const GRIP_PROFILES := {
 	"sword": {
 		"roll": 0.34,
-		# Canted out and slightly back so the long blade rises past the helm
-		# instead of lying across the hero's eyes at rest.
-		"carry": Vector3(0.38, 0.90, 0.18),
-		# A charging knight trails the blade up and behind the shoulder instead
-		# of running with it held upright like a candle.
-		"run": Vector3(0.40, 0.55, 0.73),
+		# The blade lies up and back over the right shoulder: a resting knight
+		# rather than a candle held in front of the eyes. Because the camera
+		# sits front-right, a blade arcing over the crown reads as crossing the
+		# face; laying it along the shoulder keeps the silhouette clear.
+		"carry": Vector3(0.30, 0.55, 0.78),
+		# A charging knight keeps the same shoulder carry, tipped a little
+		# further back so the run never looks like a fencing lunge.
+		"run": Vector3(0.34, 0.50, 0.80),
 		"attack": [
-			[0.0, Vector3(0.46, 0.86, -0.10)],
+			[0.0, Vector3(0.30, 0.55, 0.78)],
 			[0.18, Vector3(0.92, 0.32, 0.20)],
 			[0.34, Vector3(0.55, 0.18, -0.82)],
 			[0.50, Vector3(-0.86, 0.08, -0.48)],
 			[0.72, Vector3(-0.20, 0.58, -0.38)],
-			[1.0, Vector3(0.46, 0.86, -0.10)],
+			[1.0, Vector3(0.30, 0.55, 0.78)],
 		],
 	},
 	"dagger": {
 		"roll": 0.55,
-		# A low assassin guard: the knife points forward and a little down so
-		# the short blade stays clear of the legs and the ground.
-		"carry": Vector3(0.22, -0.42, -0.88),
-		"run": Vector3(0.26, -0.20, 0.94),
+		# A low assassin guard: the knife points forward and down so the short
+		# blade stays clear of the legs and the ground. Every attack key also
+		# points forward, so the blade never spins end-over-end in the fist
+		# between stabs.
+		"carry": Vector3(0.18, -0.46, -0.87),
+		"run": Vector3(0.26, -0.30, -0.92),
 		"attack": [
-			[0.0, Vector3(0.20, -0.58, 0.79)],
-			[0.12, Vector3(0.20, -0.30, 0.93)],
-			[0.24, Vector3(0.08, -0.32, -0.94)],
-			[0.40, Vector3(0.18, -0.42, 0.89)],
-			[0.58, Vector3(0.06, -0.26, -0.96)],
-			[0.76, Vector3(0.18, -0.48, 0.86)],
-			[1.0, Vector3(0.20, -0.58, 0.79)],
+			[0.0, Vector3(0.25, -0.34, -0.90)],
+			[0.12, Vector3(0.16, -0.08, -0.98)],
+			[0.24, Vector3(0.05, 0.06, -0.99)],
+			[0.40, Vector3(0.20, -0.18, -0.96)],
+			[0.58, Vector3(0.00, 0.10, -0.99)],
+			[0.76, Vector3(0.18, -0.28, -0.94)],
+			[1.0, Vector3(0.25, -0.34, -0.90)],
 		],
 	},
 	"staff": {
 		"roll": 0.0,
-		# Nearly upright and leaned out past the shoulder, so the shaft stands
-		# beside the wizard instead of crossing his face from a three-quarter
-		# view. The slight backward lean reads as weight, not a lean on air.
-		"carry": Vector3(0.10, 0.992, 0.03),
-		"run": Vector3(0.15, 0.968, 0.20),
+		# Planted just right of the centreline and held out in front of the
+		# robe, so the shaft reads instead of sinking into the cloth. The tall
+		# full-scale staff carries its crystal above the hat brim and clear of
+		# the face.
+		"carry": Vector3(0.06, 0.99, -0.12),
+		"run": Vector3(0.04, 0.98, -0.18),
 		"attack": [
-			[0.0, Vector3(0.30, 0.95, -0.06)],
+			[0.0, Vector3(0.06, 0.99, -0.12)],
 			[0.3, Vector3(0.08, 0.58, 0.81)],
 			[0.55, Vector3(0.04, 0.3, 0.95)],
 			[0.66, Vector3(0.0, 0.16, -0.99)],
 			[0.8, Vector3(0.04, 0.72, -0.69)],
-			[1.0, Vector3(0.30, 0.95, -0.06)],
+			[1.0, Vector3(0.06, 0.99, -0.12)],
 		],
 	},
 }
@@ -116,67 +121,67 @@ const GRIP_PROFILES := {
 const COMBO_GRIP_ATTACK := {
 	"sword": [
 		[
-			[0.0, Vector3(0.46, 0.86, -0.10)],
+			[0.0, Vector3(0.30, 0.55, 0.78)],
 			[0.16, Vector3(0.92, 0.32, 0.20)],
 			[0.34, Vector3(0.55, 0.18, -0.82)],
 			[0.50, Vector3(-0.86, 0.08, -0.48)],
 			[0.72, Vector3(-0.20, 0.58, -0.38)],
-			[1.0, Vector3(0.46, 0.86, -0.10)],
+			[1.0, Vector3(0.30, 0.55, 0.78)],
 		],
 		[
-			[0.0, Vector3(0.46, 0.86, -0.10)],
+			[0.0, Vector3(0.30, 0.55, 0.78)],
 			[0.16, Vector3(-0.46, -0.68, -0.56)],
 			[0.34, Vector3(0.12, 0.22, -0.96)],
 			[0.50, Vector3(0.78, 0.62, -0.14)],
 			[0.74, Vector3(0.30, 0.78, -0.28)],
-			[1.0, Vector3(0.46, 0.86, -0.10)],
+			[1.0, Vector3(0.30, 0.55, 0.78)],
 		],
 		[
-			[0.0, Vector3(0.46, 0.86, -0.10)],
+			[0.0, Vector3(0.30, 0.55, 0.78)],
 			[0.20, Vector3(0.16, 0.92, 0.36)],
 			[0.40, Vector3(0.10, 0.82, 0.56)],
 			[0.56, Vector3(0.08, -0.76, -0.64)],
 			[0.76, Vector3(0.28, -0.24, -0.93)],
-			[1.0, Vector3(0.46, 0.86, -0.10)],
+			[1.0, Vector3(0.30, 0.55, 0.78)],
 		],
 	],
 	"dagger": [
 		[
-			[0.0, Vector3(0.20, -0.58, 0.79)],
-			[0.12, Vector3(0.20, -0.30, 0.93)],
-			[0.24, Vector3(0.08, -0.32, -0.94)],
-			[0.40, Vector3(0.18, -0.42, 0.89)],
-			[0.58, Vector3(0.06, -0.26, -0.96)],
-			[0.76, Vector3(0.18, -0.48, 0.86)],
-			[1.0, Vector3(0.20, -0.58, 0.79)],
+			[0.0, Vector3(0.25, -0.34, -0.90)],
+			[0.12, Vector3(0.14, -0.06, -0.99)],
+			[0.24, Vector3(0.04, 0.08, -0.99)],
+			[0.40, Vector3(0.22, -0.16, -0.96)],
+			[0.58, Vector3(-0.02, 0.12, -0.99)],
+			[0.76, Vector3(0.18, -0.30, -0.94)],
+			[1.0, Vector3(0.25, -0.34, -0.90)],
 		],
 		[
-			[0.0, Vector3(0.20, -0.58, 0.79)],
-			[0.12, Vector3(0.55, -0.74, 0.36)],
-			[0.24, Vector3(0.28, 0.34, -0.90)],
-			[0.40, Vector3(0.40, 0.48, 0.32)],
-			[0.58, Vector3(-0.46, 0.34, -0.82)],
-			[0.78, Vector3(0.10, 0.20, 0.60)],
-			[1.0, Vector3(0.20, -0.58, 0.79)],
+			[0.0, Vector3(0.25, -0.34, -0.90)],
+			[0.12, Vector3(0.22, -0.55, -0.80)],
+			[0.24, Vector3(0.10, 0.20, -0.97)],
+			[0.40, Vector3(0.16, 0.62, -0.77)],
+			[0.58, Vector3(0.02, 0.30, -0.95)],
+			[0.78, Vector3(0.20, -0.20, -0.96)],
+			[1.0, Vector3(0.25, -0.34, -0.90)],
 		],
 		[
-			[0.0, Vector3(0.20, -0.58, 0.79)],
-			[0.12, Vector3(0.92, 0.12, 0.36)],
-			[0.24, Vector3(-0.88, 0.10, -0.44)],
-			[0.42, Vector3(-0.58, -0.48, 0.56)],
-			[0.58, Vector3(0.90, -0.10, -0.40)],
-			[0.78, Vector3(0.20, -0.40, 0.76)],
-			[1.0, Vector3(0.20, -0.58, 0.79)],
+			[0.0, Vector3(0.25, -0.34, -0.90)],
+			[0.12, Vector3(0.85, -0.10, -0.52)],
+			[0.24, Vector3(-0.78, 0.05, -0.62)],
+			[0.42, Vector3(-0.30, -0.35, -0.89)],
+			[0.58, Vector3(0.80, 0.10, -0.59)],
+			[0.78, Vector3(0.22, -0.30, -0.93)],
+			[1.0, Vector3(0.25, -0.34, -0.90)],
 		],
 		[
-			[0.0, Vector3(0.20, -0.58, 0.79)],
-			[0.12, Vector3(0.20, -0.30, 0.93)],
-			[0.24, Vector3(0.05, -0.24, -0.97)],
-			[0.40, Vector3(0.20, -0.40, 0.89)],
-			[0.58, Vector3(-0.10, -0.20, -0.97)],
-			[0.70, Vector3(0.30, -0.50, 0.80)],
-			[0.82, Vector3(0.0, -0.44, -0.90)],
-			[1.0, Vector3(0.20, -0.58, 0.79)],
+			[0.0, Vector3(0.25, -0.34, -0.90)],
+			[0.12, Vector3(0.16, -0.08, -0.98)],
+			[0.24, Vector3(0.04, 0.06, -0.99)],
+			[0.40, Vector3(0.20, -0.16, -0.96)],
+			[0.58, Vector3(-0.02, 0.10, -0.99)],
+			[0.70, Vector3(0.26, -0.24, -0.93)],
+			[0.82, Vector3(0.02, -0.10, -0.99)],
+			[1.0, Vector3(0.25, -0.34, -0.90)],
 		],
 	],
 }
@@ -188,13 +193,18 @@ const COMBO_GRIP_ATTACK := {
 const GRIP_POINTS := {
 	"sword": Vector3(0.0, 0.075, 0.0),
 	"dagger": Vector3(0.0, 0.065, 0.0),
-	# The staff is gripped low on the shaft: the butt lands beside the boot while
-	# the crystal clears the hat. The prop itself is scaled down to suit a hero
-	# this short.
-	"staff": Vector3(0.0, 0.56, 0.0),
+	# The staff is gripped at mid-shaft: the butt lands beside the boot while the
+	# taller crystal clears the hat. Full scale keeps the crystal above the face
+	# instead of planting it across the eyes.
+	"staff": Vector3(0.0, 0.50, 0.0),
 	"bow": Vector3(0.0, 0.040, 0.0),
 	"kitsune": Vector3.ZERO,
 }
+
+## Height along the staff, in the prop's own space, where the support hand
+## closes on the shaft. It sits a palm above the main grip, which puts the left
+## hand at chest height during the two-handed carry.
+const STAFF_SUPPORT_Y := 0.80
 
 ## Hand targets for the two-bone arm solver, in upper-body space (shoulder is
 ## at y = 0.39, forward is -Z). Authoring the hand rather than the shoulder
@@ -203,50 +213,58 @@ const GRIP_POINTS := {
 const ARM_TARGETS := {
 	"sword": {
 		"main": "right",
-		# Sword hand at chest height, shield hand a little lower and further
-		# forward so the board covers the torso instead of riding the cheek.
-		"idle": {"main": Vector3(0.21, 0.31, -0.26), "support": Vector3(-0.15, 0.18, -0.26)},
-		"walk": {"main": Vector3(0.22, 0.30, -0.27), "support": Vector3(-0.16, 0.19, -0.26)},
-		"run": {"main": Vector3(0.24, 0.28, 0.04), "support": Vector3(-0.18, 0.21, -0.20)},
-		"main_pole": Vector3(0.70, -1.0, 0.30),
-		"support_pole": Vector3(-0.70, -1.0, 0.30),
+		# Right fist up beside the shoulder, holding the blade in a shoulder
+		# carry. The off hand hangs at the left hip: with the shield stowed a
+		# guard fist floating in front of the chest read as holding air.
+		"idle": {"main": Vector3(0.24, 0.45, -0.08), "support": Vector3(-0.23, 0.04, -0.10)},
+		"walk": {"main": Vector3(0.24, 0.44, -0.07), "support": Vector3(-0.23, 0.05, -0.11)},
+		"run": {"main": Vector3(0.25, 0.42, -0.02), "support": Vector3(-0.24, 0.10, -0.03)},
+		"main_pole": Vector3(0.90, -0.80, 0.15),
+		"support_pole": Vector3(-0.70, -1.0, 0.15),
 	},
 	"dagger": {
 		"main": "right",
-		"idle": {"main": Vector3(0.17, 0.32, -0.21), "support": Vector3(-0.14, 0.20, -0.25)},
-		"walk": {"main": Vector3(0.18, 0.30, -0.22), "support": Vector3(-0.15, 0.20, -0.24)},
-		"run": {"main": Vector3(0.21, 0.26, 0.03), "support": Vector3(-0.17, 0.24, -0.19)},
+		# Knife low at the right ribs, blade angled forward and down. The off
+		# hand rests in a low ready at the opposite hip instead of hanging in
+		# the middle of the chest.
+		"idle": {"main": Vector3(0.215, 0.205, -0.21), "support": Vector3(-0.19, 0.17, -0.23)},
+		"walk": {"main": Vector3(0.215, 0.195, -0.22), "support": Vector3(-0.19, 0.17, -0.23)},
+		"run": {"main": Vector3(0.23, 0.23, -0.11), "support": Vector3(-0.21, 0.18, -0.19)},
 		"main_pole": Vector3(0.60, -1.0, 0.15),
 		"support_pole": Vector3(-0.60, -1.0, 0.20),
 	},
 	"staff": {
 		"main": "right",
-		# The staff arm hangs at the hip so the shaft can be carried upright
-		# without the butt end floating at chest height.
-		"idle": {"main": Vector3(0.24, 0.02, -0.10), "support": Vector3(-0.16, 0.19, -0.19)},
-		"walk": {"main": Vector3(0.25, 0.03, -0.09), "support": Vector3(-0.17, 0.20, -0.20)},
-		"run": {"main": Vector3(0.27, 0.08, 0.05), "support": Vector3(-0.18, 0.23, -0.14)},
+		# Both hands on the shaft: the right hand at the waist, the left hand
+		# higher up, solved onto the live shaft in `_animate_weapon` so it
+		# tracks the staff exactly through every gait.
+		"idle": {"main": Vector3(0.13, 0.08, -0.20), "support": Vector3(0.15, 0.38, -0.24)},
+		"walk": {"main": Vector3(0.13, 0.16, -0.19), "support": Vector3(0.15, 0.46, -0.23)},
+		"run": {"main": Vector3(0.14, 0.24, -0.14), "support": Vector3(0.16, 0.54, -0.18)},
 		"main_pole": Vector3(0.70, -1.0, 0.10),
 		"support_pole": Vector3(-0.70, -1.0, 0.25),
 	},
 	"bow": {
 		"main": "left",
-		# Bow carried low at the side; `_animate_bow` lifts it to BOW_AIM_HAND
-		# as the shot is drawn.
-		"idle": {"main": Vector3(-0.20, 0.07, -0.17), "support": Vector3(0.15, 0.06, -0.16)},
-		"walk": {"main": Vector3(-0.19, 0.09, -0.19), "support": Vector3(0.16, 0.08, -0.17)},
-		"run": {"main": Vector3(-0.17, 0.14, -0.12), "support": Vector3(0.17, 0.12, -0.10)},
-		"main_pole": Vector3(-0.70, -1.0, 0.20),
+		# Bow carried out at the left hip, canted so both limbs clear the legs
+		# and the ground; `_animate_bow` squares it up into BOW_AIM_HAND as the
+		# shot is drawn. The right hand swings freely until it finds the string.
+		"idle": {"main": Vector3(-0.415, 0.155, -0.15), "support": Vector3(0.205, 0.10, -0.15)},
+		"walk": {"main": Vector3(-0.410, 0.175, -0.16), "support": Vector3(0.21, 0.11, -0.16)},
+		"run": {"main": Vector3(-0.425, 0.20, -0.075), "support": Vector3(0.21, 0.16, -0.09)},
+		"main_pole": Vector3(-0.85, -0.75, 0.15),
 		"support_pole": Vector3(0.70, -1.0, 0.20),
 		"draw_pole": Vector3(0.85, 0.10, 0.50),
 	},
 	"kitsune": {
 		"main": "left",
-		"idle": {"main": Vector3(-0.18, 0.30, -0.24), "support": Vector3(0.19, 0.29, -0.23)},
-		"walk": {"main": Vector3(-0.19, 0.29, -0.23), "support": Vector3(0.18, 0.28, -0.22)},
-		"run": {"main": Vector3(-0.20, 0.27, -0.18), "support": Vector3(0.19, 0.26, -0.17)},
-		"main_pole": Vector3(-0.60, -1.0, 0.20),
-		"support_pole": Vector3(0.60, -1.0, 0.20),
+		# Left palm is presented beneath the floating relic; the free hand
+		# traces lazy foxfire at the other side instead of mirroring it.
+		"idle": {"main": Vector3(-0.225, 0.235, -0.285), "support": Vector3(0.205, 0.20, -0.22)},
+		"walk": {"main": Vector3(-0.23, 0.24, -0.275), "support": Vector3(0.205, 0.21, -0.22)},
+		"run": {"main": Vector3(-0.24, 0.26, -0.20), "support": Vector3(0.215, 0.23, -0.16)},
+		"main_pole": Vector3(-0.65, -1.0, 0.15),
+		"support_pole": Vector3(0.65, -1.0, 0.15),
 	},
 }
 
@@ -254,6 +272,7 @@ const ARM_TARGETS := {
 ## bow is placed by the left hand; the right hand is then solved onto the live
 ## string nock, so the fingers stay on the string through the whole draw.
 const BOW_AIM_HAND := Vector3(0.02, 0.30, -0.40)
+const BOW_SKY_HAND := Vector3(0.04, 0.52, -0.34)
 const BOW_DRAW_REST := Vector3(0.15, 0.07, -0.15)
 
 ## Authored fist paths for the melee swings, in upper-body space. The strike used
@@ -267,57 +286,57 @@ const ATTACK_HANDS := {
 		{
 			# Opener: coil high on the right, then carve across the front.
 			"main": [
-				[0.0, Vector3(0.21, 0.31, -0.26)],
+				[0.0, Vector3(0.24, 0.45, -0.08)],
 				[0.22, Vector3(0.42, 0.50, 0.03)],
 				[0.34, Vector3(0.40, 0.42, -0.24)],
 				[0.46, Vector3(0.10, 0.34, -0.35)],
 				[0.58, Vector3(-0.15, 0.28, -0.20)],
 				[0.76, Vector3(0.04, 0.32, -0.22)],
-				[1.0, Vector3(0.21, 0.31, -0.26)],
+				[1.0, Vector3(0.24, 0.45, -0.08)],
 			],
 			"support": [
-				[0.0, Vector3(-0.15, 0.18, -0.26)],
+				[0.0, Vector3(-0.23, 0.04, -0.10)],
 				[0.24, Vector3(-0.27, 0.15, 0.02)],
 				[0.52, Vector3(-0.25, 0.12, 0.08)],
 				[0.80, Vector3(-0.18, 0.16, -0.10)],
-				[1.0, Vector3(-0.15, 0.18, -0.26)],
+				[1.0, Vector3(-0.23, 0.04, -0.10)],
 			],
 		},
 		{
 			# Backhand: coil low over the lead knee, rip up through the centre.
 			"main": [
-				[0.0, Vector3(0.21, 0.31, -0.26)],
+				[0.0, Vector3(0.24, 0.45, -0.08)],
 				[0.22, Vector3(0.34, 0.18, -0.24)],
 				[0.40, Vector3(0.28, 0.26, -0.36)],
 				[0.58, Vector3(0.02, 0.50, -0.24)],
 				[0.74, Vector3(0.14, 0.56, -0.10)],
-				[1.0, Vector3(0.21, 0.31, -0.26)],
+				[1.0, Vector3(0.24, 0.45, -0.08)],
 			],
 			"support": [
-				[0.0, Vector3(-0.15, 0.18, -0.26)],
+				[0.0, Vector3(-0.23, 0.04, -0.10)],
 				[0.22, Vector3(-0.24, 0.30, 0.04)],
 				[0.50, Vector3(-0.28, 0.15, 0.08)],
 				[0.78, Vector3(-0.18, 0.20, -0.13)],
-				[1.0, Vector3(-0.15, 0.18, -0.26)],
+				[1.0, Vector3(-0.23, 0.04, -0.10)],
 			],
 		},
 		{
 			# Finisher: hoist over the crown, then cleave straight down.
 			"main": [
-				[0.0, Vector3(0.21, 0.31, -0.26)],
+				[0.0, Vector3(0.24, 0.45, -0.08)],
 				[0.20, Vector3(0.22, 0.60, 0.02)],
 				[0.40, Vector3(0.16, 0.64, 0.05)],
 				[0.58, Vector3(0.11, 0.16, -0.35)],
 				[0.76, Vector3(0.16, 0.08, -0.30)],
-				[1.0, Vector3(0.21, 0.31, -0.26)],
+				[1.0, Vector3(0.24, 0.45, -0.08)],
 			],
 			"support": [
-				[0.0, Vector3(-0.15, 0.18, -0.26)],
+				[0.0, Vector3(-0.23, 0.04, -0.10)],
 				[0.22, Vector3(-0.26, 0.22, 0.05)],
 				[0.44, Vector3(-0.28, 0.23, 0.06)],
 				[0.62, Vector3(-0.23, 0.12, 0.01)],
 				[0.82, Vector3(-0.18, 0.18, -0.12)],
-				[1.0, Vector3(-0.15, 0.18, -0.26)],
+				[1.0, Vector3(-0.23, 0.04, -0.10)],
 			],
 		},
 	],
@@ -325,80 +344,142 @@ const ATTACK_HANDS := {
 		{
 			# Reverse-grip double stab: short, fast, straight down the line.
 			"main": [
-				[0.0, Vector3(0.17, 0.32, -0.21)],
+				[0.0, Vector3(0.24, 0.20, -0.22)],
 				[0.12, Vector3(0.30, 0.26, -0.16)],
 				[0.24, Vector3(0.04, 0.32, -0.38)],
 				[0.40, Vector3(0.24, 0.28, -0.18)],
 				[0.58, Vector3(0.00, 0.34, -0.37)],
 				[0.78, Vector3(0.16, 0.30, -0.22)],
-				[1.0, Vector3(0.17, 0.32, -0.21)],
+				[1.0, Vector3(0.24, 0.20, -0.22)],
 			],
 			"support": [
-				[0.0, Vector3(-0.14, 0.20, -0.25)],
+				[0.0, Vector3(-0.20, 0.09, -0.22)],
 				[0.24, Vector3(-0.24, 0.24, -0.26)],
 				[0.58, Vector3(-0.23, 0.20, -0.24)],
 				[0.82, Vector3(-0.18, 0.22, -0.22)],
-				[1.0, Vector3(-0.14, 0.20, -0.25)],
+				[1.0, Vector3(-0.20, 0.09, -0.22)],
 			],
 		},
 		{
 			# Rising slash: plunge low, then rip upward across the face.
 			"main": [
-				[0.0, Vector3(0.17, 0.32, -0.21)],
+				[0.0, Vector3(0.24, 0.20, -0.22)],
 				[0.14, Vector3(0.24, 0.10, -0.22)],
 				[0.26, Vector3(0.12, 0.16, -0.36)],
 				[0.42, Vector3(0.10, 0.38, -0.30)],
 				[0.60, Vector3(0.06, 0.56, -0.16)],
 				[0.80, Vector3(0.16, 0.40, -0.14)],
-				[1.0, Vector3(0.17, 0.32, -0.21)],
+				[1.0, Vector3(0.24, 0.20, -0.22)],
 			],
 			"support": [
-				[0.0, Vector3(-0.14, 0.20, -0.25)],
+				[0.0, Vector3(-0.20, 0.09, -0.22)],
 				[0.16, Vector3(-0.21, 0.10, -0.17)],
 				[0.34, Vector3(-0.28, 0.07, 0.01)],
 				[0.62, Vector3(-0.26, 0.26, -0.06)],
 				[0.84, Vector3(-0.18, 0.22, -0.20)],
-				[1.0, Vector3(-0.14, 0.20, -0.25)],
+				[1.0, Vector3(-0.20, 0.09, -0.22)],
 			],
 		},
 		{
 			# Wide backhand: whip the blade across, hips leading the turn.
 			"main": [
-				[0.0, Vector3(0.17, 0.32, -0.21)],
+				[0.0, Vector3(0.24, 0.20, -0.22)],
 				[0.12, Vector3(0.36, 0.30, -0.10)],
 				[0.24, Vector3(0.30, 0.34, -0.32)],
 				[0.42, Vector3(-0.14, 0.30, -0.27)],
 				[0.58, Vector3(0.32, 0.32, -0.16)],
 				[0.80, Vector3(0.16, 0.30, -0.22)],
-				[1.0, Vector3(0.17, 0.32, -0.21)],
+				[1.0, Vector3(0.24, 0.20, -0.22)],
 			],
 			"support": [
-				[0.0, Vector3(-0.14, 0.20, -0.25)],
+				[0.0, Vector3(-0.20, 0.09, -0.22)],
 				[0.12, Vector3(-0.12, 0.26, -0.30)],
 				[0.42, Vector3(-0.21, 0.22, -0.24)],
 				[0.60, Vector3(-0.12, 0.30, -0.26)],
 				[0.82, Vector3(-0.18, 0.24, -0.14)],
-				[1.0, Vector3(-0.14, 0.20, -0.25)],
+				[1.0, Vector3(-0.20, 0.09, -0.22)],
 			],
 		},
 		{
 			# Flurry: three tight stabs while the off hand stays in guard.
 			"main": [
-				[0.0, Vector3(0.17, 0.32, -0.21)],
+				[0.0, Vector3(0.24, 0.20, -0.22)],
 				[0.12, Vector3(0.26, 0.26, -0.14)],
 				[0.24, Vector3(0.04, 0.32, -0.38)],
 				[0.40, Vector3(0.24, 0.26, -0.16)],
 				[0.58, Vector3(0.00, 0.34, -0.38)],
 				[0.70, Vector3(0.22, 0.28, -0.18)],
 				[0.82, Vector3(0.06, 0.32, -0.36)],
-				[1.0, Vector3(0.17, 0.32, -0.21)],
+				[1.0, Vector3(0.24, 0.20, -0.22)],
 			],
 			"support": [
-				[0.0, Vector3(-0.14, 0.20, -0.25)],
+				[0.0, Vector3(-0.20, 0.09, -0.22)],
 				[0.16, Vector3(-0.20, 0.26, -0.30)],
 				[0.44, Vector3(-0.22, 0.22, -0.27)],
 				[0.72, Vector3(-0.20, 0.26, -0.29)],
-				[1.0, Vector3(-0.14, 0.20, -0.25)],
+				[1.0, Vector3(-0.20, 0.09, -0.22)],
+			],
+		},
+	],
+	"kitsune": [
+		{
+			# Opener: the relic hand draws a clawing arc across the front while
+			# the free hand traces a lazy counter-sigil.
+			"main": [
+				[0.0, Vector3(-0.225, 0.235, -0.285)],
+				[0.22, Vector3(-0.29, 0.28, -0.17)],
+				[0.36, Vector3(-0.10, 0.32, -0.35)],
+				[0.56, Vector3(0.02, 0.29, -0.36)],
+				[0.78, Vector3(-0.12, 0.26, -0.29)],
+				[1.0, Vector3(-0.225, 0.235, -0.285)],
+			],
+			"support": [
+				[0.0, Vector3(0.205, 0.20, -0.22)],
+				[0.26, Vector3(0.27, 0.28, -0.21)],
+				[0.50, Vector3(0.16, 0.32, -0.32)],
+				[0.76, Vector3(0.20, 0.24, -0.23)],
+				[1.0, Vector3(0.205, 0.20, -0.22)],
+			],
+		},
+		{
+			# Sweeping foxfire: both hands rake from one side of the body to the
+			# other as the spirit bolt curls out wide.
+			"main": [
+				[0.0, Vector3(-0.225, 0.235, -0.285)],
+				[0.18, Vector3(-0.34, 0.29, -0.19)],
+				[0.36, Vector3(-0.18, 0.32, -0.34)],
+				[0.50, Vector3(0.01, 0.31, -0.38)],
+				[0.66, Vector3(0.15, 0.28, -0.33)],
+				[0.84, Vector3(-0.06, 0.25, -0.28)],
+				[1.0, Vector3(-0.225, 0.235, -0.285)],
+			],
+			"support": [
+				[0.0, Vector3(0.205, 0.20, -0.22)],
+				[0.22, Vector3(0.32, 0.26, -0.24)],
+				[0.44, Vector3(0.19, 0.30, -0.33)],
+				[0.60, Vector3(0.04, 0.29, -0.35)],
+				[0.78, Vector3(0.16, 0.25, -0.23)],
+				[1.0, Vector3(0.205, 0.20, -0.22)],
+			],
+		},
+		{
+			# Finisher: the fox leaps into the cast, both palms thrust forward
+			# and then sweep down as the foxfire ring bursts.
+			"main": [
+				[0.0, Vector3(-0.225, 0.235, -0.285)],
+				[0.16, Vector3(-0.30, 0.35, -0.14)],
+				[0.34, Vector3(-0.10, 0.33, -0.35)],
+				[0.58, Vector3(-0.04, 0.30, -0.38)],
+				[0.80, Vector3(-0.18, 0.20, -0.29)],
+				[1.0, Vector3(-0.225, 0.235, -0.285)],
+			],
+			"support": [
+				[0.0, Vector3(0.205, 0.20, -0.22)],
+				[0.16, Vector3(0.29, 0.34, -0.12)],
+				[0.34, Vector3(0.12, 0.32, -0.33)],
+				[0.58, Vector3(0.08, 0.29, -0.36)],
+				[0.80, Vector3(0.18, 0.21, -0.25)],
+				[1.0, Vector3(0.205, 0.20, -0.22)],
 			],
 		},
 	],
@@ -451,21 +532,21 @@ const CARRY_PROFILES := {
 		"main": "right",
 		"idle": {
 			"arm": Vector3(0.30, 0.0, 0.30), "elbow": 1.00,
-			"support": Vector3(-0.05, 0.0, -0.18), "support_elbow": 0.34,
+			"support": Vector3(-0.03, 0.0, -0.08), "support_elbow": 0.30,
 			"weapon_pos": Vector3(0.02, -0.06, -0.05), "weapon_rot": Vector3(-0.55, 0.25, -0.12),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.0, "support_swing": 0.10,
 		},
 		"walk": {
 			"arm": Vector3(0.16, 0.0, 0.32), "elbow": 0.78,
-			"support": Vector3(-0.08, 0.0, -0.20), "support_elbow": 0.38,
+			"support": Vector3(-0.04, 0.0, -0.09), "support_elbow": 0.32,
 			"weapon_pos": Vector3(0.02, -0.05, -0.05), "weapon_rot": Vector3(-0.72, 0.30, -0.16),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.16, "support_swing": 0.38,
 		},
 		"run": {
 			"arm": Vector3(-0.55, 0.0, 0.28), "elbow": 1.05,
-			"support": Vector3(-0.42, 0.0, -0.24), "support_elbow": 0.95,
+			"support": Vector3(-0.08, 0.0, 0.02), "support_elbow": 0.40,
 			"weapon_pos": Vector3(0.02, -0.04, -0.03), "weapon_rot": Vector3(-0.25, 0.18, 0.40),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.22, "support_swing": 0.55,
@@ -474,26 +555,28 @@ const CARRY_PROFILES := {
 	"bow": {
 		"main": "left",
 		"idle": {
-			# Bow arm relaxed at the side, drawing hand resting by the quiver.
+			# Bow held out at the left hip, tilted outward and forward so the
+			# lower limb clears leg and ground; the draw hand rests ready.
 			"arm": Vector3(0.26, 0.0, -0.34), "elbow": 0.66,
 			"support": Vector3(-0.24, 0.0, 0.12), "support_elbow": 0.58,
 			"weapon_pos": Vector3(0.0, -0.02, -0.06), "weapon_rot": Vector3.ZERO,
-			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.22, "pitch": 0.05,
+			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.10, "pitch": 0.08, "yaw": 0.12,
 			"swing": 0.0, "support_swing": 0.06,
 		},
 		"walk": {
-			# Stalking hunter: bow stays low and level, off-hand hovers near fletching.
+			# Stalking hunter: the bow leans a little further out as it bobs.
 			"arm": Vector3(0.10, 0.0, -0.38), "elbow": 0.54,
 			"support": Vector3(-0.20, 0.0, 0.18), "support_elbow": 0.70,
 			"weapon_pos": Vector3(0.0, -0.01, -0.07), "weapon_rot": Vector3.ZERO,
-			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.30, "pitch": 0.08,
+			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.16, "pitch": 0.10, "yaw": 0.14,
 			"swing": 0.06, "support_swing": 0.22,
 		},
 		"run": {
+			# Sprint: bow kicks back and cants wider while the arms pump.
 			"arm": Vector3(-0.34, 0.0, -0.40), "elbow": 0.80,
 			"support": Vector3(-0.36, 0.0, 0.24), "support_elbow": 0.92,
 			"weapon_pos": Vector3(0.0, 0.03, -0.05), "weapon_rot": Vector3.ZERO,
-			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.40, "pitch": 0.12,
+			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.38, "pitch": 0.16, "yaw": 0.06,
 			"swing": 0.08, "support_swing": 0.28,
 		},
 	},
@@ -501,14 +584,14 @@ const CARRY_PROFILES := {
 		"main": "right",
 		"idle": {
 			"arm": Vector3(0.22, 0.0, 0.14), "elbow": 0.55,
-			"support": Vector3(0.08, 0.0, -0.22), "support_elbow": 0.58,
+			"support": Vector3(0.02, 0.0, -0.08), "support_elbow": 0.28,
 			"weapon_pos": Vector3(0.0, -0.05, -0.03), "weapon_rot": Vector3(-0.12, 0.0, -0.10),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.0, "support_swing": 0.12,
 		},
 		"walk": {
 			"arm": Vector3(0.02, 0.0, 0.18), "elbow": 0.36,
-			"support": Vector3(0.24, 0.0, -0.24), "support_elbow": 0.66,
+			"support": Vector3(0.04, 0.0, -0.09), "support_elbow": 0.30,
 			"weapon_pos": Vector3(0.0, -0.04, -0.04), "weapon_rot": Vector3(-0.30, 0.05, -0.16),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.10, "support_swing": 0.28,
@@ -516,7 +599,7 @@ const CARRY_PROFILES := {
 		"run": {
 			# Robes flowing: staff arm trails behind, free hand leads the stride.
 			"arm": Vector3(-0.78, 0.0, 0.26), "elbow": 0.52,
-			"support": Vector3(0.54, 0.0, -0.32), "support_elbow": 0.80,
+			"support": Vector3(0.02, 0.0, -0.02), "support_elbow": 0.36,
 			"weapon_pos": Vector3(0.0, -0.05, -0.02), "weapon_rot": Vector3(-0.52, 0.12, 0.30),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.14, "support_swing": 0.40,
@@ -525,23 +608,23 @@ const CARRY_PROFILES := {
 	"dagger": {
 		"main": "right",
 		"idle": {
-			# Reverse-grip knife tucked close, free hand poised in a guard.
+			# Reverse-grip knife tucked at the ribs, free hand low in a guard.
 			"arm": Vector3(0.18, 0.0, 0.18), "elbow": 1.36,
-			"support": Vector3(-0.16, 0.0, -0.18), "support_elbow": 0.92,
+			"support": Vector3(-0.06, 0.0, -0.06), "support_elbow": 0.30,
 			"weapon_pos": Vector3(0.0, -0.05, -0.04), "weapon_rot": Vector3(-0.95, 0.20, 0.25),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.0, "support_swing": 0.08,
 		},
 		"walk": {
 			"arm": Vector3(0.10, 0.0, 0.20), "elbow": 1.24,
-			"support": Vector3(-0.12, 0.0, -0.22), "support_elbow": 1.05,
+			"support": Vector3(-0.07, 0.0, -0.08), "support_elbow": 0.32,
 			"weapon_pos": Vector3(0.0, -0.05, -0.04), "weapon_rot": Vector3(-0.82, 0.22, 0.38),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.14, "support_swing": 0.30,
 		},
 		"run": {
 			"arm": Vector3(-0.62, 0.0, 0.18), "elbow": 0.66,
-			"support": Vector3(-0.45, 0.0, -0.24), "support_elbow": 0.86,
+			"support": Vector3(-0.14, 0.0, 0.04), "support_elbow": 0.45,
 			"weapon_pos": Vector3(0.0, -0.06, -0.02), "weapon_rot": Vector3(-0.35, 0.15, 0.72),
 			"offset": Vector3.ZERO, "scale": 1.0, "energy": 0.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.20, "support_swing": 0.48,
@@ -553,21 +636,21 @@ const CARRY_PROFILES := {
 			"arm": Vector3(0.36, 0.0, -0.24), "elbow": 0.92,
 			"support": Vector3(-0.12, 0.0, 0.18), "support_elbow": 0.52,
 			"weapon_pos": Vector3.ZERO, "weapon_rot": Vector3.ZERO,
-			"offset": Vector3(0.0, 0.16, 0.0), "scale": 0.90, "energy": 1.0, "cant": 0.0, "pitch": 0.0,
+			"offset": Vector3(0.0, 0.015, 0.0), "scale": 0.90, "energy": 1.0, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.0, "support_swing": 0.06,
 		},
 		"walk": {
 			"arm": Vector3(0.26, 0.0, -0.28), "elbow": 0.78,
 			"support": Vector3(-0.10, 0.0, 0.20), "support_elbow": 0.56,
 			"weapon_pos": Vector3.ZERO, "weapon_rot": Vector3.ZERO,
-			"offset": Vector3(0.0, 0.14, 0.05), "scale": 0.92, "energy": 1.08, "cant": 0.0, "pitch": 0.0,
+			"offset": Vector3(0.0, 0.015, 0.06), "scale": 0.92, "energy": 1.08, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.06, "support_swing": 0.24,
 		},
 		"run": {
 			"arm": Vector3(-0.40, 0.0, -0.28), "elbow": 0.60,
 			"support": Vector3(-0.36, 0.0, 0.20), "support_elbow": 0.74,
 			"weapon_pos": Vector3.ZERO, "weapon_rot": Vector3.ZERO,
-			"offset": Vector3(0.0, 0.10, 0.24), "scale": 1.0, "energy": 1.32, "cant": 0.0, "pitch": 0.0,
+			"offset": Vector3(0.0, 0.035, 0.18), "scale": 1.0, "energy": 1.32, "cant": 0.0, "pitch": 0.0,
 			"swing": 0.08, "support_swing": 0.30,
 		},
 	},
@@ -825,6 +908,13 @@ const DASH_SPEED := 11.5
 const GUARD_DURATION := 2.2
 ## A small vertical lift for the brief airborne beat of a sprint.
 const RUN_FLIGHT_HEIGHT := 0.10
+## How long a click may wait for the current swing/cooldown to clear. This is
+## generous enough to bridge every class's recovery gap, so rapid presses chain
+## instead of being silently swallowed.
+const ATTACK_BUFFER_TIME := 0.50
+## Attacks may be cancelled into a dodge once the strike beat has passed. The
+## exact point is per-class so the finisher never gets robbed of its impact.
+const DODGE_CANCEL_POINT := 0.62
 
 @onready var _body: Node3D = $Visual/Body
 @onready var _upper_body: Node3D = $Visual/Body/UpperBody
@@ -855,6 +945,7 @@ const RUN_FLIGHT_HEIGHT := 0.10
 @onready var _torch_rig: Node3D = $Visual/Body/UpperBody/TorchRig
 @onready var _torch_light: OmniLight3D = $Visual/Body/UpperBody/TorchRig/TorchLight
 @onready var _blade_trail: BladeTrail = $BladeTrail
+@onready var _hero_look: Node3D = $HeroLook
 @onready var _bow_string: Node3D = $Visual/Body/UpperBody/LeftShoulder/Elbow/Hand/Mount/Bow/String
 @onready var _bow_arrow: Node3D = $Visual/Body/UpperBody/LeftShoulder/Elbow/Hand/Mount/Bow/Arrow
 @onready var _staff_light: OmniLight3D = $Visual/Body/UpperBody/RightShoulder/Elbow/Hand/Mount/Staff/SpiritLight
@@ -863,6 +954,12 @@ const RUN_FLIGHT_HEIGHT := 0.10
 var equipped_weapon := "sword"
 var equipped_offhand := "shield"
 var movement_locked := false
+
+## The off-hand is a stat carrier rather than a held prop: shields, tomes and
+## lanterns remain equipped and keep their bonuses, but the physical prop is
+## hidden so it can never clip the cleaned-up arm/weapon posing. Flip this to
+## true if a future build wants to show the gear again.
+var show_offhand := false
 
 ## Permanent forge upgrades bought from Bran. They are deliberately tiny, flat
 ## bonuses so the starter weapons still feel like the starter weapons.
@@ -886,6 +983,11 @@ var _last_step_index := 0
 var _was_grounded := true
 var _move_blend := 0.0
 var _idle_time := 0.0
+## Landing absorb peak (0..1), decays back to zero as the knees straighten.
+var _land_squash := 0.0
+## Smoothed yaw rate used to tip the whole body into a running turn.
+var _bank := 0.0
+var _last_yaw := 0.0
 
 var _weapon_rest := {}
 var _offhand_nodes := {}
@@ -896,6 +998,9 @@ var _bow_string_rest_position := Vector3.ZERO
 var _bow_string_rest_scale := Vector3.ONE
 var _staff_crystal_rest_scale := Vector3.ONE
 var _carry_blend := 1.0
+var _kitsune_anchor := Vector3.ZERO
+var _kitsune_anchor_ready := false
+var _kitsune_scale := 0.9
 
 var _cape_root: Node3D
 var _cape_upper: Node3D
@@ -914,10 +1019,16 @@ var _hit_stop := 0.0
 var _event_flags := {}
 var _combo_index := 0
 var _combo_window := 0.0
+## A press made a moment too early is remembered rather than dropped. Feels
+## immensely better than making the player learn each class's exact cooldown.
+var _attack_buffer := 0.0
 var _dodge_time := 0.0
 var _dodge_duration := 0.0
 var _dodge_cooldown := 0.0
 var _dodge_invuln := 0.0
+## A Q press made during the committed part of a swing waits for the cancel
+## window instead of being lost.
+var _dodge_buffer := 0.0
 var _dodge_direction := Vector3.ZERO
 var _dodge_kind := ""
 var _wisp_remaining := 0
@@ -933,6 +1044,8 @@ var _dash_direction := Vector3.ZERO
 var _guard_time := 0.0
 var _wisp_power := 12.0
 var _wisp_gap := 0.09
+var _ult_sword: Node3D
+var _ult_sword_tween: Tween
 
 ## Spirit Orbs outlive the short cast that summons them, so they keep their own
 ## little orbit rig and fire on a timer.
@@ -979,6 +1092,7 @@ func _ready() -> void:
 	_foot_drop = absf(foot_mesh.position.y) + foot_mesh.get_aabb().size.y * 0.5
 	_spawn_position = global_position
 	_spawn_rotation = rotation.y
+	_last_yaw = rotation.y
 	_combat_nodes = {
 		"sword": _sword,
 		"dagger": _dagger,
@@ -1013,6 +1127,9 @@ func _ready() -> void:
 		_bow_string_rest_scale = _bow_string.scale
 	if _staff_crystal != null:
 		_staff_crystal_rest_scale = _staff_crystal.scale
+	var kitsune_rest: Dictionary = _weapon_rest.get("kitsune", {})
+	var kitsune_scale: Vector3 = kitsune_rest.get("scale", Vector3.ONE * 0.9)
+	_kitsune_scale = kitsune_scale.x
 	_resolve_cape()
 	_apply_weapon_visibility()
 	update_trail_tip()
@@ -1040,6 +1157,16 @@ func _physics_process(delta: float) -> void:
 		_combo_window = maxf(0.0, _combo_window - delta)
 		if _combo_window <= 0.0:
 			_combo_index = 0
+	if _attack_buffer > 0.0:
+		_attack_buffer = maxf(0.0, _attack_buffer - delta)
+		# Replay the queued press the frame the hero is free again.
+		if not movement_locked and not _skill_active and _dodge_time <= 0.0:
+			_start_attack()
+	if _dodge_buffer > 0.0:
+		_dodge_buffer = maxf(0.0, _dodge_buffer - delta)
+		if not movement_locked and not _skill_active and _dodge_time <= 0.0 \
+				and _dodge_cooldown <= 0.0 and (not _attack_active or _can_cancel_attack()):
+			_start_dodge()
 	_update_dodge(delta)
 	_update_buffs(delta)
 	_update_attack(delta)
@@ -1091,7 +1218,10 @@ func _physics_process(delta: float) -> void:
 	# with real speed, so walking down a slope never puffs dust.
 	var grounded := is_on_floor()
 	if grounded and not _was_grounded and fall_speed > 2.2:
-		_spawn_landing_dust(clampf(fall_speed / 14.0, 0.3, 1.0))
+		var drop := clampf(fall_speed / 16.0, 0.35, 1.0)
+		_spawn_landing_dust(drop)
+		# A visible knee dip so a drop from a ledge or a gate feels weighted.
+		_land_squash = maxf(_land_squash, drop)
 	_was_grounded = grounded
 
 	if allow_fall_rescue and global_position.y < -5.0:
@@ -1205,7 +1335,7 @@ func equip_offhand(offhand_id: String) -> bool:
 	_offhand_carry_blend = minf(_offhand_carry_blend, 0.30)
 	_apply_offhand_visibility()
 	var drawn := _offhand_nodes.get(offhand_id) as Node3D
-	if drawn != null:
+	if drawn != null and show_offhand:
 		var rest: Dictionary = _offhand_rest.get(offhand_id, {})
 		_pop_in(drawn, rest.get("scale", drawn.scale))
 	offhand_changed.emit(equipped_offhand)
@@ -1270,7 +1400,7 @@ const BUFF_AURA_COLORS := {
 	"mend": Color(1.0, 0.75, 0.85),
 }
 
-func apply_buff(kind: String, amount: float, duration: float, label := "") -> void:
+func apply_buff(kind: String, amount: float, duration: float, label := "", silent := false) -> void:
 	match kind:
 		"power":
 			_buff_power += amount
@@ -1283,10 +1413,11 @@ func apply_buff(kind: String, amount: float, duration: float, label := "") -> vo
 		_:
 			return
 	_buff_expiry[kind] = maxf(float(_buff_expiry.get(kind, 0.0)), duration)
-	var hud := get_tree().get_first_node_in_group("hud")
-	if hud != null and hud.has_method("show_toast"):
-		var source := str(label) if not str(label).is_empty() else "Rune of %s" % kind.capitalize()
-		hud.call("show_toast", "%s surges through you!" % source, 2.6)
+	if not silent:
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud != null and hud.has_method("show_toast"):
+			var source := str(label) if not str(label).is_empty() else "Rune of %s" % kind.capitalize()
+			hud.call("show_toast", "%s surges through you!" % source, 2.6)
 	_light_buff_aura(kind)
 
 func _update_buffs(delta: float) -> void:
@@ -1403,10 +1534,19 @@ func perform_skill(skill_id: String) -> bool:
 		"guard":
 			_guard_time = GUARD_DURATION
 			_spawn_ward_ring(_skill_color(Color(0.7, 0.8, 0.95, 1.0)), GUARD_DURATION)
-	# Every invoker talent opens a rune circle under the caster, so casting a
-	# spell reads even before the projectile or shockwave leaves the staff.
+	# Every talent opens a rune circle under the caster, so casting a spell
+	# reads even before the projectile or shockwave leaves the hand. Invokers
+	# get a larger circle; ultimates get a grand one that outlives the cast.
+	var ultimate := bool(data.get("ultimate", false)) or str(data.get("pose", "")) == "ultimate"
+	var is_dash := effect == "dash" or effect == "dash_strike" or effect == "fox_dash" or effect == "shadow_dash"
+	var cast_color := _skill_color(Color(0.55, 0.95, 0.88, 1.0))
 	if equipped_weapon == "staff":
-		_spawn_cast_rune(_skill_color(Color(0.55, 0.95, 0.88, 1.0)), 1.45, _skill_duration + 0.45)
+		var staff_radius := 1.75 if ultimate else 1.45
+		_spawn_cast_rune(cast_color, staff_radius, _skill_duration + (0.60 if ultimate else 0.45))
+	elif ultimate:
+		_spawn_cast_rune(cast_color, 1.75, _skill_duration + 0.45)
+	elif not is_dash:
+		_spawn_cast_rune(cast_color, 1.05, _skill_duration + 0.30)
 	skill_started.emit(skill_id)
 	return true
 
@@ -1435,6 +1575,7 @@ func _finish_skill() -> void:
 	_skill_time = 0.0
 	_skill_data = {}
 	_wisp_remaining = 0
+	_clear_ult_sword()
 	skill_finished.emit(finished)
 
 ## Cast data from `SkillLibrary` decides *when* a talent lands, so a three-hit
@@ -1444,6 +1585,9 @@ func _trigger_skill_event(t: float) -> void:
 	if _skill_data.is_empty():
 		return
 	var effect := str(_skill_data.get("effect", ""))
+	if effect.begins_with("ult_"):
+		_trigger_ultimate(effect, t)
+		return
 	match effect:
 		"strike":
 			var hits := maxi(1, int(_skill_data.get("hits", 1)))
@@ -1463,6 +1607,8 @@ func _trigger_skill_event(t: float) -> void:
 				var damage := float(_skill_data.get("damage", 40.0))
 				_melee_strike(radius, damage, -0.25)
 				_spawn_shockwave(Color(0.62, 0.9, 0.98, 0.92), radius, 0.62)
+				_spawn_ground_rays(global_position, radius, Color(0.62, 0.9, 0.98), 8, 0.26, 0.5, 0.6)
+				_spawn_light_pillar(global_position, 0.7, 5.0, Color(0.68, 0.92, 1.0), 0.45, 0.0, 0.6)
 		"projectile":
 			if t >= float(_skill_data.get("release_time", 0.55)) and _once("skill_shot"):
 				_fire_projectile("arrow", float(_skill_data.get("damage", 30.0)))
@@ -1507,6 +1653,7 @@ func _trigger_skill_event(t: float) -> void:
 		"wave":
 			if t >= float(_skill_data.get("release_time", 0.30)) and _once("skill_wave_shot"):
 				_fire_projectile("wave", float(_skill_data.get("damage", 38.0)))
+				_spawn_arc_slash(_skill_color(), 1.5, 0.30, 360.0)
 		"line":
 			# Earth Splitter: a committed furrow straight ahead.
 			var hit_time := float(_skill_data.get("hit_time", 0.52))
@@ -1563,6 +1710,7 @@ func _trigger_skill_event(t: float) -> void:
 				var radius := float(_skill_data.get("radius", 2.8))
 				var delay := float(_skill_data.get("delay", 0.38))
 				_spawn_ground_mark(point, radius, delay + 0.15)
+				_spawn_cast_rune_at(point, rotation.y, Color(0.8, 0.88, 1.0, 1.0), 0.95, delay + 0.22)
 				get_tree().create_timer(delay).timeout.connect(func() -> void:
 					if is_inside_tree():
 						_lightning_strike(point, damage, radius)
@@ -1573,6 +1721,7 @@ func _trigger_skill_event(t: float) -> void:
 				var radius := float(_skill_data.get("radius", 3.6))
 				_melee_strike(radius, float(_skill_data.get("damage", 40.0)), -1.0)
 				_spawn_shockwave(Color(0.72, 0.5, 0.98, 0.9), radius, 0.6)
+				_spawn_arc_slash(Color(0.76, 0.56, 1.0, 0.9), 1.8, 0.36, 360.0)
 		"fan":
 			if t >= float(_skill_data.get("release_time", 0.28)) and _once("skill_fan"):
 				var count := maxi(1, int(_skill_data.get("count", 5)))
@@ -1581,6 +1730,7 @@ func _trigger_skill_event(t: float) -> void:
 				for i in count:
 					var fan := (float(i) - float(count - 1) * 0.5) * spread
 					_fire_projectile("dagger", damage, _aim_direction().rotated(Vector3.UP, fan), {}, Color(0.85, 0.88, 0.95, 1.0))
+				_spawn_arc_slash(Color(0.88, 0.90, 0.98, 0.9), 1.25, 0.24, 90.0)
 		"poison":
 			var hit_time := float(_skill_data.get("hit_time", 0.24))
 			if t >= hit_time and _once("skill_poison_hit"):
@@ -1637,18 +1787,18 @@ func _apply_weapon_visibility() -> void:
 	_apply_offhand_visibility()
 
 func _apply_offhand_visibility() -> void:
-	var show_offhand := offhand_in_use()
+	var visible_offhand := show_offhand and offhand_in_use()
 	for id in _offhand_nodes:
 		var node := _offhand_nodes[id] as Node3D
-		node.visible = show_offhand and id == equipped_offhand
+		node.visible = visible_offhand and id == equipped_offhand
 	if _offhand_lantern != null:
 		var lamp := _offhand_lantern.get_node_or_null("FireLight") as OmniLight3D
 		if lamp != null:
-			lamp.visible = show_offhand and equipped_offhand == "lantern"
+			lamp.visible = visible_offhand and equipped_offhand == "lantern"
 	if _offhand_charm != null:
 		var glow := _offhand_charm.get_node_or_null("CharmGlow") as OmniLight3D
 		if glow != null:
-			glow.visible = show_offhand and equipped_offhand == "charm"
+			glow.visible = visible_offhand and equipped_offhand == "charm"
 
 func update_trail_tip() -> void:
 	var node := _combat_nodes.get(equipped_weapon) as Node3D
@@ -1679,10 +1829,25 @@ func can_attack() -> bool:
 ## Each profile owns its distance, duration, i-frames and recovery so the same
 ## key produces a genuinely different defensive tool.
 func dodge() -> bool:
-	if _attack_active or _skill_active or movement_locked:
+	if _start_dodge():
+		return true
+	# Pressing Q during the committed part of a swing is remembered; it fires
+	# the moment the attack reaches its cancel window.
+	if _attack_active and not _skill_active and not movement_locked:
+		_dodge_buffer = ATTACK_BUFFER_TIME
+		return true
+	return false
+
+func _start_dodge() -> bool:
+	if _skill_active or movement_locked:
+		return false
+	if _attack_active and not _can_cancel_attack():
 		return false
 	if _dodge_time > 0.0 or _dodge_cooldown > 0.0:
 		return false
+	if _attack_active:
+		_cancel_attack()
+	_dodge_buffer = 0.0
 	var style := class_style()
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := _camera_relative_direction(input)
@@ -1708,6 +1873,19 @@ func dodge() -> bool:
 	return true
 
 func attack() -> bool:
+	if _start_attack():
+		return true
+	# Not quite ready: remember the press for a beat so it fires the instant the
+	# swing/cooldown clears. A locked hero (cutscene, skill) must not queue, but
+	# a press during a dodge is welcome to wait for the recovery.
+	if movement_locked or _skill_active:
+		return false
+	_attack_buffer = ATTACK_BUFFER_TIME
+	return true
+
+## Begins a swing if the hero is free to act. Split out from `attack()` so the
+## buffered press can replay the exact same start path without recursion.
+func _start_attack() -> bool:
 	if not can_attack():
 		return false
 	var data := get_weapon_data()
@@ -1723,6 +1901,7 @@ func attack() -> bool:
 	else:
 		_combo_index = 0
 
+	_attack_buffer = 0.0
 	_attack_active = true
 	_attack_time = 0.0
 	_attack_duration = float(data["anim_duration"])
@@ -1742,6 +1921,25 @@ func attack() -> bool:
 		_spawn_cast_rune(Color(0.55, 0.95, 0.88, 1.0), 1.15, _attack_duration + 0.3)
 	attack_started.emit(equipped_weapon)
 	return true
+
+## A swing may be cancelled into a class evade once its strike beat has landed,
+## so a committed attack never traps the player in recovery. The cancel point is
+## late enough that the hit, trail and pose have all read.
+func _can_cancel_attack() -> bool:
+	if not _attack_active:
+		return true
+	return _attack_time >= _attack_duration * DODGE_CANCEL_POINT
+
+## Ends a swing early for a dodge. The hit events already fired are kept; only
+## the unused recovery tail is discarded.
+func _cancel_attack() -> void:
+	_attack_active = false
+	_attack_time = 0.0
+	_hit_stop = 0.0
+	_wisp_remaining = 0
+	_attack_buffer = 0.0
+	_blade_trail.end_trail()
+	attack_finished.emit(equipped_weapon)
 
 func _update_attack(delta: float) -> void:
 	if not _attack_active:
@@ -1778,7 +1976,7 @@ func _trigger_attack_event(t: float) -> void:
 				var min_dot := 0.34 if finisher else (0.18 if _combo_index == 1 else 0.12)
 				_melee_strike(reach, damage, min_dot)
 				# A visible crescent at the impact beat sells the sword's arc.
-				_spawn_arc_slash(Color(1.0, 0.94, 0.76, 0.85), reach * 0.82, 0.26, 150.0 if finisher else 110.0)
+				_spawn_arc_slash(Color(1.0, 0.80, 0.42, 0.85), reach * 0.82, 0.26, 150.0 if finisher else 110.0)
 				if finisher:
 					_spawn_shockwave(Color(1.0, 0.84, 0.46, 0.9), 3.0, 0.5)
 					_spawn_ward_ring(Color(1.0, 0.9, 0.62, 0.85), 0.42)
@@ -1936,33 +2134,72 @@ func _line_strike(length: float, width: float, damage: float) -> void:
 	if struck:
 		_spawn_impact_sparks(spark_at, Color(0.95, 0.66, 0.3))
 
-## The visual half of Earth Splitter: a torn earthen seam that flares and fades.
+## The visual half of Earth Splitter: a jagged, glowing seam torn through the
+## ground rather than a single plank. Short offset slabs and hot cracks tile the
+## length, tapering at both ends.
 func _spawn_furrow(length: float, width: float) -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
-	var seam := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(width * 0.8, 0.1, length)
-	seam.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.45, 0.33, 0.2, 0.9)
-	material.emission_enabled = true
-	material.emission = Color(0.95, 0.6, 0.25)
-	material.emission_energy_multiplier = 0.9
-	seam.material_override = material
-	seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(seam)
 	var forward := _aim_direction()
 	var center := global_position + forward * (length * 0.5)
-	center.y = 0.06
-	seam.global_position = center
-	seam.look_at(center + forward, Vector3.UP)
-	var tween := seam.create_tween()
+	center.y = 0.05
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = center
+	root.look_at(center + forward, Vector3.UP)
+
+	var soil := StandardMaterial3D.new()
+	soil.albedo_color = Color(0.30, 0.22, 0.14, 0.95)
+	soil.roughness = 1.0
+	soil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ember := _fx_material(Color(1.0, 0.62, 0.26), 0.9, 0.95)
+	# A dark connecting strand keeps the torn slabs reading as one continuous
+	# crack rather than loose cobbles.
+	var base := MeshInstance3D.new()
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(maxf(width * 0.10, 0.05), 0.035, length * 0.98)
+	base.mesh = base_mesh
+	base.material_override = soil
+	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	base.position = Vector3(0.0, 0.005, 0.0)
+	root.add_child(base)
+	var chunks := 11
+	for i in chunks:
+		var u := float(i) / float(maxi(1, chunks - 1))
+		var taper := 0.35 + 0.65 * sin(PI * u)
+		var along := lerpf(-length * 0.5, length * 0.5, u)
+		var side := sin(u * PI * 3.0) * width * 0.07 + randf_range(-width * 0.10, width * 0.10)
+		var lean := randf_range(-0.30, 0.30)
+		var lip := MeshInstance3D.new()
+		var lip_mesh := BoxMesh.new()
+		lip_mesh.size = Vector3(
+			width * randf_range(0.10, 0.18) * taper,
+			randf_range(0.05, 0.10),
+			length / float(chunks) * randf_range(1.35, 1.75)
+		)
+		lip.mesh = lip_mesh
+		lip.material_override = soil
+		lip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lip.position = Vector3(side, randf_range(-0.005, 0.015), along)
+		lip.rotation.y = lean
+		root.add_child(lip)
+
+		var core := MeshInstance3D.new()
+		var core_mesh := BoxMesh.new()
+		core_mesh.size = Vector3(maxf(width * 0.045 * taper, 0.015), 0.02, length / float(chunks) * 1.0)
+		core.mesh = core_mesh
+		core.material_override = ember
+		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		core.position = Vector3(side, 0.045, along)
+		core.rotation.y = lean
+		root.add_child(core)
+
+	var tween := root.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(material, "emission_energy_multiplier", 0.0, 0.7)
-	tween.tween_property(material, "albedo_color:a", 0.0, 0.7)
-	tween.chain().tween_callback(seam.queue_free)
+	tween.tween_property(soil, "albedo_color:a", 0.0, 0.7)
+	tween.tween_property(ember, "albedo_color:a", 0.0, 0.72)
+	tween.chain().tween_callback(root.queue_free)
 
 ## Lightning Strike: a white pillar cracks down on the marked ground, flashes,
 ## and hammers everything near it.
@@ -1978,22 +2215,63 @@ func _lightning_strike(point: Vector3, damage: float, radius: float) -> void:
 	mesh.height = 14.0
 	mesh.radial_segments = 7
 	pillar.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
-	material.emission_enabled = true
-	material.emission = Color(0.92, 0.95, 1.0)
-	material.emission_energy_multiplier = 3.2
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var material := _fx_material(Color(0.80, 0.90, 1.0), 1.0, 0.9)
 	pillar.material_override = material
 	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(pillar)
 	var strike_point := point
 	strike_point.y = 7.0
 	pillar.global_position = strike_point
+
+	# A hot inner channel and a ground bloom make the bolt feel like it is
+	# actually striking the earth; branch bolts crackle around the trunk.
+	var core := MeshInstance3D.new()
+	var core_mesh := CylinderMesh.new()
+	core_mesh.top_radius = 0.05
+	core_mesh.bottom_radius = 0.15
+	core_mesh.height = 14.0
+	core_mesh.radial_segments = 6
+	core.mesh = core_mesh
+	var core_material := _fx_material(Color(1.0, 1.0, 1.0), 1.6, 0.95)
+	core.material_override = core_material
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(core)
+	core.global_position = strike_point
+
+	var ground := MeshInstance3D.new()
+	var ground_mesh := QuadMesh.new()
+	ground_mesh.size = Vector2(radius * 1.6, radius * 1.6)
+	ground.mesh = ground_mesh
+	var ground_material := _fx_material(Color(0.85, 0.92, 1.0), 0.35, 0.35)
+	ground_material.albedo_texture = _fx_glow_texture()
+	ground.material_override = ground_material
+	ground.rotation.x = -PI * 0.5
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ground)
+	ground.global_position = point + Vector3(0.0, 0.03, 0.0)
+
+	var bolt_material := _fx_material(Color(0.92, 0.96, 1.0), 1.2, 0.9)
+	var bolt_mesh := BoxMesh.new()
+	bolt_mesh.size = Vector3(0.035, 0.75, 0.035)
+	for i in 4:
+		var branch := Node3D.new()
+		branch.position = Vector3(randf_range(-0.5, 0.5), randf_range(1.0, 2.0), randf_range(-0.5, 0.5))
+		branch.rotation = Vector3(randf_range(-0.35, 0.35), randf_range(0.0, TAU), randf_range(-0.35, 0.35))
+		# Parent the branch to the pillar so it fades and frees with the trunk.
+		pillar.add_child(branch)
+		branch.global_position = point + branch.position
+		for j in 4:
+			var link := MeshInstance3D.new()
+			link.mesh = bolt_mesh
+			link.material_override = bolt_material
+			link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			link.position = Vector3(randf_range(-0.12, 0.12), 0.32 + float(j) * 0.62, randf_range(-0.12, 0.12))
+			link.rotation = Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
+			branch.add_child(link)
+
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(0.9, 0.94, 1.0)
-	flash.light_energy = 3.4
+	flash.light_energy = 3.8
 	flash.omni_range = radius + 3.0
 	flash.shadow_enabled = false
 	flash.position = point + Vector3(0.0, 1.6, 0.0)
@@ -2001,8 +2279,15 @@ func _lightning_strike(point: Vector3, damage: float, radius: float) -> void:
 	var tween := pillar.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.34)
+	tween.tween_property(core_material, "albedo_color:a", 0.0, 0.26)
+	tween.tween_property(bolt_material, "albedo_color:a", 0.0, 0.30)
+	tween.tween_property(ground_material, "albedo_color:a", 0.0, 0.40)
 	tween.tween_property(flash, "light_energy", 0.0, 0.34)
+	tween.tween_property(pillar, "scale:x", 0.0, 0.34)
+	tween.tween_property(pillar, "scale:z", 0.0, 0.34)
 	tween.chain().tween_callback(pillar.queue_free)
+	tween.chain().tween_callback(core.queue_free)
+	tween.chain().tween_callback(ground.queue_free)
 	tween.chain().tween_callback(flash.queue_free)
 	_spawn_shockwave(Color(0.92, 0.95, 1.0, 0.85), radius, 0.5)
 	for candidate in _hostiles():
@@ -2040,18 +2325,19 @@ func _rain_direction() -> Vector3:
 ## enemies argue with it instead of the hero, for a while. The clone is a real
 ## duplicate of the dressed rig, not a floating capsule: it keeps its class
 ## outfit, weapon and current pose, tinted like foxfire.
-func _spawn_clone(duration: float, radius: float) -> void:
+func _spawn_clone(duration: float, radius: float, offset := Vector3.ZERO, tint := Color(0.62, 1.0, 0.9, 1.0)) -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
 	var clone := ILLUSION_CLONE.new() as Node3D
 	parent.add_child(clone)
-	var spot := global_position + _aim_direction() * 1.3
+	var rotated_offset := Basis(Vector3.UP, rotation.y) * offset
+	var spot := global_position + _aim_direction() * 1.3 + rotated_offset
 	spot.y = global_position.y + 0.02
 	clone.global_position = spot
 	clone.rotation.y = rotation.y
 	if clone.has_method("setup"):
-		clone.call("setup", self, duration)
+		clone.call("setup", self, duration, tint)
 	# Each second of the illusion, pull aggro from everything in reach.
 	var elapsed := 0.0
 	while elapsed < duration and is_inside_tree():
@@ -2097,13 +2383,13 @@ func _spawn_orbs(count: int, damage: float, interval: float, duration: float) ->
 		mesh.radial_segments = 8
 		mesh.rings = 5
 		orb.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = 2.4
+		# Additive core plus a camera-facing halo so the orbiting spell reads as
+		# motes of foxfire rather than shiny beads.
+		var material := _fx_material(color, 0.9, 0.95)
 		orb.material_override = material
 		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var halo := _fx_glow_quad(0.6, color, 0.45, 0.55)
+		orb.add_child(halo)
 		var ring_angle := TAU * (float(i) / float(maxi(1, count))) + 0.35
 		orb.position = Vector3(cos(ring_angle) * 0.85, 0.0, sin(ring_angle) * 0.85)
 		root.add_child(orb)
@@ -2121,9 +2407,18 @@ func _hostiles() -> Array:
 	return result
 
 func _spawn_shockwave(color: Color, radius: float, duration: float) -> void:
+	_spawn_shockwave_at(
+		global_position + (-global_transform.basis.z) * 0.7 + Vector3(0.0, 0.08, 0.0),
+		color, radius, duration
+	)
+
+func _spawn_shockwave_at(center: Vector3, color: Color, radius: float, duration: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
 	var wave := SHOCKWAVE.new()
-	get_parent().add_child(wave)
-	wave.global_position = global_position + (-global_transform.basis.z) * 0.7 + Vector3(0.0, 0.08, 0.0)
+	parent.add_child(wave)
+	wave.global_position = Vector3(center.x, center.y + 0.08, center.z)
 	wave.setup(color, radius, duration)
 
 # ---------------------------------------------------------------------------
@@ -2145,78 +2440,260 @@ func _skill_color(fallback := Color(0.9, 0.85, 0.6, 1.0)) -> Color:
 			return trail
 	return fallback
 
-## A sweeping crescent of light that traces the swing: short glowing segments
-## ride a pivot that sweeps through `sweep_degrees` while the whole thing fades.
-## A 360-degree sweep spins a full ring — the whirlwind's signature.
+## Shared spell material. Additive blending is the difference between a glowing
+## spell and a flat alpha cutout: light stacks on light instead of painting an
+## opaque sheet over the world.
+func _fx_material(color: Color, energy := 2.0, alpha := 0.9, additive := true) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if additive:
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.albedo_color = Color(color.r, color.g, color.b, alpha)
+	material.emission_enabled = true
+	material.emission = Color(color.r, color.g, color.b)
+	material.emission_energy_multiplier = energy
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+## Soft radial falloff used by the billboard bloom quads. Generated once per
+## call from a gradient so no imported texture is needed.
+func _fx_glow_texture() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.30, 0.62, 1.0])
+	gradient.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.62),
+		Color(1.0, 1.0, 1.0, 0.18),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 128
+	texture.height = 128
+	return texture
+
+## A camera-facing bloom of light. Every big cast gets one so the spell has a
+## halo and a light source instead of only hard geometry.
+func _fx_glow_quad(size: float, color: Color, alpha := 0.85, energy := 1.2) -> MeshInstance3D:
+	var quad := MeshInstance3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(size, size)
+	quad.mesh = mesh
+	var material := _fx_material(color, energy, alpha)
+	material.albedo_texture = _fx_glow_texture()
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	quad.material_override = material
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return quad
+
+## Builds a single ribbon that follows an arc. A flat ribbon lies in the XZ
+## plane (the glowing cut itself); a vertical one stands on the arc (so the cut
+## still reads edge-on). Both taper to points at the tips of a partial sweep.
+## One continuous mesh is what makes the slash look like light instead of a row
+## of floating cards.
+func _make_arc_ribbon(radius: float, half: float, full_circle: bool, width: float, samples := 56, vertical := false) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in samples + 1:
+		var u := float(i) / float(samples)
+		var a := TAU * u if full_circle else lerpf(-half, half, u)
+		var taper := 1.0 if full_circle else 0.16 + 0.84 * sin(PI * u)
+		var reach := radius
+		if vertical:
+			var lift := width * taper * 0.5
+			verts.append(Vector3(sin(a) * reach, lift, -cos(a) * reach))
+			verts.append(Vector3(sin(a) * reach, -lift, -cos(a) * reach))
+		else:
+			var edge := width * taper * 0.5
+			verts.append(Vector3(sin(a) * (reach - edge), 0.0, -cos(a) * (reach - edge)))
+			verts.append(Vector3(sin(a) * (reach + edge), 0.0, -cos(a) * (reach + edge)))
+	for i in samples:
+		var base := i * 2
+		indices.append_array(PackedInt32Array([base, base + 1, base + 3, base, base + 3, base + 2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+## A sweeping crescent of light that traces the swing: a tapered ribbon rides a
+## pivot through `sweep_degrees` while the whole thing fades. A 360-degree
+## sweep spins a full ring — the whirlwind's signature.
 func _spawn_arc_slash(color: Color, radius: float, duration: float, sweep_degrees: float) -> void:
 	var pivot := Node3D.new()
 	add_child(pivot)
 	pivot.position = Vector3(0.0, 1.0, 0.0)
 	var forward := _aim_direction()
 	var base_yaw := atan2(-forward.x, -forward.z)
-	pivot.rotation.y = base_yaw
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(color.r, color.g, color.b, minf(color.a, 0.9))
-	material.emission_enabled = true
-	material.emission = Color(color.r, color.g, color.b)
-	material.emission_energy_multiplier = 2.2
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.05, 0.24, 0.3)
+	# Bank partial arcs into a diagonal cut; a full spin stays flat around the
+	# waist like a whirlwind.
+	pivot.rotation = Vector3(0.0, base_yaw, 0.0 if sweep_degrees >= 359.0 else 0.30)
 	var full_circle := sweep_degrees >= 359.0
-	var segments := 7
+	# The damage range is much longer than the visible swing. Pull the crescent
+	# in to arm's length so it traces the blade rather than the reach.
+	var arc_radius := clampf(radius * 0.52, 0.85, 1.8)
 	var half := deg_to_rad(sweep_degrees) * 0.5
-	for i in segments:
-		var a := TAU * float(i) / float(segments) if full_circle \
-			else lerpf(-half, half, float(i) / float(maxi(1, segments - 1)))
-		var segment := MeshInstance3D.new()
-		segment.mesh = mesh
-		segment.material_override = material
-		segment.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		segment.position = Vector3(sin(a) * radius, 0.0, -cos(a) * radius)
-		segment.rotation.y = -a
-		pivot.add_child(segment)
 	var sweep := TAU if full_circle else deg_to_rad(sweep_degrees)
+
+	# Three flat layers and one standing curtain: a wide soft halo, the main
+	# cut, a white-hot centre line and a faint wall of light for edge-on frames.
+	var halo := _fx_material(color, 0.22, 0.24)
+	var core := _fx_material(color.lightened(0.16), 0.65, 0.92)
+	var hot := _fx_material(color.lightened(0.42), 0.95, 0.92)
+	var curtain := _fx_material(color, 0.34, 0.28)
+	var layers := [
+		[halo, _make_arc_ribbon(arc_radius, half, full_circle, 0.36), 0.0],
+		[curtain, _make_arc_ribbon(arc_radius, half, full_circle, 0.26, 56, true), 0.0],
+		[core, _make_arc_ribbon(arc_radius, half, full_circle, 0.13), 0.01],
+		[hot, _make_arc_ribbon(arc_radius, half, full_circle, 0.05), 0.02],
+	]
+	for entry in layers:
+		var layer := MeshInstance3D.new()
+		layer.mesh = entry[1]
+		layer.material_override = entry[0]
+		layer.position = Vector3(0.0, float(entry[2]), 0.0)
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivot.add_child(layer)
+
+	var bloom := _fx_glow_quad(arc_radius * 1.3, color.lightened(0.2), 0.20, 0.40)
+	bloom.position = Vector3(0.0, 0.05, 0.0)
+	pivot.add_child(bloom)
+	var bloom_material := bloom.material_override as StandardMaterial3D
+
 	var tween := pivot.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(pivot, "rotation:y", base_yaw + sweep, duration) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(material, "albedo_color:a", 0.0, duration)
+	tween.tween_property(core, "albedo_color:a", 0.0, duration)
+	tween.tween_property(hot, "albedo_color:a", 0.0, duration * 0.92)
+	tween.tween_property(halo, "albedo_color:a", 0.0, duration * 1.08)
+	tween.tween_property(curtain, "albedo_color:a", 0.0, duration * 1.04)
+	if bloom_material != null:
+		tween.tween_property(bloom_material, "albedo_color:a", 0.0, duration * 0.75)
 	tween.chain().tween_callback(pivot.queue_free)
+	var vfx_parent := get_parent()
+	if vfx_parent != null and VFXKit.enabled():
+		var center := global_position
+		var big := full_circle or sweep_degrees >= 150.0
+		VFXKit.sparks(vfx_parent, center + Vector3(0.0, 1.0, 0.0), color.lightened(0.15), {
+			"amount": 10 if not big else 16,
+			"scale": clampf(0.55 + arc_radius * 0.28, 0.6, 1.25) * (1.25 if full_circle else 1.0),
+			"speed": 4.2 if not full_circle else 5.6,
+			"lifetime": clampf(duration * 1.35, 0.28, 0.55),
+			"spread": 88.0,
+			"quad": "glow",
+			"align": false,
+			"gravity": Vector3(0.0, -3.5, 0.0),
+			"explosiveness": 0.85,
+			"direction": forward,
+		})
+		if big:
+			VFXKit.ring_burst(vfx_parent, Vector3(center.x, center.y + 0.07, center.z), color, arc_radius * 1.3, clampf(duration * 0.75, 0.25, 0.5), {"scale": 0.85, "amount": 18})
+		if full_circle:
+			VFXKit.embers(vfx_parent, center + Vector3(0.0, 0.5, 0.0), color, {
+				"shape": "ring",
+				"ring_radius": arc_radius * 0.85,
+				"ring_inner": arc_radius * 0.5,
+				"amount": 16,
+				"lifetime": 0.85,
+				"turbulence": 1.2,
+				"tangential": 1.6,
+				"scale": 0.85,
+			})
 
 ## A ward pulse: a flat ring of light around the hero that beats like a heart
 ## while the guard holds, then fades.
 func _spawn_ward_ring(color: Color, duration: float) -> void:
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.82
-	torus.outer_radius = 1.0
-	torus.rings = 28
-	torus.ring_segments = 4
-	ring.mesh = torus
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(color.r, color.g, color.b, 0.7)
-	material.emission_enabled = true
-	material.emission = Color(color.r, color.g, color.b)
-	material.emission_energy_multiplier = 1.8
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ring.material_override = material
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ring)
-	ring.position = Vector3(0.0, 0.12, 0.0)
-	ring.scale = Vector3.ONE * 0.8
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(0.0, 0.11, 0.0)
+
+	# A flat pool of light under the feet plus two additive rings and a crown of
+	# spinning glyphs. The pool is what makes the ward feel planted on the
+	# ground rather than a hoop floating in the air.
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(2.2, 2.2)
+	pool.mesh = pool_mesh
+	var pool_material := _fx_material(color, 0.22, 0.20)
+	pool_material.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_material
+	pool.rotation.x = -PI * 0.5
+	pool.position = Vector3(0.0, -0.055, 0.0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+
+	var ring_material := _fx_material(color, 0.55, 0.72)
+	var ring := _make_rune_mesh(0.82, 1.0, 36, ring_material)
+	ring.scale = Vector3(1.0, 0.8, 1.0)
+	root.add_child(ring)
+	var inner_material := _fx_material(color.lightened(0.25), 0.8, 0.58)
+	var inner := _make_rune_mesh(0.55, 0.63, 30, inner_material)
+	inner.scale = Vector3(0.74, 0.9, 0.74)
+	root.add_child(inner)
+
+	var glyphs := Node3D.new()
+	root.add_child(glyphs)
+	var glyph_material := _fx_material(color.lightened(0.3), 1.0, 0.85)
+	for i in 10:
+		var angle := TAU * float(i) / 10.0
+		var glyph := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.045, 0.012, 0.14 if i % 2 == 0 else 0.09)
+		glyph.mesh = box
+		glyph.material_override = glyph_material
+		glyph.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glyph.position = Vector3(sin(angle), 0.0, cos(angle)) * 0.91
+		glyph.rotation.y = angle
+		glyphs.add_child(glyph)
+
+	root.scale = Vector3.ONE * 0.78
 	var beat := maxf(duration / 3.0, 0.15)
-	var pulse := ring.create_tween().set_loops(3)
-	pulse.tween_property(ring, "scale", Vector3.ONE * 1.2, beat) \
+	var pulse := root.create_tween().set_loops(3)
+	pulse.tween_property(root, "scale", Vector3.ONE * 1.18, beat) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	pulse.tween_property(ring, "scale", Vector3.ONE * 0.8, beat) \
+	pulse.tween_property(root, "scale", Vector3.ONE * 0.82, beat) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	var fade := ring.create_tween()
-	fade.tween_property(material, "albedo_color:a", 0.0, duration)
-	fade.tween_callback(ring.queue_free)
+
+	var spin := glyphs.create_tween()
+	spin.tween_property(glyphs, "rotation:y", TAU * 1.1, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var counter := inner.create_tween()
+	counter.tween_property(inner, "rotation:y", -TAU * 0.8, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	var fade := root.create_tween()
+	fade.set_parallel(true)
+	fade.tween_property(ring_material, "albedo_color:a", 0.0, duration)
+	fade.tween_property(inner_material, "albedo_color:a", 0.0, duration)
+	fade.tween_property(glyph_material, "albedo_color:a", 0.0, duration)
+	fade.tween_property(pool_material, "albedo_color:a", 0.0, duration)
+	fade.chain().tween_callback(root.queue_free)
+	var vfx_parent := get_parent()
+	if vfx_parent != null and VFXKit.enabled():
+		var base := global_position + Vector3(0.0, 0.09, 0.0)
+		VFXKit.ring_burst(vfx_parent, base, color, 1.45, clampf(duration * 0.5, 0.3, 0.6), {"scale": 0.9, "amount": 18})
+		VFXKit.embers(vfx_parent, base, color, {
+			"shape": "ring",
+			"ring_radius": 0.82,
+			"ring_inner": 0.62,
+			"amount": 16,
+			"lifetime": maxf(duration, 0.5) * 1.15,
+			"explosiveness": 0.3,
+			"speed_min": 0.25,
+			"speed_max": 0.9,
+			"gravity": Vector3(0.0, 0.85, 0.0),
+			"scale": 0.75,
+			"turbulence": 0.8,
+			"tangential": 0.6,
+		})
 
 ## Little lights that travel along the hero: they rise out of the ground for a
 ## mend ("rise") or drift down and inward for a focus ("converge").
@@ -2224,21 +2701,18 @@ func _spawn_motes(color: Color, count: int, duration: float, mode: String) -> vo
 	for i in maxi(1, count):
 		var mote := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
-		mesh.radius = 0.06
-		mesh.height = 0.12
+		mesh.radius = 0.05
+		mesh.height = 0.10
 		mesh.radial_segments = 6
 		mesh.rings = 3
 		mote.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(color.r, color.g, color.b, 0.85)
-		material.emission_enabled = true
-		material.emission = Color(color.r, color.g, color.b)
-		material.emission_energy_multiplier = 2.4
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var material := _fx_material(color, 1.2, 0.9)
 		mote.material_override = material
 		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mote)
+		# Every mote carries a soft halo; hard spheres alone read as beads.
+		var halo := _fx_glow_quad(0.42, color, 0.45, 0.55)
+		mote.add_child(halo)
 		var angle := TAU * float(i) / float(maxi(1, count)) + randf() * 0.5
 		var start_radius := randf_range(0.8, 1.3)
 		var target_height := randf_range(0.7, 1.6)
@@ -2250,17 +2724,64 @@ func _spawn_motes(color: Color, count: int, duration: float, mode: String) -> vo
 		else:
 			start = Vector3(cos(angle) * start_radius, randf_range(0.05, 0.3), sin(angle) * start_radius)
 			goal = Vector3(cos(angle) * 0.15, target_height + 0.6, sin(angle) * 0.15)
+			# A rising mote drifts in toward the caster as it climbs, giving the
+			# trail a gentle spiral instead of a straight elevator line.
+			goal = goal + Vector3(cos(angle + 1.6), 0.0, sin(angle + 1.6)) * 0.22
 		mote.position = start
+		mote.rotation = Vector3(randf_range(0.0, TAU), randf_range(0.0, TAU), 0.0)
+		mote.scale = Vector3.ONE * randf_range(0.7, 1.15)
 		var delay := randf_range(0.0, duration * 0.3)
 		var travel := maxf(duration - delay, 0.1)
 		var tween := mote.create_tween()
 		tween.tween_interval(delay)
 		tween.tween_property(mote, "position", goal, travel) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tween.tween_callback(mote.queue_free)
+		tween.parallel().tween_property(mote, "rotation:y", mote.rotation.y + TAU * randf_range(0.5, 1.4), travel) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tween.chain().tween_callback(mote.queue_free)
 		var fade := mote.create_tween()
 		fade.tween_interval(delay)
 		fade.tween_property(material, "albedo_color:a", 0.0, travel)
+		var halo_material := halo.material_override as StandardMaterial3D
+		if halo_material != null:
+			var halo_fade := halo.create_tween()
+			halo_fade.tween_interval(delay)
+			halo_fade.tween_property(halo_material, "albedo_color:a", 0.0, travel)
+	var vfx_parent := get_parent()
+	if vfx_parent != null and VFXKit.enabled():
+		var base := global_position + Vector3(0.0, 0.25, 0.0)
+		if mode == "converge":
+			VFXKit.embers(vfx_parent, base, color, {
+				"shape": "ring",
+				"ring_radius": 1.15,
+				"ring_inner": 0.7,
+				"amount": maxi(10, count * 3),
+				"lifetime": maxf(duration, 0.5),
+				"explosiveness": 0.25,
+				"speed_min": 0.15,
+				"speed_max": 0.6,
+				"spread": 30.0,
+				"gravity": Vector3(0.0, 0.35, 0.0),
+				"radial": -0.75,
+				"tangential": 1.25,
+				"turbulence": 0.7,
+				"scale": 0.9,
+			})
+		else:
+			VFXKit.embers(vfx_parent, base, color, {
+				"amount": maxi(10, count * 3),
+				"lifetime": duration + 0.3,
+				"explosiveness": 0.22,
+				"radius": 0.95,
+				"spread": 24.0,
+				"direction": Vector3.UP,
+				"speed_min": 0.55,
+				"speed_max": 1.6,
+				"gravity": Vector3(0.0, 1.5, 0.0),
+				"damping": 0.3,
+				"turbulence": 0.55,
+				"scale": 0.95,
+			})
 
 ## Returning to the well: a column of gold light around the hero plus motes
 ## climbing it, so the recall reads before the world lets go.
@@ -2275,21 +2796,49 @@ func _spawn_recall_beam() -> void:
 	mesh.height = 5.5
 	mesh.radial_segments = 10
 	beam.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 0.85, 0.5, 0.45)
-	material.emission_enabled = true
-	material.emission = Color(1.0, 0.85, 0.5)
-	material.emission_energy_multiplier = 2.0
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var material := _fx_material(Color(1.0, 0.85, 0.5), 0.7, 0.5)
 	beam.material_override = material
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(beam)
 	beam.global_position = global_position + Vector3(0.0, 2.6, 0.0)
+	var core := MeshInstance3D.new()
+	var core_mesh := CylinderMesh.new()
+	core_mesh.top_radius = 0.18
+	core_mesh.bottom_radius = 0.24
+	core_mesh.height = 5.5
+	core_mesh.radial_segments = 8
+	core.mesh = core_mesh
+	var core_material := _fx_material(Color(1.0, 0.95, 0.78), 1.0, 0.65)
+	core.material_override = core_material
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.add_child(core)
 	var tween := beam.create_tween()
+	tween.set_parallel(true)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.9)
-	tween.tween_callback(beam.queue_free)
+	tween.tween_property(core_material, "albedo_color:a", 0.0, 0.9)
+	tween.chain().tween_callback(beam.queue_free)
 	_spawn_motes(Color(1.0, 0.85, 0.5, 1.0), 12, 1.0, "rise")
+	if VFXKit.enabled():
+		var gold := Color(1.0, 0.86, 0.5, 1.0)
+		VFXKit.flash(parent, beam.global_position, gold, 2.4, 0.3)
+		VFXKit.light_burst(parent, beam.global_position, gold, 3.8, 7.0, 0.9)
+		VFXKit.ring_burst(parent, global_position + Vector3(0.0, 0.09, 0.0), gold, 2.1, 0.55, {"scale": 0.95, "amount": 28})
+		var column := VFXKit.ambient_emitter(parent, Vector3.ZERO, gold, {
+			"amount": 34,
+			"lifetime": 1.15,
+			"radius": 0.42,
+			"spread": 8.0,
+			"direction": Vector3.UP,
+			"speed_min": 1.4,
+			"speed_max": 3.0,
+			"gravity": Vector3(0.0, 0.8, 0.0),
+			"damping": 0.2,
+			"scale": 0.17,
+			"turbulence": 0.5,
+		})
+		if column != null:
+			column.global_position = global_position + Vector3(0.0, 0.4, 0.0)
+			VFXKit.stop_emitter(column, 1.3)
 
 ## Dash streaks: thin light lines ahead of the hero streaming backward, so the
 ## lunge has visible wind in it.
@@ -2304,13 +2853,7 @@ func _spawn_speed_lines() -> void:
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3(0.035, 0.035, randf_range(0.5, 0.9))
 		line.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.95, 0.95, 1.0, 0.55)
-		material.emission_enabled = true
-		material.emission = Color(0.9, 0.92, 1.0)
-		material.emission_energy_multiplier = 1.6
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var material := _fx_material(Color(0.95, 0.96, 1.0), 0.9, 0.55)
 		line.material_override = material
 		line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(line)
@@ -2386,6 +2929,31 @@ func _spawn_dust_burst(length: float, width: float) -> void:
 			randf_range(-0.4, 0.4), randf_range(0.5, 0.9), randf_range(-0.4, 0.4)), 0.55)
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.55)
 		tween.chain().tween_callback(puff.queue_free)
+	if VFXKit.enabled():
+		for i in 4:
+			var along := (0.18 + 0.24 * float(i)) * length + randf_range(-0.15, 0.15)
+			var spot := global_position + forward * along + lateral * randf_range(-width * 0.22, width * 0.22)
+			spot.y += 0.1
+			VFXKit.dust(parent, spot, Color(0.52, 0.44, 0.33), {
+				"amount": 8,
+				"scale": 0.95 + 0.15 * float(i % 2),
+				"lifetime": 0.85,
+				"radius": 0.24,
+				"speed_min": 0.55,
+				"speed_max": 2.0,
+				"alpha": 0.5,
+				"scale_curve": "grow",
+			})
+			VFXKit.sparks(parent, spot, Color(0.86, 0.68, 0.4), {
+				"amount": 5,
+				"scale": 0.46,
+				"speed": 3.2,
+				"lifetime": 0.42,
+				"spread": 62.0,
+				"quad": "glow",
+				"align": false,
+				"gravity": Vector3(0.0, -10.0, 0.0),
+			})
 
 ## A short-lived spray of hot sparks where a blade or spell connects. The
 ## streaks read as a bright accent against the muted world, then vanish.
@@ -2395,16 +2963,20 @@ func _spawn_impact_sparks(point: Vector3, color := Color(1.0, 0.78, 0.42)) -> vo
 		return
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.028, 0.028, 0.085)
+	var bloom := _fx_glow_quad(0.95, color, 0.7, 0.5)
+	parent.add_child(bloom)
+	bloom.global_position = point
+	var bloom_material := bloom.material_override as StandardMaterial3D
+	var bloom_tween := bloom.create_tween()
+	bloom_tween.set_parallel(true)
+	bloom_tween.tween_property(bloom, "scale", Vector3.ONE * 1.5, 0.24)
+	if bloom_material != null:
+		bloom_tween.tween_property(bloom_material, "albedo_color:a", 0.0, 0.26)
+	bloom_tween.chain().tween_callback(bloom.queue_free)
 	for i in 8:
 		var spark := MeshInstance3D.new()
 		spark.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = 2.2
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var material := _fx_material(color.lightened(0.18), 1.4, 0.95)
 		spark.material_override = material
 		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(spark)
@@ -2423,6 +2995,7 @@ func _spawn_impact_sparks(point: Vector3, color := Color(1.0, 0.78, 0.42)) -> vo
 		tween.tween_property(spark, "scale", Vector3.ONE * 0.2, 0.24)
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.26)
 		tween.chain().tween_callback(spark.queue_free)
+	VFXKit.impact(parent, point, color, 1.05, {"big": true, "dust": true, "embers": true})
 
 ## Two soft puffs kicked up at each footfall. Sized by gait so a sprint throws a
 ## little more ground than a quiet walk.
@@ -2459,6 +3032,17 @@ func _spawn_footstep_dust(at: Vector3, strength := 1.0) -> void:
 			randf_range(-0.1, 0.1), 0.28, randf_range(-0.1, 0.1)), 0.42)
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.42)
 		tween.chain().tween_callback(puff.queue_free)
+	var s := clampf(strength, 0.5, 1.7)
+	VFXKit.dust(parent, Vector3(at.x, at.y + 0.03, at.z), Color(0.6, 0.54, 0.44), {
+		"amount": 3 + int(s >= 1.15),
+		"scale": 0.32 * s,
+		"lifetime": 0.42 + 0.12 * s,
+		"radius": 0.07,
+		"speed_min": 0.22,
+		"speed_max": 0.7 + 0.35 * s,
+		"alpha": 0.34,
+		"spin": 22.0,
+	})
 
 ## A radial burst when the hero drops from a jump or ledge, spread by impact
 ## speed so a heavy fall lands with a proper ring of dust.
@@ -2496,6 +3080,23 @@ func _spawn_landing_dust(strength: float) -> void:
 		tween.tween_property(puff, "scale", Vector3.ONE * randf_range(1.6, 2.2), 0.5)
 		tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
 		tween.chain().tween_callback(puff.queue_free)
+	var s := clampf(strength, 0.4, 2.2)
+	VFXKit.dust(parent, Vector3(global_position.x, 0.09, global_position.z), Color(0.58, 0.52, 0.42), {
+		"shape": "ring",
+		"ring_radius": 0.42 + 0.3 * s,
+		"ring_inner": 0.2 + 0.18 * s,
+		"ring_height": 0.12,
+		"direction": Vector3.UP,
+		"spread": 45.0,
+		"flatness": 0.6,
+		"amount": roundi(8.0 + 4.0 * s),
+		"scale": 0.62 + 0.2 * s,
+		"lifetime": 0.75,
+		"speed_min": 0.6,
+		"speed_max": 1.5 + 0.85 * s,
+		"alpha": 0.42,
+		"scale_curve": "grow",
+	})
 
 ## The storm's promise: a faint ring burned onto the marked ground while the
 ## lightning gathers, then hammered by the strike itself.
@@ -2510,14 +3111,7 @@ func _spawn_ground_mark(point: Vector3, radius: float, duration: float) -> void:
 	torus.rings = 24
 	torus.ring_segments = 4
 	mark.mesh = torus
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.85, 0.9, 1.0, 0.55)
-	material.emission_enabled = true
-	material.emission = Color(0.85, 0.9, 1.0)
-	material.emission_energy_multiplier = 1.6
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material := _fx_material(Color(0.85, 0.90, 1.0), 0.7, 0.62)
 	mark.material_override = material
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mark)
@@ -2529,6 +3123,20 @@ func _spawn_ground_mark(point: Vector3, radius: float, duration: float) -> void:
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(material, "albedo_color:a", 0.0, duration)
 	tween.chain().tween_callback(mark.queue_free)
+	VFXKit.embers(parent, point + Vector3(0.0, 0.1, 0.0), Color(0.78, 0.88, 1.0), {
+		"shape": "ring",
+		"ring_radius": radius * 0.9,
+		"ring_inner": radius * 0.55,
+		"amount": 16,
+		"lifetime": maxf(duration, 0.5) * 1.1,
+		"explosiveness": 0.2,
+		"speed_min": 0.1,
+		"speed_max": 0.5,
+		"gravity": Vector3(0.0, 1.1, 0.0),
+		"scale": 0.8,
+		"turbulence": 1.1,
+	})
+	VFXKit.ring_burst(parent, point + Vector3(0.0, 0.07, 0.0), Color(0.78, 0.88, 1.0), radius, maxf(duration * 0.7, 0.4), {"scale": 0.8, "amount": 20})
 
 ## A rune circle for the invoker's spells: concentric rings, a ring of ticking
 ## glyph marks on the ground and a small crown halo that spins at staff height.
@@ -2547,26 +3155,41 @@ func _make_rune_mesh(inner_radius: float, outer_radius: float, rings: int, mater
 	return node
 
 func _spawn_cast_rune(color: Color, radius: float, duration: float) -> void:
+	_spawn_cast_rune_at(global_position, rotation.y, color, radius, duration)
+
+func _spawn_cast_rune_at(center: Vector3, yaw: float, color: Color, radius: float, duration: float) -> void:
 	var parent := get_parent()
 	if parent == null or color.a <= 0.01:
 		return
 	var root := Node3D.new()
 	parent.add_child(root)
-	root.global_position = Vector3(global_position.x, global_position.y + 0.045, global_position.z)
-	root.rotation.y = rotation.y
+	root.global_position = Vector3(center.x, center.y + 0.045, center.z)
+	root.rotation.y = yaw
 
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(color.r, color.g, color.b, 0.86)
-	material.emission_enabled = true
-	material.emission = Color(color.r, color.g, color.b)
-	material.emission_energy_multiplier = 1.9
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var material := _fx_material(color, 0.48, 0.80)
+	var bright := _fx_material(color.lightened(0.24), 0.62, 0.52)
+
+	# A soft pool on the ground and a vertical bloom at chest height give the
+	# circle a body of light; the rings alone read as a diagram, not a spell.
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(2.4, 2.4)
+	pool.mesh = pool_mesh
+	var pool_material := _fx_material(color, 0.22, 0.18)
+	pool_material.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_material
+	pool.rotation.x = -PI * 0.5
+	pool.position = Vector3(0.0, 0.005, 0.0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	var column := _fx_glow_quad(2.1, color, 0.16, 0.30)
+	column.position = Vector3(0.0, 0.95, 0.0)
+	root.add_child(column)
+	var column_material := column.material_override as StandardMaterial3D
 
 	var outer := _make_rune_mesh(0.86, 1.0, 36, material)
 	root.add_child(outer)
-	var inner := _make_rune_mesh(0.56, 0.65, 28, material)
+	var inner := _make_rune_mesh(0.56, 0.65, 28, bright)
 	inner.scale = Vector3(0.74, 1.0, 0.74)
 	root.add_child(inner)
 
@@ -2597,15 +3220,19 @@ func _spawn_cast_rune(color: Color, radius: float, duration: float) -> void:
 
 	var crown := Node3D.new()
 	crown.position = Vector3(0.0, 1.18, 0.0)
+	# Tip the circlet forward so it reads as an open halo face-on to the
+	# camera instead of an edge-on bar across the sky.
+	crown.rotation.x = -0.92
 	root.add_child(crown)
-	var halo := _make_rune_mesh(0.26, 0.34, 28, material)
-	halo.rotation.x = PI * 0.5
+	var halo := _make_rune_mesh(0.26, 0.34, 28, bright)
 	crown.add_child(halo)
-	var halo_b := _make_rune_mesh(0.32, 0.36, 28, material)
-	halo_b.rotation.x = PI * 0.5
-	halo_b.rotation.z = 0.7
+	var halo_b := _make_rune_mesh(0.32, 0.36, 28, bright)
+	halo_b.rotation = Vector3(0.0, 0.5, 0.62)
 	halo_b.scale = Vector3(0.9, 0.9, 0.9)
 	crown.add_child(halo_b)
+	var crown_glow := _fx_glow_quad(0.82, color.lightened(0.2), 0.26, 0.30)
+	crown.add_child(crown_glow)
+	var crown_glow_material := crown_glow.material_override as StandardMaterial3D
 	for i in 4:
 		var angle := TAU * float(i) / 4.0
 		var sigil := MeshInstance3D.new()
@@ -2623,7 +3250,7 @@ func _spawn_cast_rune(color: Color, radius: float, duration: float) -> void:
 	grow.set_parallel(true)
 	grow.tween_property(root, "scale", Vector3.ONE * radius, 0.28) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	grow.tween_property(root, "rotation:y", rotation.y + TAU * 0.45, duration) \
+	grow.tween_property(root, "rotation:y", yaw + TAU * 0.45, duration) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	var glyph_spin := glyphs.create_tween()
 	glyph_spin.tween_property(glyphs, "rotation:y", -TAU * 1.1, duration) \
@@ -2637,7 +3264,32 @@ func _spawn_cast_rune(color: Color, radius: float, duration: float) -> void:
 	var fade := root.create_tween()
 	fade.tween_interval(maxf(duration - 0.40, 0.12))
 	fade.tween_property(material, "albedo_color:a", 0.0, 0.40)
-	fade.tween_callback(root.queue_free)
+	fade.parallel().tween_property(bright, "albedo_color:a", 0.0, 0.40)
+	fade.parallel().tween_property(pool_material, "albedo_color:a", 0.0, 0.40)
+	if column_material != null:
+		fade.parallel().tween_property(column_material, "albedo_color:a", 0.0, 0.40)
+	if crown_glow_material != null:
+		fade.parallel().tween_property(crown_glow_material, "albedo_color:a", 0.0, 0.40)
+	fade.chain().tween_callback(root.queue_free)
+	if VFXKit.enabled():
+		var r := clampf(radius, 0.5, 2.2)
+		var base := root.global_position
+		VFXKit.embers(parent, base + Vector3(0.0, 0.06, 0.0), color, {
+			"shape": "ring",
+			"ring_radius": 0.82 * r,
+			"ring_inner": 0.56 * r,
+			"amount": 16,
+			"lifetime": maxf(duration, 0.5) * 1.05,
+			"explosiveness": 0.25,
+			"speed_min": 0.3,
+			"speed_max": 1.15,
+			"gravity": Vector3(0.0, 0.6, 0.0),
+			"scale": 0.72 * r,
+			"turbulence": 1.0,
+			"tangential": 0.95,
+		})
+		VFXKit.light_burst(parent, base + Vector3(0.0, 0.8, 0.0), color, 2.2, 3.6 + 1.4 * r, minf(duration, 0.8))
+		VFXKit.flash(parent, base + Vector3(0.0, 0.9, 0.0), color, 1.5 * r, 0.28)
 
 ## A brief bloom where a shot or spell leaves the hand — small, quick, colored
 ## like the projectile it launches.
@@ -2652,31 +3304,65 @@ func _spawn_cast_flash(spawn: Vector3, color: Color, cast_light := true) -> void
 	mesh.radial_segments = 8
 	mesh.rings = 4
 	flash.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(color.r, color.g, color.b, 0.7)
-	material.emission_enabled = true
-	material.emission = Color(color.r, color.g, color.b)
-	material.emission_energy_multiplier = 2.6
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var material := _fx_material(color, 1.2, 0.85)
 	flash.material_override = material
 	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(flash)
 	flash.global_position = spawn
 	flash.scale = Vector3.ONE * 0.5
+	# A wide halo and a smaller hot corona turn the pop into a layered bloom
+	# instead of a single hard ball.
+	var halo := _fx_glow_quad(1.25, color, 0.62, 0.5)
+	flash.add_child(halo)
+	var corona := _fx_glow_quad(0.6, color.lightened(0.35), 0.75, 0.8)
+	flash.add_child(corona)
+	var halo_material := halo.material_override as StandardMaterial3D
+	var corona_material := corona.material_override as StandardMaterial3D
 	var tween := flash.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(flash, "scale", Vector3.ONE * 1.5, 0.22)
+	tween.tween_property(flash, "scale", Vector3.ONE * 1.6, 0.22)
 	tween.tween_property(material, "albedo_color:a", 0.0, 0.22)
+	if halo_material != null:
+		tween.tween_property(halo_material, "albedo_color:a", 0.0, 0.22)
+	if corona_material != null:
+		tween.tween_property(corona_material, "albedo_color:a", 0.0, 0.18)
 	tween.chain().tween_callback(flash.queue_free)
+	# Particle bloom layered over the mesh pop: a soft camera flash, a cone of
+	# sparks thrown along the shot, and a few drifting embers in the spell colour.
+	VFXKit.flash(parent, spawn, color, 1.7 if cast_light else 1.15, 0.22)
+	var aim := _aim_direction()
+	if aim.length_squared() < 0.01:
+		aim = -global_transform.basis.z
+	VFXKit.sparks(parent, spawn, color, {
+		"amount": 9 if cast_light else 4,
+		"scale": 0.6 if cast_light else 0.42,
+		"speed": 3.6 if cast_light else 2.4,
+		"spread": 48.0,
+		"direction": aim.normalized(),
+		"gravity": Vector3(0.0, -3.0, 0.0),
+		"lifetime": 0.3,
+		"quad": "glow",
+		"align": false,
+		"explosiveness": 0.95,
+	})
+	if cast_light:
+		VFXKit.embers(parent, spawn, color, {
+			"amount": 8,
+			"scale": 0.55,
+			"lifetime": 0.62,
+			"radius": 0.14,
+			"speed_min": 0.3,
+			"speed_max": 1.15,
+			"explosiveness": 0.8,
+		})
 	# A brief point light lets a real cast spill its colour onto the ground
 	# and nearby foes. Cheap arrows skip it so a rain of shots stays light.
 	if not cast_light:
 		return
 	var light := OmniLight3D.new()
 	light.light_color = Color(color.r, color.g, color.b)
-	light.light_energy = 2.4
-	light.omni_range = 4.2
+	light.light_energy = 2.8
+	light.omni_range = 4.6
 	light.omni_attenuation = 1.5
 	light.shadow_enabled = false
 	parent.add_child(light)
@@ -2685,6 +3371,692 @@ func _spawn_cast_flash(spawn: Vector3, color: Color, cast_light := true) -> void
 	light_tween.tween_property(light, "light_energy", 0.0, 0.28)
 	light_tween.tween_callback(light.queue_free)
 
+
+# ---------------------------------------------------------------------------
+# Ultimate visual effects
+# ---------------------------------------------------------------------------
+
+func _forward_yaw() -> float:
+	var forward := _aim_direction()
+	return atan2(-forward.x, -forward.z)
+
+func _ultimate_center(max_distance: float) -> Vector3:
+	var origin := global_position
+	var forward := _aim_direction()
+	var fallback := origin + forward * (max_distance * 0.55)
+	fallback.y = origin.y
+	if not _has_aim:
+		return fallback
+	var offset := _aim_point - origin
+	offset.y = 0.0
+	var distance := offset.length()
+	if distance < 0.4:
+		return fallback
+	if distance > max_distance:
+		offset = offset / distance * max_distance
+	return origin + offset
+
+func _starfall_spot(center: Vector3, radius: float) -> Vector3:
+	var angle := randf() * TAU
+	var reach := sqrt(randf()) * radius * 0.9
+	return Vector3(center.x + cos(angle) * reach, center.y, center.z + sin(angle) * reach)
+
+func _fx_add_mesh(parent: Node3D, mesh: Mesh, material: Material, position: Vector3, rotation := Vector3.ZERO, scale := Vector3.ONE) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.position = position
+	node.rotation = rotation
+	node.scale = scale
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+func _fx_box(parent: Node3D, size: Vector3, material: Material, position: Vector3, rotation := Vector3.ZERO) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	return _fx_add_mesh(parent, box, material, position, rotation)
+
+func _fx_sphere_mesh(radius: float, segments := 8, rings := 4) -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = segments
+	mesh.rings = rings
+	return mesh
+
+func _collect_fx_materials(node: Node, out: Array) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		var material := mesh.material_override as StandardMaterial3D
+		if material != null and not out.has(material):
+			out.append(material)
+	elif node is OmniLight3D:
+		if not out.has(node):
+			out.append(node)
+	for child in node.get_children():
+		_collect_fx_materials(child, out)
+
+## Fades every additive mesh material and light under `root` together after
+## `delay` seconds, then frees the whole tree. Using one helper keeps the big
+## ultimate effects from leaking nodes or lingering alpha cards.
+func _fade_fx_tree(root: Node3D, duration: float, delay := 0.0) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	var entries: Array = []
+	_collect_fx_materials(root, entries)
+	var fade := root.create_tween()
+	fade.set_parallel(true)
+	for entry in entries:
+		if entry is OmniLight3D:
+			fade.tween_property(entry, "light_energy", 0.0, duration).set_delay(delay)
+		elif entry is StandardMaterial3D:
+			fade.tween_property(entry, "albedo_color:a", 0.0, duration).set_delay(delay)
+	var cleanup := root.create_tween()
+	cleanup.tween_interval(delay + duration + 0.05)
+	cleanup.tween_callback(root.queue_free)
+
+## Damages every hostile inside `radius` around an arbitrary world point. Used
+## by the ultimates whose impact lands away from the hero or repeats several
+## times, so each wave is its own strike instead of one giant hit at cast time.
+func _area_strike(center: Vector3, radius: float, damage: float, multiplier := "spell") -> int:
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier(multiplier)
+	var struck := 0
+	var spark_at := Vector3.ZERO
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - center
+		offset.y = 0.0
+		if offset.length() > radius + 0.45:
+			continue
+		(candidate as Node3D).take_damage(dealt, center + Vector3(0.0, 1.0, 0.0))
+		if struck == 0:
+			spark_at = (candidate as Node3D).global_position + Vector3(0.0, 0.9, 0.0)
+		struck += 1
+		enemy_hit.emit(candidate, dealt)
+	if struck > 0:
+		_spawn_impact_sparks(spark_at, _skill_color().lightened(0.2))
+	return struck
+
+## Bottom-anchored column of light. Built from a wide transparent sheath, a
+## bright core, a ground pool and a soft bloom halo, so it reads from every
+## camera angle and works for both charge markers and impact strikes.
+func _spawn_light_pillar(center: Vector3, radius: float, height: float, color: Color, duration: float, delay := 0.0, energy := 0.8) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y, center.z)
+	var columns := Node3D.new()
+	root.add_child(columns)
+
+	# The sheath is only a faint tint; most of the column's body comes from
+	# the camera-facing glow so it feathers into the air instead of reading as
+	# a hard plastic cone.
+	# Pure albedo + additive keeps the column a translucent tint of light.
+	# Any emission here stacks past 1.0 and clips the whole pillar to flat
+	# white; the body of the column comes from the soft billboard glows.
+	var outer_material := _fx_material(color, 0.0, 0.16)
+	var outer_mesh := CylinderMesh.new()
+	outer_mesh.top_radius = radius * 0.42
+	outer_mesh.bottom_radius = radius
+	outer_mesh.height = height
+	outer_mesh.radial_segments = 12
+	_fx_add_mesh(columns, outer_mesh, outer_material, Vector3(0.0, height * 0.5, 0.0))
+
+	var core_material := _fx_material(color.lightened(0.12), 0.0, 0.34)
+	var core_mesh := CylinderMesh.new()
+	core_mesh.top_radius = radius * 0.10
+	core_mesh.bottom_radius = radius * 0.24
+	core_mesh.height = height
+	core_mesh.radial_segments = 10
+	_fx_add_mesh(columns, core_mesh, core_material, Vector3(0.0, height * 0.5, 0.0))
+
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 3.4, radius * 3.4)
+	pool.mesh = pool_mesh
+	var pool_material := _fx_material(color, 0.0, 0.42)
+	pool_material.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_material
+	pool.rotation.x = -PI * 0.5
+	pool.position = Vector3(0.0, 0.03, 0.0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+
+	var halo := _fx_glow_quad(height * 0.56, color.lightened(0.04), 0.34, 0.0)
+	halo.position = Vector3(0.0, height * 0.34, 0.0)
+	root.add_child(halo)
+	var inner_halo := _fx_glow_quad(height * 0.26, color.lightened(0.20), 0.42, 0.0)
+	inner_halo.position = Vector3(0.0, height * 0.32, 0.0)
+	root.add_child(inner_halo)
+
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 1.4 + energy * 0.9
+	light.omni_range = radius * 4.0 + 2.5
+	light.omni_attenuation = 1.4
+	light.position = Vector3(0.0, minf(height * 0.35, 3.0), 0.0)
+	light.shadow_enabled = false
+	root.add_child(light)
+
+	columns.scale = Vector3(1.0, 0.02, 1.0)
+	var grow := root.create_tween()
+	grow.set_parallel(true)
+	grow.tween_property(columns, "scale:y", 1.0, 0.16).set_delay(delay) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, maxf(duration - 0.10, 0.10), delay + 0.10)
+
+## Flat rays fanning out from a point on the ground. A cheap radial punctuation
+## mark that reads as force spilling out of a shockwave.
+func _spawn_ground_rays(center: Vector3, radius: float, color: Color, count: int, width: float, duration: float, energy := 0.7, delay := 0.0) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + 0.045, center.z)
+	var material := _fx_material(color, minf(energy * 0.45, 0.55), 0.52)
+	for i in maxi(1, count):
+		var angle := TAU * float(i) / float(maxi(1, count))
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var ray := _fx_box(root, Vector3(width, 0.022, radius * 0.92), material, direction * (radius * 0.46))
+		ray.rotation.y = atan2(direction.x, direction.z)
+	root.scale = Vector3(0.3, 1.0, 0.3)
+	var grow := root.create_tween()
+	grow.tween_property(root, "scale", Vector3.ONE, 0.22).set_delay(delay) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, duration * 0.65, delay + duration * 0.35)
+
+## A huge billboard flare high above the field: the sign that something is
+## gathering in the sky before it comes down.
+func _spawn_sky_flare(center: Vector3, color: Color, size: float, duration: float, height: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var flare := _fx_glow_quad(size, color.lightened(0.12), 0.0, 0.85)
+	parent.add_child(flare)
+	flare.global_position = Vector3(center.x, center.y + height, center.z)
+	flare.scale = Vector3.ONE * 0.55
+	var material := flare.material_override as StandardMaterial3D
+	var fade_in := minf(0.18, duration * 0.3)
+	var fade_out := maxf(duration - fade_in, 0.1)
+	var tween := flare.create_tween()
+	tween.tween_property(material, "albedo_color:a", 0.55, fade_in)
+	tween.parallel().tween_property(flare, "scale", Vector3.ONE * 1.1, fade_in)
+	tween.tween_property(material, "albedo_color:a", 0.0, fade_out)
+	tween.parallel().tween_property(flare, "scale", Vector3.ONE * 1.35, fade_out)
+	tween.tween_callback(flare.queue_free)
+
+## Ultimate-scale crescent. `_spawn_arc_slash` is clamped to arm's length for
+## normal swings; this helper builds a ribbon at any radius so a falling sword
+## or a dozen shadow slashes can cut across a whole clearing.
+func _spawn_wide_slash(center: Vector3, color: Color, radius: float, duration: float, sweep_degrees := 240.0, yaw := 0.0, height := 1.2, tilt := 0.2) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + height, center.z)
+	root.rotation = Vector3(tilt, yaw, 0.0)
+	var full_circle := sweep_degrees >= 359.0
+	var half := deg_to_rad(sweep_degrees) * 0.5
+	var halo := _fx_material(color, 0.24, 0.22)
+	var core := _fx_material(color.lightened(0.16), 0.68, 0.88)
+	var hot := _fx_material(color.lightened(0.42), 1.05, 0.90)
+	var curtain := _fx_material(color, 0.32, 0.26)
+	var layers := [
+		[halo, _make_arc_ribbon(radius, half, full_circle, radius * 0.16, 72, false), 0.0],
+		[curtain, _make_arc_ribbon(radius, half, full_circle, radius * 0.22, 72, true), 0.0],
+		[core, _make_arc_ribbon(radius, half, full_circle, radius * 0.06, 72, false), 0.03],
+		[hot, _make_arc_ribbon(radius, half, full_circle, radius * 0.024, 72, false), 0.06],
+	]
+	for entry in layers:
+		var layer := MeshInstance3D.new()
+		layer.mesh = entry[1]
+		layer.material_override = entry[0]
+		layer.position = Vector3(0.0, float(entry[2]), 0.0)
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(layer)
+	var bloom := _fx_glow_quad(radius * 0.95, color.lightened(0.12), 0.14, 0.3)
+	bloom.position = Vector3(0.0, 0.05, 0.0)
+	root.add_child(bloom)
+	var spin := root.create_tween()
+	spin.tween_property(root, "rotation:y", yaw + deg_to_rad(sweep_degrees), duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, duration * 0.85, duration * 0.15)
+
+## The golden sword of Sovereign's Verdict: a colossal spectral blade built
+## from glowing primitive blocks, floating above the marked ground until it is
+## called down.
+func _spawn_spectral_sword(center: Vector3, color: Color) -> void:
+	_clear_ult_sword()
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	# Kept low enough that the whole blade hangs in frame above the marked
+	# ground from a normal third-person camera, not just its tip.
+	var hover_y := center.y + 7.6
+	root.global_position = Vector3(center.x, hover_y, center.z)
+	root.rotation = Vector3(0.0, rotation.y + 0.35, 0.0)
+	root.scale = Vector3.ONE * 0.80
+	# Low-energy additive layers: the aura, blade and core stack, so keeping
+	# each layer translucent lets the sword silhouette stay crisp instead of
+	# clipping to a white bar.
+	var aura := _fx_material(color, 0.0, 0.14)
+	var blade := _fx_material(color.lightened(0.05), 0.0, 0.46)
+	var hot := _fx_material(color.lightened(0.28), 0.16, 0.72)
+	_fx_box(root, Vector3(2.35, 7.5, 0.50), aura, Vector3(0.0, 0.72, 0.0))
+	_fx_box(root, Vector3(1.72, 7.2, 0.26), blade, Vector3(0.0, 0.72, 0.0))
+	_fx_box(root, Vector3(0.62, 7.0, 0.32), hot, Vector3(0.0, 0.76, 0.0))
+	_fx_box(root, Vector3(1.22, 1.5, 0.26), blade, Vector3(0.0, -3.45, 0.0))
+	_fx_box(root, Vector3(0.74, 1.0, 0.26), blade, Vector3(0.0, -4.5, 0.0))
+	_fx_box(root, Vector3(0.30, 0.62, 0.26), hot, Vector3(0.0, -5.10, 0.0))
+	_fx_box(root, Vector3(4.4, 0.55, 0.66), hot, Vector3(0.0, 4.50, 0.0))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.34, 8, 4), hot, Vector3(2.15, 4.50, 0.0))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.34, 8, 4), hot, Vector3(-2.15, 4.50, 0.0))
+	var grip_mesh := CylinderMesh.new()
+	grip_mesh.top_radius = 0.20
+	grip_mesh.bottom_radius = 0.23
+	grip_mesh.height = 1.8
+	grip_mesh.radial_segments = 8
+	_fx_add_mesh(root, grip_mesh, blade, Vector3(0.0, 5.55, 0.0))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.44, 8, 4), hot, Vector3(0.0, 6.55, 0.0))
+	var halo := _fx_glow_quad(8.4, color.lightened(0.12), 0.32, 0.35)
+	halo.position = Vector3(0.0, 0.4, 0.0)
+	root.add_child(halo)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 2.8
+	light.omni_range = 16.0
+	light.omni_attenuation = 1.4
+	light.position = Vector3(0.0, 1.0, 0.0)
+	light.shadow_enabled = false
+	root.add_child(light)
+	_ult_sword = root
+	_ult_sword_tween = root.create_tween().set_loops()
+	_ult_sword_tween.tween_property(root, "global_position:y", hover_y + 0.65, 0.65) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_ult_sword_tween.tween_property(root, "global_position:y", hover_y, 0.65) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _clear_ult_sword() -> void:
+	if _ult_sword_tween != null and _ult_sword_tween.is_valid():
+		_ult_sword_tween.kill()
+	_ult_sword_tween = null
+	if _ult_sword != null and is_instance_valid(_ult_sword):
+		_ult_sword.queue_free()
+	_ult_sword = null
+
+## One falling star of Starfall: a bright core with a long tail and halo,
+## dropping from high above the marked spot and detonating on contact.
+func _spawn_falling_star(spot: Vector3, delay: float, blast_radius: float, damage: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(spot.x, spot.y + 16.0, spot.z)
+	var core_material := _fx_material(color.lightened(0.34), 1.1, 0.95)
+	_fx_add_mesh(root, _fx_sphere_mesh(0.34, 8, 4), core_material, Vector3.ZERO)
+	var tail_material := _fx_material(color, 0.78, 0.60)
+	var tail_mesh := CylinderMesh.new()
+	tail_mesh.top_radius = 0.04
+	tail_mesh.bottom_radius = 0.30
+	tail_mesh.height = 3.9
+	tail_mesh.radial_segments = 6
+	_fx_add_mesh(root, tail_mesh, tail_material, Vector3(0.0, 2.0, 0.0))
+	var halo := _fx_glow_quad(2.7, color.lightened(0.16), 0.55, 0.7)
+	root.add_child(halo)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 1.6
+	light.omni_range = 6.0
+	light.shadow_enabled = false
+	root.add_child(light)
+	var tween := root.create_tween()
+	tween.tween_interval(maxf(delay, 0.0))
+	tween.tween_property(root, "global_position", Vector3(spot.x, spot.y + 0.22, spot.z), 0.17) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void:
+		_star_impact(spot, blast_radius, damage, color)
+	)
+	tween.tween_callback(root.queue_free)
+
+func _star_impact(spot: Vector3, blast_radius: float, damage: float, color: Color) -> void:
+	_area_strike(spot, blast_radius, damage, "missile")
+	_spawn_shockwave_at(spot, color.lightened(0.15), blast_radius, 0.42)
+	_spawn_ground_rays(spot, blast_radius, color, 8, 0.22, 0.42, 0.8)
+	_spawn_light_pillar(spot, 0.55, 6.0, color.lightened(0.20), 0.38, 0.0, 0.75)
+	_spawn_cast_flash(spot + Vector3(0.0, 0.5, 0.0), color, false)
+
+## The Nine-Tail Requiem: nine sinuous foxfire tails, each a dense chain of
+## small tapering embers that rises from the caster, sweeps out over the field
+## and curls back at the tip like a fox's brush. A soft glow rides the spine of
+## every tail so the beads read as one continuous plume of spirit flame.
+func _spawn_nine_tails(center: Vector3, radius: float, color: Color, duration: float, phase: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + 0.12, center.z)
+	var mat_a := _fx_material(color, 0.58, 0.60)
+	var mat_b := _fx_material(color.lightened(0.14), 0.68, 0.64)
+	var tip_mat := _fx_material(color.lightened(0.30), 0.80, 0.74)
+	var seg_count := 16
+	var seg_meshes: Array[SphereMesh] = []
+	for j in seg_count:
+		var u := float(j) / float(seg_count - 1)
+		seg_meshes.append(_fx_sphere_mesh(lerpf(0.30, 0.065, u), 8, 4))
+	for i in 9:
+		var tail := Node3D.new()
+		tail.rotation.y = phase + TAU * float(i) / 9.0
+		root.add_child(tail)
+		var tail_height := 1.95 + 0.6 * float(i % 3)
+		var spread := 0.28 + 0.08 * float((i * 2) % 3)
+		var bend := 0.35 + 0.12 * float(i % 2)
+		for j in seg_count:
+			var u := float(j) / float(seg_count - 1)
+			var reach := radius * (spread + 0.50 * u)
+			var lift := 0.22 + tail_height * sin(u * PI * 0.78) + 0.55 * u
+			# S-curve: bows out to one side, then flicks the tip back the other
+			# way so each plume reads as a brush tail rather than a spoke.
+			var curl := sin(u * PI * 1.45 + float(i) * 0.55) * bend * u
+			var pos := Vector3(curl, lift, -reach)
+			var material := mat_a if i % 2 == 0 else mat_b
+			if j >= seg_count - 2:
+				material = tip_mat
+			_fx_add_mesh(tail, seg_meshes[j], material, pos)
+		# A soft ribbon of light under the beads binds the chain together.
+		for k in 4:
+			var u := (float(k) + 0.5) / 4.0
+			var reach := radius * (spread + 0.50 * u)
+			var lift := 0.22 + tail_height * sin(u * PI * 0.78) + 0.55 * u
+			var curl := sin(u * PI * 1.45 + float(i) * 0.55) * bend * u
+			var halo := _fx_glow_quad(lerpf(2.2, 0.95, u), color.lightened(0.08), 0.24, 0.34)
+			halo.position = Vector3(curl, lift, -reach)
+			tail.add_child(halo)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 2.3, radius * 2.3)
+	pool.mesh = pool_mesh
+	var pool_material := _fx_material(color, 0.26, 0.22)
+	pool_material.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_material
+	pool.rotation.x = -PI * 0.5
+	pool.position = Vector3(0.0, -0.08, 0.0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	root.scale = Vector3.ONE * 0.15
+	var grow := root.create_tween()
+	grow.tween_property(root, "scale", Vector3.ONE, 0.42) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var spin := root.create_tween()
+	spin.tween_property(root, "rotation:y", TAU * 0.55, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, 0.55, maxf(duration - 0.42, 0.30))
+
+func _fx_foxfire_burst(center: Vector3, radius: float, color: Color, count: int) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var mesh := _fx_sphere_mesh(0.11, 6, 3)
+	for i in maxi(1, count):
+		var mote := MeshInstance3D.new()
+		mote.mesh = mesh
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mote)
+		var material := _fx_material(color.lightened(randf_range(0.0, 0.22)), 0.95, 0.9)
+		mote.material_override = material
+		var angle := TAU * float(i) / float(maxi(1, count)) + randf() * 0.4
+		var start := Vector3(center.x, center.y + randf_range(0.2, 0.8), center.z)
+		mote.global_position = start
+		var halo := _fx_glow_quad(randf_range(0.7, 1.1), color.lightened(0.10), 0.5, 0.5)
+		mote.add_child(halo)
+		var halo_material := halo.material_override as StandardMaterial3D
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var goal := start + direction * (radius * randf_range(0.35, 0.85)) \
+			+ Vector3(0.0, randf_range(0.6, 2.4), 0.0)
+		var travel := randf_range(0.55, 0.95)
+		var tween := mote.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(mote, "global_position", goal, travel) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(mote, "scale", Vector3.ONE * 0.25, travel)
+		tween.tween_property(material, "albedo_color:a", 0.0, travel * 0.92)
+		if halo_material != null:
+			tween.tween_property(halo_material, "albedo_color:a", 0.0, travel * 0.88)
+		tween.chain().tween_callback(mote.queue_free)
+
+func _trigger_ultimate(effect: String, t: float) -> void:
+	var data := _skill_data
+	var color := _skill_color()
+	match effect:
+		"ult_verdict":
+			var center := _ultimate_center(9.0)
+			var hit_time := float(data.get("hit_time", 0.56))
+			if _once("ult_verdict_charge"):
+				_fx_verdict_charge(center, color)
+			if t >= hit_time - 0.12 and _once("ult_verdict_slam"):
+				_fx_verdict_slam(center, color)
+			if t >= hit_time and _once("ult_verdict_land"):
+				_verdict_land(center, data, color)
+		"ult_starfall":
+			var center := _ultimate_center(float(data.get("aim_range", 12.0)))
+			if _once("ult_starfall_open"):
+				_fx_starfall_open(center, data, color)
+			var count := maxi(1, int(data.get("count", 13)))
+			var first := float(data.get("first_hit", 0.30))
+			var gap := float(data.get("hit_gap", 0.042))
+			for i in count:
+				if t >= first + gap * float(i) and _once("ult_star_%d" % i):
+					var spot := _starfall_spot(center, float(data.get("radius", 8.0)))
+					_spawn_falling_star(spot, 0.0, float(data.get("blast_radius", 2.6)), float(data.get("damage", 24.0)), color)
+		"ult_cataclysm":
+			var center := global_position
+			var hit_time := float(data.get("hit_time", 0.56))
+			if _once("ult_cataclysm_charge"):
+				_fx_cataclysm_charge(center, color)
+			if t >= hit_time and _once("ult_cataclysm_impact"):
+				_fx_cataclysm_impact(center, data, color)
+			var echo_count := maxi(1, int(data.get("echo_count", 3)))
+			var echo_first := float(data.get("echo_first", 0.72))
+			var echo_gap := float(data.get("echo_gap", 0.085))
+			for i in echo_count:
+				if t >= echo_first + echo_gap * float(i) and _once("ult_cataclysm_echo_%d" % i):
+					_fx_cataclysm_echo(center, data, color, i)
+		"ult_shadows":
+			var center := global_position
+			if _once("ult_shadows_start"):
+				_fx_shadows_start(center, data, color)
+			var hits := maxi(1, int(data.get("hits", 8)))
+			var first := float(data.get("first_hit", 0.30))
+			var gap := float(data.get("hit_gap", 0.075))
+			for i in hits:
+				if t >= first + gap * float(i) and _once("ult_shadow_hit_%d" % i):
+					_fx_shadows_hit(center, data, color, i)
+			if t >= 0.90 and _once("ult_shadow_finish"):
+				_fx_shadows_finish(center, data, color)
+		"ult_ninetails":
+			var center := global_position
+			var hit_time := float(data.get("hit_time", 0.50))
+			var echo_time := float(data.get("echo_time", 0.68))
+			if _once("ult_ninetails_charge"):
+				_fx_ninetails_charge(center, data, color)
+			if t >= hit_time and _once("ult_ninetails_hit"):
+				_fx_ninetails_hit(center, data, color)
+			if t >= echo_time and _once("ult_ninetails_echo"):
+				_fx_ninetails_echo(center, data, color)
+
+func _fx_verdict_charge(center: Vector3, color: Color) -> void:
+	_spawn_spectral_sword(center, color)
+	_spawn_cast_rune_at(center, rotation.y, color, 2.2, 1.2)
+	_spawn_ground_rays(center, 5.2, color, 10, 0.36, 1.0, 0.65)
+	_spawn_light_pillar(center, 1.0, 12.0, color, 0.55, 0.0, 0.55)
+	_spawn_sky_flare(center, color, 9.0, 0.7, 11.0)
+
+func _fx_verdict_slam(center: Vector3, color: Color) -> void:
+	if _ult_sword != null and is_instance_valid(_ult_sword):
+		if _ult_sword_tween != null and _ult_sword_tween.is_valid():
+			_ult_sword_tween.kill()
+		_ult_sword_tween = _ult_sword.create_tween()
+		_ult_sword_tween.set_parallel(true)
+		_ult_sword_tween.tween_property(
+			_ult_sword, "global_position",
+			Vector3(center.x, center.y + 3.0, center.z), 0.14
+		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_ult_sword_tween.tween_property(_ult_sword, "scale", Vector3.ONE * 0.97, 0.14)
+	_spawn_wide_slash(center, color, 6.0, 0.22, 220.0, _forward_yaw(), 8.5, 0.34)
+
+func _verdict_land(center: Vector3, data: Dictionary, color: Color) -> void:
+	var radius := float(data.get("radius", 8.5))
+	_area_strike(center, radius, float(data.get("damage", 140.0)), "melee")
+	_spawn_shockwave_at(center, color, radius, 0.95)
+	var crystal := color.lightened(0.18)
+	_spawn_ground_rays(center, radius, crystal, 12, 0.34, 0.85, 0.85)
+	_spawn_light_pillar(center, 1.45, 15.0, color.lightened(0.1), 0.85, 0.0, 0.95)
+	_spawn_wide_slash(center, crystal, radius * 0.92, 0.42, 320.0, _forward_yaw(), 1.0, 0.06)
+	_spawn_wide_slash(center, color, radius * 0.70, 0.35, 250.0, _forward_yaw() + PI, 2.2, -0.12)
+	for i in 5:
+		var angle := -PI * 0.5 + float(i) * TAU / 5.0
+		var spot := center + Vector3(cos(angle) * radius * 0.45, 0.0, sin(angle) * radius * 0.45)
+		_spawn_light_pillar(spot, 0.55, 8.0 + float(i), crystal, 0.6, 0.06 * float(i), 0.85)
+	_spawn_impact_sparks(center + Vector3(0.0, 1.0, 0.0), crystal)
+	if _ult_sword != null and is_instance_valid(_ult_sword):
+		var sword := _ult_sword
+		_ult_sword = null
+		if _ult_sword_tween != null and _ult_sword_tween.is_valid():
+			_ult_sword_tween.kill()
+		_ult_sword_tween = null
+		_fade_fx_tree(sword, 0.45)
+	var tree := get_tree()
+	if tree != null:
+		tree.create_timer(0.10).timeout.connect(func() -> void:
+			if is_inside_tree():
+				_spawn_shockwave_at(center, crystal, radius * 0.62, 0.75)
+		)
+
+func _fx_starfall_open(center: Vector3, data: Dictionary, color: Color) -> void:
+	var radius := float(data.get("radius", 8.0))
+	_spawn_cast_rune_at(center, rotation.y, color, 2.5, _skill_duration + 0.1)
+	_spawn_ground_rays(center, radius * 0.65, color, 14, 0.36, 1.7, 0.65)
+	_spawn_sky_flare(center, color, 10.0, 1.2, 13.0)
+
+func _fx_cataclysm_charge(center: Vector3, color: Color) -> void:
+	_spawn_ground_rays(center, 3.8, color, 12, 0.4, 1.3, 0.7)
+	_spawn_motes(color.lightened(0.1), 12, 1.1, "rise")
+	_spawn_sky_flare(center, color, 11.0, 1.2, 14.0)
+
+func _fx_cataclysm_impact(center: Vector3, data: Dictionary, color: Color) -> void:
+	var radius := float(data.get("radius", 9.0))
+	var crystal := color.lightened(0.2)
+	_area_strike(center, radius, float(data.get("damage", 125.0)), "spell")
+	_spawn_light_pillar(center, 1.65, 20.0, color, 1.05, 0.0, 0.95)
+	_spawn_shockwave_at(center, color, radius, 1.0)
+	_spawn_shockwave_at(center, crystal, radius * 0.62, 0.8)
+	_spawn_ground_rays(center, radius, crystal, 14, 0.34, 1.0, 0.85)
+	_spawn_wide_slash(center, crystal, radius * 0.88, 0.5, 360.0, rotation.y, 0.9, 0.0)
+	_spawn_wide_slash(center, color, radius * 0.72, 0.45, 360.0, rotation.y + PI * 0.5, 3.2, 0.0)
+	for i in 12:
+		var angle := TAU * float(i) / 12.0 + 0.2
+		var reach := radius * (0.36 + 0.54 * float((i * 5) % 7) / 6.0)
+		var spot := center + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+		_spawn_light_pillar(spot, 0.48, 11.0 + float(i % 4) * 1.6, crystal, 0.42, 0.02 * float(i), 0.8)
+	_spawn_cast_flash(global_position + Vector3(0.0, 1.2, 0.0), color, true)
+
+func _fx_cataclysm_echo(center: Vector3, data: Dictionary, color: Color, index: int) -> void:
+	var radius := float(data.get("echo_radius", 7.0))
+	var crystal := color.lightened(0.16)
+	_area_strike(center, radius, float(data.get("echo_damage", 32.0)), "spell")
+	_spawn_shockwave_at(center, color, radius, 0.62)
+	_spawn_wide_slash(center, crystal, radius * 0.84, 0.42, 360.0, rotation.y + float(index) * 0.9, 1.2 + float(index) * 1.1, 0.06 if index % 2 == 0 else -0.06)
+	_spawn_ground_rays(center, radius, color, 12, 0.32, 0.5, 0.65)
+	_spawn_light_pillar(center, 0.85, 12.0, crystal, 0.36, 0.0, 0.8)
+	for i in 3:
+		var angle := TAU * (float(i) / 3.0 + 0.21 * float(index))
+		var reach := radius * (0.42 + 0.1 * float(i))
+		var spot := center + Vector3(cos(angle) * reach, 0.0, sin(angle) * reach)
+		_spawn_light_pillar(spot, 0.45, 9.0, crystal, 0.36, 0.03 * float(i), 0.75)
+
+func _fx_shadows_start(center: Vector3, data: Dictionary, color: Color) -> void:
+	var tint := Color(0.92, 0.32, 0.42, 1.0)
+	_spawn_ground_rays(center, 4.8, tint, 10, 0.30, 0.9, 0.7)
+	_spawn_clone(1.05, 0.0, Vector3(1.7, 0.0, 0.2), tint)
+	_spawn_clone(1.05, 0.0, Vector3(-1.5, 0.0, 0.6), tint)
+	_spawn_clone(1.05, 0.0, Vector3(0.2, 0.0, 1.7), tint)
+	_spawn_clone(1.0, 0.0, Vector3(1.15, 0.0, -1.55), tint)
+	_spawn_clone(1.0, 0.0, Vector3(-1.25, 0.0, -1.45), tint)
+
+func _fx_shadows_hit(center: Vector3, data: Dictionary, color: Color, index: int) -> void:
+	var tint := Color(0.92, 0.32, 0.42, 1.0)
+	var reach := float(data.get("radius", 6.5))
+	_area_strike(global_position, reach, float(data.get("damage", 24.0)), "melee")
+	var yaw := rotation.y + float(index) * 2.39996
+	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var slash_center := center + forward * 1.1
+	var tint_b := tint.lightened(0.16 if index % 2 == 0 else 0.0)
+	# Two crossing crescents per strike, each lasting a touch longer than the
+	# gap between hits, so several slashes overlap into a tempest of blades.
+	_spawn_wide_slash(
+		slash_center, tint_b, reach * 0.80, 0.34, 210.0, yaw,
+		0.62 + 0.16 * float(index % 4), -0.32 + 0.20 * float(index % 3)
+	)
+	var cross_yaw := yaw + 1.15 + 0.18 * float(index % 3)
+	var cross_forward := Vector3(-sin(cross_yaw), 0.0, -cos(cross_yaw))
+	_spawn_wide_slash(
+		slash_center + cross_forward * 0.9, tint, reach * 0.63, 0.30, 175.0, cross_yaw,
+		1.35 + 0.24 * float(index % 3), 0.24 - 0.16 * float(index % 2)
+	)
+	_spawn_ground_rays(global_position, reach * 0.9, tint, 6, 0.18, 0.24, 0.6)
+
+func _fx_shadows_finish(center: Vector3, data: Dictionary, color: Color) -> void:
+	var tint := Color(0.92, 0.32, 0.42, 1.0)
+	var radius := float(data.get("finish_radius", 7.5))
+	_area_strike(global_position, radius, float(data.get("finish_damage", 110.0)), "melee")
+	_spawn_wide_slash(center, tint.lightened(0.18), radius * 0.82, 0.55, 360.0, rotation.y, 1.0, 0.0)
+	_spawn_wide_slash(center, tint, radius * 0.90, 0.45, 360.0, rotation.y + PI, 2.3, 0.0)
+	_spawn_shockwave_at(center, tint, radius, 0.7)
+	_spawn_ground_rays(center, radius, tint, 14, 0.30, 0.7, 0.8)
+	_spawn_light_pillar(center, 1.0, 9.0, tint, 0.55, 0.0, 0.75)
+	_spawn_cast_flash(center + Vector3(0.0, 1.1, 0.0), tint.lightened(0.15), true)
+
+func _fx_ninetails_charge(center: Vector3, data: Dictionary, color: Color) -> void:
+	_spawn_ground_rays(center, 4.2, color, 10, 0.36, 1.35, 0.68)
+	_spawn_sky_flare(center, color, 8.5, 1.3, 9.0)
+	_spawn_nine_tails(center, float(data.get("radius", 8.5)), color, _skill_duration, rotation.y)
+
+func _fx_ninetails_hit(center: Vector3, data: Dictionary, color: Color) -> void:
+	var radius := float(data.get("radius", 8.5))
+	_area_strike(center, radius, float(data.get("damage", 70.0)), "spell")
+	_spawn_shockwave_at(center, color, radius, 0.9)
+	_spawn_ground_rays(center, radius, color, 14, 0.34, 0.9, 0.85)
+	_spawn_wide_slash(center, color, radius * 0.85, 0.5, 360.0, rotation.y, 0.9, 0.05)
+	_fx_foxfire_burst(center, radius, color, 16)
+
+func _fx_ninetails_echo(center: Vector3, data: Dictionary, color: Color) -> void:
+	var radius := float(data.get("echo_radius", 8.5))
+	var crystal := color.lightened(0.15)
+	_area_strike(center, radius, float(data.get("echo_damage", 95.0)), "spell")
+	_spawn_shockwave_at(center, crystal, radius, 1.0)
+	_spawn_shockwave_at(center, color, radius * 0.6, 0.8)
+	_spawn_wide_slash(center, crystal, radius * 0.95, 0.6, 360.0, rotation.y + PI * 0.5, 1.4, -0.04)
+	_spawn_wide_slash(center, color, radius * 0.70, 0.5, 300.0, rotation.y, 3.0, 0.15)
+	_spawn_light_pillar(center, 1.4, 14.0, color, 0.9, 0.0, 0.9)
+	_spawn_sky_flare(center, color, 10.0, 0.9, 9.0)
+	for i in 5:
+		var angle := float(i) * TAU / 5.0 + 0.4
+		var spot := center + Vector3(cos(angle) * radius * 0.48, 0.0, sin(angle) * radius * 0.48)
+		_spawn_light_pillar(spot, 0.55, 8.5, crystal, 0.6, 0.05 * float(i), 0.8)
+	_fx_foxfire_burst(center, radius, crystal, 24)
 
 func _fire_projectile(kind: String, damage: float, direction_override := Vector3.ZERO, options := {}, color_override := Color(0.0, 0.0, 0.0, 0.0)) -> void:
 	var target := _find_nearest_dummy(18.0)
@@ -2826,6 +4198,11 @@ func _animate(delta: float) -> void:
 	var target_blend := clampf(horizontal_speed / maxf(walk_speed * float(style["walk"]), 0.1), 0.0, 1.15)
 	_move_blend = lerpf(_move_blend, target_blend, 1.0 - exp(-11.0 * delta))
 	_idle_time += delta
+	_land_squash = maxf(0.0, _land_squash - delta / 0.34)
+	# Yaw rate, smoothed, so a hero carving a running turn can bank into it.
+	var yaw_rate := wrapf(rotation.y - _last_yaw, -PI, PI) / maxf(delta, 0.001)
+	_last_yaw = rotation.y
+	_bank = lerpf(_bank, clampf(yaw_rate, -6.0, 6.0), 1.0 - exp(-9.0 * delta))
 
 	var amp := _move_blend
 	var body_pose := _current_body_pose(horizontal_speed)
@@ -2919,6 +4296,27 @@ func _animate(delta: float) -> void:
 	_left_elbow.rotation.x = 0.25 + maxf(0.0, arm_swing_value) * 0.24 * amp + run_lean * 0.2
 	_right_elbow.rotation.x = 0.25 + maxf(0.0, -arm_swing_value) * 0.24 * amp + run_lean * 0.2
 
+	# --- Class gait -------------------------------------------------------
+	# Every school moves with its own legs: stance width, crouch, knee lift and
+	# foot attitude all differ, so the silhouette reads even at a distance.
+	_apply_class_gait(amp, run_lean, idle_weight)
+	# Landing absorb: both knees give as the boots plant, the hips sink and the
+	# shins tip forward, then the legs spring straight again over a third of a
+	# second. The foot re-level below keeps the soles flat through the dip.
+	if _land_squash > 0.0:
+		var dip := _land_squash * _land_squash
+		_left_hip.rotation.x += 0.16 * dip
+		_right_hip.rotation.x += 0.16 * dip
+		_left_knee.rotation.x -= 0.46 * dip
+		_right_knee.rotation.x -= 0.46 * dip
+	left_hip_angle = _left_hip.rotation.x
+	right_hip_angle = _right_hip.rotation.x
+	left_knee_angle = _left_knee.rotation.x
+	right_knee_angle = _right_knee.rotation.x
+	_left_foot.rotation.x = -(left_hip_angle + left_knee_angle) + left_foot_roll
+	_right_foot.rotation.x = -(right_hip_angle + right_knee_angle) + right_foot_roll
+	_apply_class_foot_style(amp, run_lean)
+
 	# --- Pelvis -----------------------------------------------------------
 	# Keep the pelvis at the height of the longest leg so the planted foot stays
 	# on the ground while the other swings through. Two bobs per cycle ride over
@@ -2945,10 +4343,16 @@ func _animate(delta: float) -> void:
 	_body.rotation.y = -swing * 0.050 * amp * float(body_pose["hip_yaw"])
 	_body.rotation.z = -swing * 0.032 * amp * roll * weight_shift + idle_sway * 0.006 * roll
 
+	# Sprint banking: the whole body tips into a hard turn at speed, strongest
+	# at a full sprint and gone at a standstill so it never fights idle stances.
+	var bank := clampf(_bank * 0.040, -0.22, 0.22) * clampf(amp, 0.0, 1.0) * (0.30 + 0.70 * run_lean)
+	_body.rotation.z += bank
+
 	# --- Torso ------------------------------------------------------------
 	_upper_body.position.y = breath + sin(_walk_phase * 2.0) * 0.009 * amp * bounce
 	var lean_mult := float(body_pose["lean"])
-	_upper_body.rotation.x = -0.050 * amp * lean_mult - 0.10 * run_lean * lean_mult
+	_upper_body.rotation.x = -0.050 * amp * lean_mult - 0.10 * run_lean * lean_mult \
+		- 0.15 * _land_squash * _land_squash
 	_upper_body.rotation.y = swing * 0.140 * amp * float(body_pose["twist"])
 	# The chest counter-rolls against the pelvis, keeping the shoulders square
 	# while the hips do the walking.
@@ -2966,7 +4370,8 @@ func _animate(delta: float) -> void:
 		+ sin(_walk_phase * 2.0) * 0.015 * amp * head_bob \
 		- _upper_body.rotation.x * 0.55 * stabilize
 	_head.rotation.z = -_body.rotation.z * 0.45 * stabilize + float(body_pose["head_tilt"]) * idle_weight \
-		+ sin(_idle_time * 0.9 + 0.4) * 0.02 * idle_weight * head_look
+		+ sin(_idle_time * 0.9 + 0.4) * 0.02 * idle_weight * head_look \
+		- bank * 0.35
 
 	var carry := _current_carry_pose(horizontal_speed)
 	_apply_carry_pose(carry, amp, delta, body_pose)
@@ -3059,37 +4464,144 @@ func _animate_idle_tells(idle_weight: float) -> void:
 	if w <= 0.02:
 		return
 	var t := _idle_time
+	# Each class owns a slow, looping performance rather than a frozen A-pose:
+	# weight travels between the feet, the chest breathes, the weapon hand
+	# drifts and the head keeps watch. The amplitudes are deliberately large
+	# enough to read at gameplay distance while staying under the walk cycle.
 	match equipped_weapon:
 		"sword":
 			# A knight settles his weight and glances over the shield rim.
-			_right_shoulder.rotation.x += sin(t * 0.85) * 0.026 * w
-			_left_shoulder.rotation.z += sin(t * 0.70 + 1.1) * 0.018 * w
-			_body.position.x += sin(t * 0.55) * 0.006 * w
-			_head.rotation.y += sin(t * 0.32 + 0.4) * 0.07 * w
+			var shift := sin(t * 0.62)
+			_body.position.x += shift * 0.014 * w
+			_body.rotation.z += shift * 0.020 * w
+			_upper_body.rotation.x += sin(t * 1.35) * 0.022 * w
+			_right_shoulder.rotation.x += sin(t * 0.90 + 0.3) * 0.050 * w
+			_right_shoulder.rotation.z += sin(t * 0.62 + 0.9) * 0.030 * w
+			_left_shoulder.rotation.x -= sin(t * 0.90 + 0.15) * 0.030 * w
+			_left_shoulder.rotation.z += sin(t * 0.70 + 1.1) * 0.032 * w
+			_head.rotation.y += sin(t * 0.34 + 0.4) * 0.14 * w
+			_head.rotation.x += sin(t * 0.50 + 1.2) * 0.022 * w
 		"bow":
 			# A hunter scans the tree line in a slow arc, bow held quiet.
-			_upper_body.rotation.y += sin(t * 0.38) * 0.10 * w
-			_head.rotation.y += sin(t * 0.42 + 0.3) * 0.28 * w
-			_head.rotation.x += sin(t * 0.55) * 0.02 * w
-			_left_shoulder.rotation.x += sin(t * 0.72) * 0.025 * w
+			_upper_body.rotation.y += sin(t * 0.42) * 0.13 * w
+			_head.rotation.y += sin(t * 0.42 + 0.35) * 0.30 * w
+			_head.rotation.x += sin(t * 0.58) * 0.026 * w
+			_left_shoulder.rotation.x += sin(t * 0.78) * 0.045 * w
+			_right_shoulder.rotation.x += sin(t * 0.66 + 1.0) * 0.025 * w
+			_right_shoulder.rotation.z += sin(t * 0.66 + 1.0) * 0.035 * w
+			_body.position.x += sin(t * 0.30) * 0.010 * w
+			_body.rotation.z += sin(t * 0.30 + 0.4) * 0.012 * w
 		"staff":
 			# An invoker leans into the staff and lets the crystal breathe.
-			_upper_body.rotation.z += sin(t * 0.50) * 0.035 * w
-			_upper_body.rotation.x += sin(t * 0.42) * 0.015 * w
-			_right_shoulder.rotation.x += sin(t * 0.55 + 0.8) * 0.04 * w
-			_head.rotation.x += sin(t * 0.36) * 0.03 * w
+			_upper_body.rotation.z += sin(t * 0.52) * 0.055 * w
+			_upper_body.rotation.x += sin(t * 0.44) * 0.022 * w
+			_right_shoulder.rotation.x += sin(t * 0.60 + 0.8) * 0.055 * w
+			_left_shoulder.rotation.z += sin(t * 0.50 + 0.4) * 0.032 * w
+			_head.rotation.x += sin(t * 0.36) * 0.036 * w
+			_head.rotation.z += sin(t * 0.31 + 1.4) * 0.050 * w
+			_body.position.y += sin(t * 1.10) * 0.006 * w
 		"dagger":
 			# A rogue rocks on the balls of the feet and flicks the knife.
-			_body.position.y += absf(sin(t * 2.3)) * 0.014 * w
-			_right_shoulder.rotation.z += sin(t * 2.1) * 0.055 * w
-			_left_shoulder.rotation.z -= sin(t * 2.1) * 0.03 * w
-			_head.rotation.y += sin(t * 0.8 + 0.7) * 0.20 * w
+			_body.position.y += absf(sin(t * 2.25)) * 0.024 * w
+			_body.rotation.z += sin(t * 1.10) * 0.030 * w
+			_right_shoulder.rotation.z += sin(t * 2.10) * 0.070 * w
+			_left_shoulder.rotation.z -= sin(t * 2.10) * 0.040 * w
+			_right_shoulder.rotation.x += sin(t * 1.55 + 0.6) * 0.035 * w
+			_head.rotation.y += sin(t * 0.80 + 0.7) * 0.22 * w
+			_head.rotation.z += sin(t * 1.70) * 0.030 * w
 		"kitsune":
 			# A foxcaller drifts, letting the relic and sleeves trail.
-			_body.position.y += sin(t * 1.25) * 0.020 * w
-			_upper_body.rotation.z += sin(t * 0.68) * 0.045 * w
-			_upper_body.rotation.y += sin(t * 0.50 + 0.6) * 0.06 * w
-			_head.rotation.z += sin(t * 0.52 + 1.0) * 0.07 * w
+			_body.position.y += sin(t * 1.25) * 0.030 * w
+			_upper_body.rotation.z += sin(t * 0.68) * 0.060 * w
+			_upper_body.rotation.y += sin(t * 0.50 + 0.6) * 0.080 * w
+			_right_shoulder.rotation.x += sin(t * 0.72 + 0.4) * 0.050 * w
+			_right_shoulder.rotation.z += sin(t * 0.56 + 1.1) * 0.030 * w
+			_left_shoulder.rotation.z += sin(t * 0.64 + 1.2) * 0.040 * w
+			_head.rotation.z += sin(t * 0.52 + 1.0) * 0.080 * w
+			_head.rotation.y += sin(t * 0.37 + 0.2) * 0.12 * w
+	_animate_idle_stance(w)
+
+## Scheduled idle flourishes over the slow breathing loop. Each class gets two
+## bell-shaped beats per cycle: an attitude beat (weapon readied, shoulder
+## rolled, stance tightened) and a watch beat (a glance over the shoulder or a
+## slow sweep), then the hero settles back. They only read at a standstill and
+## fade with idle weight, so walking never snaps.
+func _animate_idle_stance(w: float) -> void:
+	if w <= 0.05:
+		return
+	var t := _idle_time
+	var cycle := fmod(t, 8.4)
+	var beat_a := pow(sin(clampf(cycle / 2.3, 0.0, 1.0) * PI), 2.0) * w
+	var beat_b := pow(sin(clampf((cycle - 3.8) / 2.6, 0.0, 1.0) * PI), 2.0) * w
+	# A slow weight transfer under every stance, left foot to right foot, with
+	# the shoulders counter-balancing so the head stays over the hips.
+	var settle := sin(t * 0.42)
+	_body.position.x += settle * 0.009 * w
+	_body.rotation.z += settle * 0.010 * w
+	_upper_body.rotation.z -= settle * 0.014 * w
+	match equipped_weapon:
+		"sword":
+			# Beat A: squares the shoulders and lifts the blade arm to a high
+			# guard, chest proud, chin up. Beat B: a slow glance over the
+			# shield shoulder with the off hand easing out.
+			_right_shoulder.rotation.x -= 0.16 * beat_a
+			_right_shoulder.rotation.z += 0.11 * beat_a
+			_upper_body.rotation.x -= 0.036 * beat_a
+			_upper_body.rotation.y += 0.07 * beat_a
+			_head.rotation.x += 0.045 * beat_a
+			_upper_body.rotation.y += 0.17 * beat_b
+			_head.rotation.y += 0.34 * beat_b
+			_left_shoulder.rotation.z -= 0.09 * beat_b
+			_body.position.x -= 0.010 * beat_b
+		"bow":
+			# Beat A: lifts the bow and turns the torso to check the string.
+			# Beat B: sweeps the eyes across the far tree line, off hand raised.
+			_left_shoulder.rotation.x -= 0.13 * beat_a
+			_left_shoulder.rotation.z -= 0.09 * beat_a
+			_upper_body.rotation.y -= 0.11 * beat_a
+			_head.rotation.y -= 0.18 * beat_a
+			_head.rotation.x += 0.03 * beat_a
+			_upper_body.rotation.y += 0.19 * beat_b
+			_head.rotation.y += 0.32 * beat_b
+			_right_shoulder.rotation.x -= 0.15 * beat_b
+			_right_shoulder.rotation.z += 0.07 * beat_b
+		"staff":
+			# Beat A: plants the staff taller and lifts the chin as the crystal
+			# catches the light. Beat B: rolls the staff arm outward in a slow
+			# half-circle, torso and hat following.
+			_right_shoulder.rotation.x -= 0.12 * beat_a
+			_head.rotation.x += 0.055 * beat_a
+			_upper_body.rotation.z += 0.045 * beat_a
+			_right_shoulder.rotation.z += 0.20 * beat_b
+			_right_shoulder.rotation.x -= 0.07 * beat_b
+			_upper_body.rotation.y -= 0.17 * beat_b
+			_head.rotation.z += 0.07 * beat_b
+			_body.position.y += 0.010 * beat_b
+		"dagger":
+			# Beat A: a quick knife flourish at the right hip, shoulder rolling
+			# and knees dipping. Beat B: a hard glance behind the left shoulder
+			# with the off hand drifting back.
+			_right_shoulder.rotation.z += 0.20 * beat_a
+			_right_shoulder.rotation.x -= 0.15 * beat_a
+			_upper_body.rotation.z -= 0.055 * beat_a
+			_upper_body.position.y -= 0.018 * beat_a
+			_head.rotation.z -= 0.04 * beat_a
+			_upper_body.rotation.y += 0.24 * beat_b
+			_head.rotation.y += 0.42 * beat_b
+			_left_shoulder.rotation.x += 0.12 * beat_b
+			_head.rotation.z += 0.05 * beat_b
+		"kitsune":
+			# Beat A: spreads the sleeves and rolls both shoulders as if
+			# shaking off embers. Beat B: tips the head and turns, muzzle
+			# following, while the hover lifts a touch.
+			_left_shoulder.rotation.z -= 0.14 * beat_a
+			_right_shoulder.rotation.z += 0.14 * beat_a
+			_upper_body.rotation.z += 0.06 * beat_a
+			_head.rotation.x -= 0.03 * beat_a
+			_upper_body.rotation.y += 0.16 * beat_b
+			_head.rotation.y += 0.24 * beat_b
+			_head.rotation.z += 0.09 * beat_b
+			_body.position.y += 0.014 * beat_b
 
 func _current_body_pose(horizontal_speed: float) -> Dictionary:
 	var profile: Dictionary = BODY_PROFILES.get(equipped_weapon, BODY_PROFILES["sword"])
@@ -3135,6 +4647,7 @@ func _current_carry_pose(horizontal_speed: float) -> Dictionary:
 		"energy": float(idle["energy"]) * idle_w + float(walk["energy"]) * walk_w + float(run["energy"]) * run_w_final,
 		"cant": float(idle["cant"]) * idle_w + float(walk["cant"]) * walk_w + float(run["cant"]) * run_w_final,
 		"pitch": float(idle["pitch"]) * idle_w + float(walk["pitch"]) * walk_w + float(run["pitch"]) * run_w_final,
+		"yaw": float(idle.get("yaw", 0.0)) * idle_w + float(walk.get("yaw", 0.0)) * walk_w + float(run.get("yaw", 0.0)) * run_w_final,
 		"swing": float(idle["swing"]) * idle_w + float(walk["swing"]) * walk_w + float(run["swing"]) * run_w_final,
 		"support_swing": float(idle["support_swing"]) * idle_w + float(walk["support_swing"]) * walk_w + float(run["support_swing"]) * run_w_final,
 		"run_lean": run_w,
@@ -3172,6 +4685,107 @@ func _apply_carry_pose(carry: Dictionary, amp: float, delta: float, body_pose: D
 ## still marches square, a hunter stalks, a wizard glides, an assassin slinks
 ## and the fox spirit bounds. It fades with the gait so it never fights the
 ## idle tells.
+func _apply_class_gait(amp: float, run_lean: float, idle_weight: float) -> void:
+	var gait := clampf(amp, 0.0, 1.0)
+	if gait <= 0.02:
+		return
+	var phase := _walk_phase
+	var run := clampf(run_lean, 0.0, 1.0)
+	match equipped_weapon:
+		"sword":
+			# Wide, planted knight's stride: bigger hip drive, high deliberate
+			# knee lift and a broad stance that lands flat.
+			var l_wave := pow(maxf(cos(phase + 0.55), 0.0), 2.2)
+			var r_wave := pow(maxf(-cos(phase + 0.55), 0.0), 2.2)
+			_left_hip.rotation.x *= 1.14
+			_right_hip.rotation.x *= 1.14
+			_left_knee.rotation.x -= (0.17 + 0.07 * run) * l_wave * gait
+			_right_knee.rotation.x -= (0.17 + 0.07 * run) * r_wave * gait
+			_left_hip.rotation.z -= 0.045 * gait
+			_right_hip.rotation.z += 0.045 * gait
+		"bow":
+			# Loaded hunter's crouch: short, quiet steps with springy knees and a
+			# loping surge when the pace picks up.
+			var l_wave := pow(maxf(cos(phase + 0.55), 0.0), 2.2)
+			var r_wave := pow(maxf(-cos(phase + 0.55), 0.0), 2.2)
+			_left_hip.rotation.x = _left_hip.rotation.x * 0.84 + 0.04 * gait
+			_right_hip.rotation.x = _right_hip.rotation.x * 0.84 + 0.04 * gait
+			_left_knee.rotation.x -= (0.11 + 0.09 * run) * gait + 0.07 * l_wave * gait
+			_right_knee.rotation.x -= (0.11 + 0.09 * run) * gait + 0.07 * r_wave * gait
+			var lope := sin(phase * 2.0) * 0.05 * run * gait
+			_left_hip.rotation.x += lope
+			_right_hip.rotation.x += lope
+		"staff":
+			# Soft, gliding step: knees barely drive and the hips swing narrow so
+			# the robe seems to float over the ground.
+			_left_hip.rotation.x *= 0.88
+			_right_hip.rotation.x *= 0.88
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, -0.045 * gait, 0.45)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, -0.045 * gait, 0.45)
+			_left_hip.rotation.z -= 0.015 * gait
+			_right_hip.rotation.z += 0.015 * gait
+		"dagger":
+			# Low assassin's prowl: deep crouch, tucked knees and a ninja sprint
+			# that folds even tighter.
+			var l_wave := pow(maxf(cos(phase + 0.55), 0.0), 2.2)
+			var r_wave := pow(maxf(-cos(phase + 0.55), 0.0), 2.2)
+			var crouch := gait + 0.25 * run * gait
+			_left_hip.rotation.x = _left_hip.rotation.x * 0.92 + 0.07 * crouch
+			_right_hip.rotation.x = _right_hip.rotation.x * 0.92 + 0.07 * crouch
+			_left_knee.rotation.x -= (0.15 + 0.09 * run) * crouch + (0.20 + 0.12 * run) * l_wave * gait
+			_right_knee.rotation.x -= (0.15 + 0.09 * run) * crouch + (0.20 + 0.12 * run) * r_wave * gait
+			_left_hip.rotation.z -= 0.02 * gait
+			_right_hip.rotation.z += 0.02 * gait
+		"kitsune":
+			# Bounding fox prance: high knees, lightly staggered hips and a leap
+			# that kicks up through the stride.
+			var l_wave := pow(maxf(cos(phase + 0.55), 0.0), 2.2)
+			var r_wave := pow(maxf(-cos(phase + 0.55), 0.0), 2.2)
+			_left_knee.rotation.x -= (0.26 + 0.14 * run) * l_wave * gait
+			_right_knee.rotation.x -= (0.26 + 0.14 * run) * r_wave * gait
+			var stagger := sin(phase + 0.35) * 0.05 * gait
+			_left_hip.rotation.z += -0.03 * gait + stagger
+			_right_hip.rotation.z += 0.03 * gait + stagger
+			_left_hip.rotation.x *= 1.06
+			_right_hip.rotation.x *= 1.06
+
+## Foot attitude per class, applied after the feet have been levelled against
+## the class gait. Positive `rotation.x` lifts the toe, negative points it down.
+func _apply_class_foot_style(amp: float, run_lean: float) -> void:
+	var gait := clampf(amp, 0.0, 1.0)
+	if gait <= 0.02:
+		return
+	var phase := _walk_phase
+	var run := clampf(run_lean, 0.0, 1.0)
+	var left_wave := pow(maxf(cos(phase + 0.55), 0.0), 2.2)
+	var right_wave := pow(maxf(-cos(phase + 0.55), 0.0), 2.2)
+	var left_strike := clampf(sin(phase), 0.0, 1.0)
+	var right_strike := clampf(-sin(phase), 0.0, 1.0)
+	var left_push := clampf(-sin(phase), 0.0, 1.0)
+	var right_push := clampf(sin(phase), 0.0, 1.0)
+	match equipped_weapon:
+		"sword":
+			# Heavy stomp: a firm toe-up on contact and nearly no toe-off.
+			_left_foot.rotation.x += gait * (0.09 * left_strike * (0.55 + 0.45 * run) - 0.025 * left_push)
+			_right_foot.rotation.x += gait * (0.09 * right_strike * (0.55 + 0.45 * run) - 0.025 * right_push)
+		"bow":
+			# Gripping feet with a light spring under the lope.
+			_left_foot.rotation.x += gait * (0.045 * left_wave + 0.11 * run * left_push)
+			_right_foot.rotation.x += gait * (0.045 * right_wave + 0.11 * run * right_push)
+		"staff":
+			# Long trailing toe sweep under the robe.
+			_left_foot.rotation.x += gait * (-0.11 * left_push - 0.06 * left_wave)
+			_right_foot.rotation.x += gait * (-0.11 * right_push - 0.06 * right_wave)
+		"dagger":
+			# Balanced on the balls of the feet, toes pointed down throughout.
+			var tiptoe := 0.175 * gait * (0.86 + 0.14 * run)
+			_left_foot.rotation.x -= tiptoe
+			_right_foot.rotation.x -= tiptoe
+		"kitsune":
+			# Light, flicking toes on the prance.
+			_left_foot.rotation.x += gait * (0.14 * left_wave - 0.05 * left_push * (0.5 + 0.5 * run))
+			_right_foot.rotation.x += gait * (0.14 * right_wave - 0.05 * right_push * (0.5 + 0.5 * run))
+
 func _apply_locomotion_style(amp: float, run_lean: float, idle_weight: float) -> void:
 	var gait := clampf(amp, 0.0, 1.0)
 	if gait <= 0.02:
@@ -3180,34 +4794,57 @@ func _apply_locomotion_style(amp: float, run_lean: float, idle_weight: float) ->
 	var stride := sin(_walk_phase)
 	match equipped_weapon:
 		"sword":
-			# A knight's march: planted chest, small weighty roll.
-			_upper_body.rotation.x -= 0.035 * run
-			_upper_body.rotation.z += stride * 0.012 * gait
-			_head.rotation.x += 0.030 * run
+			# A knight's march: square planted chest, proud head, heavy shoulders.
+			_upper_body.rotation.x -= 0.040 * run
+			_upper_body.rotation.z += stride * 0.016 * gait
+			_upper_body.rotation.y += -stride * 0.022 * gait
+			_head.rotation.x += 0.034 * run
+			_head.rotation.z += -stride * 0.016 * gait
+			_left_shoulder.rotation.z -= 0.030 * gait
+			_right_shoulder.rotation.z += 0.030 * gait
+			_body.position.x += stride * 0.008 * gait
 		"bow":
-			# A hunter's stalk: low shoulders and a slow scan along the draw line.
-			_upper_body.rotation.x -= 0.050 * run
-			_head.rotation.y += stride * 0.050 * gait
+			# A hunter's stalk: low shoulders, forward prowl, slow scan.
+			_upper_body.rotation.x -= 0.065 * run + 0.030 * gait
+			_upper_body.rotation.z += sin(_walk_phase * 2.0) * 0.020 * gait
+			_head.rotation.y += stride * 0.070 * gait
+			_head.rotation.x += 0.040 * gait + 0.030 * run
+			_left_shoulder.rotation.z -= 0.045 * gait
+			_body.position.y -= 0.006 * gait
 		"staff":
-			# A wizard's glide: long, rolling stride under heavy robes.
-			_upper_body.rotation.y += stride * 0.045 * gait
-			_upper_body.rotation.z += cos(_walk_phase) * 0.030 * gait
+			# A wizard's glide: long rolling stride under heavy robes, sleeves
+			# trailing, chin lifted.
+			_upper_body.rotation.y += stride * 0.065 * gait
+			_upper_body.rotation.z += cos(_walk_phase) * 0.045 * gait
+			_head.rotation.y -= stride * 0.035 * gait
+			_head.rotation.x -= 0.030 * gait
+			_left_shoulder.rotation.z -= 0.055 * gait
+			_right_shoulder.rotation.z += 0.028 * gait
+			_body.position.x += cos(_walk_phase) * 0.010 * gait
 		"dagger":
-			# An assassin's slink: chest closed and low, head level and watchful.
+			# An assassin's slink: chest closed and low, hips leading, head level
+			# and watchful.
 			var sneak := gait * (1.0 - run)
-			_upper_body.rotation.x -= 0.085 * gait + 0.130 * run
-			_upper_body.rotation.y += stride * 0.080 * gait
-			_head.rotation.x += 0.075 * gait + 0.095 * run
-			_head.rotation.y -= stride * 0.050 * gait
-			_body.position.x += stride * 0.010 * sneak
+			_upper_body.rotation.x -= 0.095 * gait + 0.135 * run
+			_upper_body.rotation.y += stride * 0.105 * gait
+			_upper_body.rotation.z += cos(_walk_phase) * 0.022 * gait
+			_head.rotation.x += 0.085 * gait + 0.100 * run
+			_head.rotation.y -= stride * 0.065 * gait
+			_body.position.x += stride * 0.016 * sneak
+			_left_shoulder.rotation.z -= 0.035 * gait
 		"kitsune":
-			# A fox spirit's bound: shoulders pitch with each leap, muzzle leads.
+			# A fox spirit's bound: shoulders pitch with each leap, sleeves flare,
+			# the muzzle leads the bounce.
 			var bound := gait * (0.35 + 0.65 * run)
 			var pound := sin(_walk_phase * 2.0 + 0.4)
-			_upper_body.rotation.x -= 0.100 * bound + 0.100 * run
-			_upper_body.rotation.z += pound * 0.040 * bound
-			_head.rotation.x += 0.120 * bound + 0.080 * run
-			_head.rotation.z -= pound * 0.030 * bound
+			_upper_body.rotation.x -= 0.105 * bound + 0.105 * run
+			_upper_body.rotation.z += pound * 0.050 * bound
+			_upper_body.rotation.y += stride * 0.035 * gait
+			_head.rotation.x += 0.125 * bound + 0.085 * run
+			_head.rotation.z -= pound * 0.038 * bound
+			_left_shoulder.rotation.z -= 0.050 * bound
+			_right_shoulder.rotation.z += 0.045 * bound
+			_body.position.y += absf(sin(_walk_phase * 2.0)) * 0.010 * bound
 
 ## Two-bone IK for the shoulder/elbow chain. The target is the hand centre in
 ## upper-body space (or world space when `target_is_global` is set), so authoring
@@ -3284,6 +4921,11 @@ func _apply_locomotion_ik(amp: float, run_lean: float) -> void:
 	# the arms stop reading as two rigid poles.
 	main_target += Vector3(0.0, -double * 0.012 * gait, swing * 0.020 * gait)
 	support_target += Vector3(0.0, double * 0.009 * gait, -swing * 0.018 * gait)
+	# The thief pumps both arms harder as the pace picks up; the free hand
+	# keeps a lighter guard swing so the pair stops looking like a statue.
+	if equipped_weapon == "dagger":
+		main_target += Vector3(0.0, double * 0.010 * gait, -swing * 0.065 * gait)
+		support_target += Vector3(0.0, -double * 0.012 * gait, swing * 0.048 * gait)
 	var main_side := str(data.get("main", "right"))
 	var support_side := "left" if main_side == "right" else "right"
 	_solve_arm_ik(main_side, main_target, data["main_pole"])
@@ -3328,6 +4970,8 @@ func _lowest_sole_offset() -> float:
 ## id, so a talent added to `SkillLibrary` later still gets a sensible flare
 ## without another match arm here.
 func _skill_flare() -> float:
+	if bool(_skill_data.get("ultimate", false)) or str(_skill_data.get("pose", "")) == "ultimate":
+		return 1.3
 	match str(_skill_data.get("effect", "")):
 		"dash":
 			return 0.58
@@ -3465,7 +5109,10 @@ func _animate_weapon(delta: float, t: float, carry: Dictionary, amp: float) -> v
 		var rest_hand := _upper_body.global_transform.affine_inverse() * hand.global_position
 		var swing_hand := _keys_point(t, path["main"] as Array)
 		_solve_arm_ik(main_side, rest_hand.lerp(swing_hand, weight), arm_data["main_pole"])
-		if equipped_offhand == "shield" and path.has("support"):
+		# The shield tuck only makes sense when the board is actually shown.
+		# With the off-hand stowed the authored `_pose_*` left-arm gestures own
+		# the support arm, so an empty fist never rides a shield path.
+		if show_offhand and equipped_offhand == "shield" and path.has("support"):
 			var support_rest := _upper_body.global_transform.affine_inverse() * _left_hand.global_position
 			var tuck := _keys_point(t, path["support"] as Array)
 			_solve_arm_ik("left", support_rest.lerp(tuck, weight), arm_data["support_pole"])
@@ -3484,11 +5131,34 @@ func _animate_weapon(delta: float, t: float, carry: Dictionary, amp: float) -> v
 		hand.global_position + hero_basis * wobble - world_basis * grip
 	)
 
+	# The staff is a two-handed carry: the left hand rides the live shaft just
+	# above the right fist. Solving it from the placed staff (rather than a
+	# fixed offset) keeps both palms on the wood through idle, walk and run;
+	# during an attack it releases into the authored casting hand.
 	if weapon_id == "staff":
+		# During Arcane Cataclysm the support hand lets go of the wood and rises
+		# to the sky with the spell; a normal strike only briefly loses its hold.
+		var support_hold := (1.0 - weight) * _ultimate_support_weight()
+		if support_hold > 0.01:
+			var shaft_world := node.global_transform * Vector3(0.0, STAFF_SUPPORT_Y, 0.0)
+			var shaft_target := _upper_body.global_transform.affine_inverse() * shaft_world
+			var support_rest := _upper_body.global_transform.affine_inverse() * _left_hand.global_position
+			_solve_arm_ik("left", support_rest.lerp(shaft_target, support_hold), ARM_TARGETS["staff"]["support_pole"])
+
+	if weapon_id == "staff":
+		var cast_flare := 1.0 - _ultimate_support_weight()
 		if _staff_light != null:
-			_staff_light.light_energy = 0.7 + 1.8 * weight + sin(_idle_time * 2.2) * 0.08
+			_staff_light.light_energy = 0.7 + 1.8 * weight + 2.4 * cast_flare + sin(_idle_time * 2.2) * 0.08
 		if _staff_crystal != null:
-			_staff_crystal.scale = _staff_crystal_rest_scale * (1.0 + 0.18 * weight)
+			_staff_crystal.scale = _staff_crystal_rest_scale * (1.0 + 0.18 * weight + 0.55 * cast_flare)
+
+## How much the staff support hand stays glued to the shaft. Arcane Cataclysm
+## releases it for the overhead cast and catches it again on the recovery.
+func _ultimate_support_weight() -> float:
+	if not _skill_active or str(_skill_data.get("effect", "")) != "ult_cataclysm":
+		return 1.0
+	var t := clampf(_skill_time / maxf(_skill_duration, 0.01), 0.0, 1.0)
+	return smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.88, 1.0, t))
 
 ## Slow, weapon-specific secondary motion for the idle stance. Keeping these
 ## tiny but distinct is what lets a player read the class from body language
@@ -3497,15 +5167,15 @@ func _idle_weapon_motion(weapon_id: String) -> Vector3:
 	var t := _idle_time
 	match weapon_id:
 		"sword":
-			return Vector3(sin(t * 0.7) * 0.006, sin(t * 1.3) * 0.008, sin(t * 0.9 + 0.4) * 0.005)
+			return Vector3(sin(t * 0.7) * 0.012, sin(t * 1.3) * 0.016, sin(t * 0.9 + 0.4) * 0.010)
 		"bow":
-			return Vector3(sin(t * 0.5 + 1.0) * 0.004, sin(t * 0.9) * 0.004, 0.0)
+			return Vector3(sin(t * 0.5 + 1.0) * 0.008, sin(t * 0.9) * 0.008, sin(t * 0.7 + 0.4) * 0.004)
 		"staff":
-			return Vector3(sin(t * 0.6) * 0.008, sin(t * 1.1 + 0.3) * 0.012, cos(t * 0.8) * 0.006)
+			return Vector3(sin(t * 0.6) * 0.016, sin(t * 1.1 + 0.3) * 0.024, cos(t * 0.8) * 0.012)
 		"dagger":
-			return Vector3(sin(t * 1.7) * 0.007, absf(sin(t * 1.9)) * 0.010, sin(t * 1.4) * 0.006)
+			return Vector3(sin(t * 1.7) * 0.014, absf(sin(t * 1.9)) * 0.020, sin(t * 1.4) * 0.012)
 		"kitsune":
-			return Vector3(sin(t * 0.8) * 0.008, sin(t * 1.4 + 0.5) * 0.010, cos(t * 0.7) * 0.006)
+			return Vector3(sin(t * 0.8) * 0.016, sin(t * 1.4 + 0.5) * 0.020, cos(t * 0.7) * 0.012)
 	return Vector3.ZERO
 
 ## Character-space grip solved from the blade's own +Y direction. `roll` turns
@@ -3526,6 +5196,12 @@ func _grip_basis(weapon_id: String, t: float, weight: float, carry: Dictionary, 
 			arc = combo_arcs[clampi(_combo_index, 0, combo_arcs.size() - 1)]
 		var attack_dir := _keys_vec(t, arc)
 		direction = direction.normalized().lerp(attack_dir, weight).normalized()
+	if _skill_active and not _attack_active and weight <= 0.001:
+		var skill_t := clampf(_skill_time / maxf(_skill_duration, 0.01), 0.0, 1.0)
+		var skill_dir := _skill_grip_direction(weapon_id, skill_t)
+		if skill_dir.length_squared() > 0.001:
+			var skill_w := smoothstep(0.0, 0.12, skill_t) * (1.0 - smoothstep(0.84, 1.0, skill_t))
+			direction = direction.normalized().lerp(skill_dir.normalized(), skill_w).normalized()
 	var sway := sin(_walk_phase) * 0.035 * gait + sin(_idle_time * 1.15 + 0.6) * 0.02 * (1.0 - gait)
 	direction = direction.rotated(Vector3.UP, sway)
 	var basis := _basis_from_y(direction, float(profile["roll"]))
@@ -3533,6 +5209,49 @@ func _grip_basis(weapon_id: String, t: float, weight: float, carry: Dictionary, 
 	if absf(torso_yaw) > 0.0001:
 		basis = Basis(Vector3.UP, torso_yaw) * basis
 	return basis
+
+## Direction keys for weapons whose cast animation turns the prop through a
+## large arc. Returns zero for weapons that animate themselves (bow, kitsune)
+## or that should keep their carry orientation.
+func _skill_grip_direction(weapon_id: String, skill_t: float) -> Vector3:
+	match weapon_id:
+		"sword":
+			# Raise overhead, cleave down into the ground, then hold the plant.
+			return _keys_vec(skill_t, [
+				[0.0, Vector3(0.25, 0.62, 0.74)],
+				[0.30, Vector3(0.06, 0.97, 0.22)],
+				[0.48, Vector3(0.0, 0.98, 0.10)],
+				[0.58, Vector3(0.0, -0.70, -0.71)],
+				[0.72, Vector3(0.0, -0.90, -0.44)],
+				[0.90, Vector3(0.02, -0.82, -0.57)],
+				[1.0, Vector3(0.30, 0.55, 0.78)],
+			])
+		"staff":
+			# Crystal held high, then slammed down and forward.
+			return _keys_vec(skill_t, [
+				[0.0, Vector3(0.06, 0.99, -0.12)],
+				[0.34, Vector3(0.02, 0.99, 0.12)],
+				[0.50, Vector3(0.0, 0.96, 0.28)],
+				[0.60, Vector3(0.0, -0.62, -0.78)],
+				[0.74, Vector3(0.0, -0.82, -0.57)],
+				[0.92, Vector3(0.0, -0.74, -0.67)],
+				[1.0, Vector3(0.06, 0.99, -0.12)],
+			])
+		"dagger":
+			# Forward-hemisphere arcs only, alternating sides so the blade never
+			# spins end-over-end during the shadow flurry.
+			return _keys_vec(skill_t, [
+				[0.0, Vector3(0.25, -0.34, -0.90)],
+				[0.16, Vector3(0.05, 0.25, -0.97)],
+				[0.30, Vector3(-0.58, 0.06, -0.81)],
+				[0.44, Vector3(0.56, -0.08, -0.82)],
+				[0.58, Vector3(-0.52, 0.18, -0.83)],
+				[0.72, Vector3(0.52, -0.04, -0.85)],
+				[0.86, Vector3(-0.20, 0.28, -0.94)],
+				[0.94, Vector3(0.0, 0.30, -0.95)],
+				[1.0, Vector3(0.25, -0.34, -0.90)],
+			])
+	return Vector3.ZERO
 
 ## Builds a right-handed basis whose local +Y points along `direction` and whose
 ## local -Z faces forward. The blade roll is then applied around the local +Y
@@ -3590,6 +5309,11 @@ func _keys_vec(t: float, keys: Array) -> Vector3:
 ## its guard angle.
 func _animate_offhand(delta: float, carry: Dictionary, amp: float) -> void:
 	if not offhand_in_use():
+		return
+	# The prop itself stays out of the rig, but the shield arm still receives
+	# its support tuck from `_animate_weapon`, so dropping the visual never
+	# removes the guard silhouette or the off-hand's stat bonuses.
+	if not show_offhand:
 		return
 	var node := _offhand_nodes.get(equipped_offhand) as Node3D
 	if node == null:
@@ -3683,12 +5407,16 @@ func _animate_bow(delta: float, t: float, weight: float, carry: Dictionary, amp:
 	var aim := weight
 	var skill_t := 0.0
 	var skill_pose := ""
+	var sky_w := 0.0
 	if _skill_active:
 		skill_t = clampf(_skill_time / maxf(_skill_duration, 0.01), 0.0, 1.0)
 		skill_pose = str(_skill_data.get("pose", ""))
 		var skill_w := smoothstep(0.0, 0.16, skill_t) * (1.0 - smoothstep(0.76, 1.0, skill_t))
 		if skill_pose == "shot" or skill_pose == "volley":
 			aim = maxf(aim, skill_w)
+		elif skill_pose == "ultimate":
+			sky_w = smoothstep(0.0, 0.14, skill_t) * (1.0 - smoothstep(0.80, 1.0, skill_t))
+			aim = maxf(aim, sky_w)
 
 	# The drawing hand pulls the string; the bow itself stays near full draw
 	# while the hand rides the nock. Keyed separately from the attack weight so
@@ -3700,11 +5428,13 @@ func _animate_bow(delta: float, t: float, weight: float, carry: Dictionary, amp:
 		draw = _keys(skill_t, [[0.0, 0.0], [0.20, 0.35], [0.48, 0.95], [0.66, 1.0], [0.72, 0.0], [1.0, 0.0]]) * aim
 	elif skill_pose == "volley":
 		draw = clampf(0.55 + 0.55 * sin(clampf((skill_t - 0.30) / 0.50, 0.0, 1.0) * PI * 5.0), 0.0, 1.0) * aim
+	elif skill_pose == "ultimate":
+		draw = _keys(skill_t, [[0.0, 0.0], [0.16, 0.35], [0.34, 0.92], [0.54, 1.0], [0.60, 0.0], [0.72, 0.7], [0.82, 0.0], [1.0, 0.0]]) * aim
 
 	var data: Dictionary = ARM_TARGETS["bow"]
-	# Left arm carries the bow low, then extends it toward the target as the
-	# draw comes up. Blending in upper-body space keeps the arm attached to the
-	# twisting torso.
+	# Left arm carries the bow out at the hip, then extends it toward the target
+	# as the draw comes up. Blending in upper-body space keeps the arm attached
+	# to the twisting torso.
 	var move_w := clampf(_move_blend, 0.0, 1.0)
 	var run_w := clampf(float(carry.get("run_lean", 0.0)), 0.0, 1.0)
 	var walk_w := move_w * (1.0 - run_w)
@@ -3713,21 +5443,34 @@ func _animate_bow(delta: float, t: float, weight: float, carry: Dictionary, amp:
 		+ (data["walk"]["main"] as Vector3) * walk_w \
 		+ (data["run"]["main"] as Vector3) * move_w * run_w
 	var swing := sin(_walk_phase)
-	carry_hand += Vector3(0.0, -absf(swing) * 0.008 * gait, swing * 0.014 * gait)
-	var bow_hand := carry_hand.lerp(BOW_AIM_HAND, clampf(aim, 0.0, 1.0))
+	var double_swing := sin(_walk_phase * 2.0)
+	carry_hand += Vector3(0.0, -double_swing * 0.010 * gait, swing * 0.024 * gait)
+	var aim_w := clampf(aim, 0.0, 1.0)
+	var bow_hand := carry_hand.lerp(BOW_AIM_HAND, smoothstep(0.0, 0.25, aim_w))
+	if sky_w > 0.0:
+		bow_hand = bow_hand.lerp(BOW_SKY_HAND, sky_w)
 	_solve_arm_ik("left", bow_hand, data["main_pole"])
 
-	# Keep the bow upright in the character's frame no matter how the arm
-	# swings. The local +Z axis points up, the string (+Y) faces the archer and
-	# the belly (-Y) faces the target. The cant opens on the draw so the limbs
-	# clear the face.
+	# Keep the bow steady in the character's frame no matter how the arm swings.
+	# The local +Z axis points up, the string (+Y) faces the archer and the
+	# belly (-Y) faces the target. At rest the bow leans out and forward at the
+	# left hip so both limbs clear the legs; raising to aim squares it upright
+	# and the cant opens on the draw so the limbs clear the face.
 	var cant := float(carry["cant"]) + sin(_idle_time * 0.8) * 0.02 * (1.0 - gait)
-	var pitch := float(carry["pitch"])
+	var pitch := float(carry["pitch"]) + sin(_idle_time * 0.6 + 0.5) * 0.015 * (1.0 - gait)
+	var twist := float(carry.get("yaw", 0.0)) + sin(_walk_phase) * 0.030 * gait
+	cant = lerpf(cant, 0.08, aim_w)
+	pitch = lerpf(pitch, 0.0, aim_w)
+	twist = lerpf(twist, 0.0, aim_w)
 	if aim > 0.0:
 		cant -= 0.10 * aim
 		pitch -= _keys(t if weight > 0.0 else skill_t, [[0.0, 0.0], [0.24, -0.05], [0.6, -0.03], [0.82, 0.0], [1.0, 0.0]]) * aim
+	# Starfall angles the whole bow skyward so the arrows are loosed at the
+	# heavens rather than at the horizon.
+	pitch += 0.55 * sky_w
 	var yaw := rotation.y + _upper_body.rotation.y * 0.35
 	var desired := Basis(Vector3.UP, yaw) \
+		* Basis(Vector3.UP, twist) \
 		* Basis(Vector3(0.0, 0.0, 1.0), cant) \
 		* Basis(Vector3.RIGHT, pitch) \
 		* Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3(0.0, 1.0, 0.0))
@@ -3746,13 +5489,21 @@ func _animate_bow(delta: float, t: float, weight: float, carry: Dictionary, amp:
 			_bow_string_rest_scale.z
 		)
 
-	# The right hand is solved onto the live string nock, so the fingers stay
-	# glued to the string instead of sawing at the air beside it. At rest it
-	# drops to the hip; the blend is what makes the nock and the hand meet.
-	var nock_local := Vector3(0.0, _bow_string_rest_position.y + string_offset, 0.0)
-	var nock_upper := _upper_body.global_transform.affine_inverse() * (_bow.global_transform * nock_local)
-	var anchor := clampf(aim, 0.0, 1.0)
-	var draw_target := BOW_DRAW_REST.lerp(nock_upper, smoothstep(0.0, 0.35, anchor))
+	# Right hand at rest swings naturally against the stride like a walker's
+	# free arm, instead of being pinned beside the string. As the aim comes up
+	# it glides to the full-draw anchor; the string is keyed back to meet the
+	# fingers, so the hand never gets yanked forward when the string snaps home
+	# on release.
+	var right_rest: Vector3 = (data["idle"]["support"] as Vector3) * idle_w \
+		+ (data["walk"]["support"] as Vector3) * walk_w \
+		+ (data["run"]["support"] as Vector3) * move_w * run_w
+	right_rest += Vector3(0.0, double_swing * 0.010 * gait, -swing * 0.095 * gait * (0.8 + 0.35 * run_w))
+	var upper_inv := _upper_body.global_transform.affine_inverse()
+	var rest_nock := upper_inv * (_bow.global_transform * Vector3(0.0, _bow_string_rest_position.y, 0.0))
+	var full_nock := upper_inv * (_bow.global_transform * Vector3(0.0, _bow_string_rest_position.y + 0.15, 0.0))
+	var hand_pull := clampf(maxf(draw, 0.82), 0.0, 1.0)
+	var nock_target := rest_nock.lerp(full_nock, hand_pull)
+	var draw_target := right_rest.lerp(nock_target, smoothstep(0.0, 0.32, aim_w))
 	var draw_pole: Vector3 = data.get("draw_pole", data["support_pole"])
 	_solve_arm_ik("right", draw_target, draw_pole)
 
@@ -3766,19 +5517,74 @@ func _animate_bow(delta: float, t: float, weight: float, carry: Dictionary, amp:
 			_bow_arrow.position = Vector3(0.0, _bow_string_rest_position.y + string_offset, 0.045)
 
 func _animate_kitsune(delta: float, t: float, weight: float, carry: Dictionary, amp: float) -> void:
+	var gait := clampf(amp, 0.0, 1.0)
 	var offset: Vector3 = carry["offset"]
 	var energy := float(carry["energy"])
 	var target_scale := float(carry["scale"])
-	if weight > 0.0:
+	var data: Dictionary = ARM_TARGETS["kitsune"]
+	var upper_inv := _upper_body.global_transform.affine_inverse()
+	# Melee casts solve both palms onto authored claw/raking paths, then blend
+	# back into the locomotion targets, so the gesture travels through the
+	# hands instead of hiding inside a shoulder euler.
+	if weight > 0.0 and ATTACK_HANDS.has("kitsune"):
+		var main_rest := upper_inv * _left_hand.global_position
+		var support_rest := upper_inv * _right_hand.global_position
+		var paths: Array = ATTACK_HANDS["kitsune"]
+		var path: Dictionary = paths[clampi(_combo_index, 0, paths.size() - 1)]
+		_solve_arm_ik("left", main_rest.lerp(_keys_point(t, path["main"] as Array), weight), data["main_pole"])
+		_solve_arm_ik("right", support_rest.lerp(_keys_point(t, path["support"] as Array), weight), data["support_pole"])
 		var surge := _keys(t, [[0.0, 0.0], [0.28, 0.8], [0.5, 1.25], [0.74, 0.55], [1.0, 0.0]]) * weight
-		offset += Vector3(0.0, 0.05 * surge, -0.22 * surge)
+		offset += Vector3(0.0, 0.02 * surge, -0.15 * surge)
 		energy += 1.9 * surge
-		target_scale += 0.28 * surge
+		target_scale += 0.20 * surge
+	# Nine-Tail Requiem floods the relic with foxfire and sweeps it far out in
+	# front of the caster while the whole spirit spins faster around it.
+	var ult_w := 0.0
+	var skill_t := 0.0
+	if _skill_active:
+		skill_t = clampf(_skill_time / maxf(_skill_duration, 0.01), 0.0, 1.0)
+		if str(_skill_data.get("pose", "")) == "ultimate" or str(_skill_data.get("effect", "")) == "ult_ninetails":
+			ult_w = smoothstep(0.0, 0.14, skill_t) * (1.0 - smoothstep(0.78, 1.0, skill_t))
+	if ult_w > 0.0:
+		offset += Vector3(0.0, 0.03, -0.26) * ult_w
+		energy += 3.2 * ult_w
+		target_scale += 0.7 * ult_w
+	if _hero_look != null and _hero_look.has_method("set_tail_flare"):
+		_hero_look.call("set_tail_flare", ult_w)
+
+	# The relic lives in the hero's own frame, floating a hand's breadth above
+	# the left palm. Solving it against the palm position (not the hand's
+	# rotation) keeps it level and readable while the arm swings, runs or
+	# casts; the spring smooth gives it a little weight and trail.
+	var hero_basis := Basis(Vector3.UP, rotation.y)
+	var hero_inv := global_transform.affine_inverse()
+	var palm_world := _left_hand.global_position + hero_basis * Vector3(0.0, 0.045, -0.02)
+	var palm_char := hero_inv * palm_world
+	var target_anchor := palm_char + Vector3(0.0, 0.095, 0.0) + offset
+	if not _kitsune_anchor_ready:
+		_kitsune_anchor = target_anchor
+		_kitsune_anchor_ready = true
+	else:
+		_kitsune_anchor = _kitsune_anchor.lerp(target_anchor, 1.0 - exp(-13.0 * maxf(delta, 0.0001)))
+	_kitsune_scale = lerpf(_kitsune_scale, target_scale, 1.0 - exp(-10.0 * maxf(delta, 0.0001)))
+	var hover := Vector3(
+		sin(_idle_time * 1.15) * 0.018,
+		sin(_idle_time * 2.1) * 0.026,
+		cos(_idle_time * 0.9) * 0.016
+	) * (0.75 + 0.25 * clampf(energy, 0.5, 2.5)) \
+		+ Vector3(0.0, -absf(sin(_walk_phase)) * 0.010 * gait, 0.0)
+	var spin := skill_t * 5.2 * ult_w if ult_w > 0.0 else 0.0
+	var sway := Basis(Vector3.UP, sin(_idle_time * 0.7) * 0.12 + sin(_walk_phase) * 0.05 * gait + spin)
+	var tilt := Basis(Vector3.RIGHT, sin(_idle_time * 1.2) * 0.08 + sin(_walk_phase) * 0.05 * gait \
+		+ sin(_idle_time * 6.0) * 0.06 * ult_w)
+	var local_basis := sway * tilt * Basis.from_scale(Vector3.ONE * _kitsune_scale)
+	_kitsune.set("driven_externally", true)
+	_kitsune.global_transform = Transform3D(
+		hero_basis * local_basis,
+		global_position + hero_basis * (_kitsune_anchor + hover)
+	)
 	_kitsune.call("set_motion_offset", offset)
 	_kitsune.call("set_energy", energy)
-	_kitsune.scale = _kitsune.scale.lerp(Vector3.ONE * target_scale, 1.0 - exp(-10.0 * delta))
-	_kitsune.rotation.z = sin(_idle_time * 1.2) * 0.08 + sin(_walk_phase) * 0.05 * clampf(amp, 0.0, 1.0)
-	_kitsune.rotation.y = sin(_idle_time * 0.7) * 0.12
 
 func _weapon_flourish(weapon_id: String, t: float) -> Dictionary:
 	match weapon_id:
@@ -3885,6 +5691,8 @@ func _apply_attack_lower_body(t: float, weight: float) -> void:
 ## share a stance without sharing a spell.
 func _apply_skill_pose(pose: String, t: float) -> void:
 	var weight := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.76, 1.0, t))
+	if pose == "ultimate":
+		weight = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.84, 1.0, t))
 	if weight <= 0.0:
 		return
 	var pulse := sin(t * PI)
@@ -3966,6 +5774,8 @@ func _apply_skill_pose(pose: String, t: float) -> void:
 			_skill_pose_flurry(t, weight)
 		"spirit":
 			_skill_pose_spirit(t, weight)
+		"ultimate":
+			_skill_pose_ultimate(t, weight)
 	_level_feet()
 	_ground_feet()
 
@@ -4070,6 +5880,104 @@ func _skill_pose_spirit(t: float, weight: float) -> void:
 	_upper_body.rotation.y += _keys(t, [[0.0, 0.0], [0.30, -0.26], [0.70, -0.20], [1.0, 0.0]]) * weight
 	_head.rotation.y += _keys(t, [[0.0, 0.0], [0.30, 0.22], [0.70, 0.16], [1.0, 0.0]]) * weight
 	_head.rotation.z += 0.08 * weight
+
+## Bespoke whole-body casting animations for the five ultimates. Each school
+## gets a large, readable silhouette: a knight's overhead judgment, an archer
+## arching to the sky, an invoker raising the staff and free hand, an assassin
+## coiled into a shadow flurry and a foxcaller spreading into a spirit wing.
+func _skill_pose_ultimate(t: float, weight: float) -> void:
+	match equipped_weapon:
+		"sword":
+			# Sovereign's Verdict: both hands hoist the greatsword overhead, then
+			# drive it down into the marked ground and hold the deep plant.
+			_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -0.12], [0.56, 0.34], [0.72, 0.28], [1.0, 0.0]]), weight)
+			_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.30, 0.10], [0.56, -0.34], [0.72, -0.28], [1.0, 0.0]]), weight)
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -0.18], [0.56, -0.54], [0.72, -0.42], [1.0, 0.0]]), weight)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -0.22], [0.56, -0.48], [0.72, -0.38], [1.0, 0.0]]), weight)
+			_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.14, weight)
+			_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.16, weight)
+			_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.2], [0.28, -2.80], [0.50, -2.98], [0.58, 0.92], [0.68, 1.16], [0.86, 0.78], [1.0, 0.0]]), weight)
+			_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.30, 0.26], [0.52, 0.10], [0.60, 0.34], [1.0, 0.08]]), weight)
+			_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.28, 0.68], [0.50, 0.48], [0.58, 0.08], [0.80, 0.20], [1.0, 0.25]]), weight)
+			_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.28, -2.55], [0.50, -2.76], [0.58, 0.80], [0.68, 0.98], [0.86, 0.52], [1.0, 0.0]]), weight)
+			_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, -0.22, weight)
+			_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.28, 0.58], [0.50, 0.44], [0.58, 0.10], [0.80, 0.30], [1.0, 0.25]]), weight)
+			_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.30, -0.28], [0.50, -0.34], [0.60, 0.36], [0.78, 0.20], [1.0, 0.0]]) * weight
+			_upper_body.rotation.y += _keys(t, [[0.0, 0.0], [0.30, -0.20], [0.58, 0.10], [0.80, 0.06], [1.0, 0.0]]) * weight
+			_head.rotation.x += _keys(t, [[0.0, 0.0], [0.32, 0.22], [0.58, -0.16], [0.80, -0.08], [1.0, 0.0]]) * weight
+			_body.position.z += _keys(t, [[0.0, 0.0], [0.30, 0.04], [0.58, -0.14], [0.80, -0.10], [1.0, 0.0]]) * weight
+		"bow":
+			# Starfall: a wide braced stance, arching back to draw the sky, then
+			# throwing the whole body forward as the arrows loose.
+			_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.10], [0.56, 0.26], [0.78, 0.18], [1.0, 0.0]]), weight)
+			_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.34, 0.08], [0.56, -0.30], [0.78, -0.22], [1.0, 0.0]]), weight)
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.22], [0.56, -0.44], [0.78, -0.32], [1.0, 0.0]]), weight)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.24], [0.56, -0.36], [0.78, -0.28], [1.0, 0.0]]), weight)
+			_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.16, weight)
+			_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.18, weight)
+			_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.20], [0.54, -0.24], [0.62, 0.16], [0.82, 0.08], [1.0, 0.0]]) * weight
+			_upper_body.rotation.y += _keys(t, [[0.0, 0.0], [0.34, 0.28], [0.58, 0.34], [0.78, 0.16], [1.0, 0.0]]) * weight
+			_head.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.18], [0.56, 0.10], [1.0, 0.0]]) * weight
+			_head.rotation.y += _keys(t, [[0.0, 0.0], [0.34, -0.22], [0.60, -0.12], [1.0, 0.0]]) * weight
+			_body.position.z += _keys(t, [[0.0, 0.0], [0.34, 0.03], [0.58, -0.10], [0.82, -0.06], [1.0, 0.0]]) * weight
+		"staff":
+			# Arcane Cataclysm: the staff is raised overhead, the free hand opens
+			# to the sky, then both come down together with the impact.
+			_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.14, weight)
+			_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.16, weight)
+			_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.10], [0.56, 0.20], [0.78, 0.12], [1.0, 0.0]]), weight)
+			_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.34, 0.08], [0.56, -0.22], [0.78, -0.14], [1.0, 0.0]]), weight)
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.20], [0.56, -0.42], [0.78, -0.28], [1.0, 0.0]]), weight)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.22], [0.56, -0.36], [0.78, -0.26], [1.0, 0.0]]), weight)
+			_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.2], [0.30, -2.72], [0.52, -2.92], [0.60, 0.86], [0.72, 1.12], [0.88, 0.62], [1.0, 0.0]]), weight)
+			_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.32, 0.18], [0.54, 0.06], [0.62, 0.26], [1.0, 0.08]]), weight)
+			_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.32, 0.72], [0.52, 0.56], [0.60, 0.10], [0.84, 0.30], [1.0, 0.25]]), weight)
+			_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.28, -2.42], [0.48, -2.68], [0.58, 0.74], [0.70, 0.96], [0.88, 0.44], [1.0, 0.0]]), weight)
+			_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.30, -0.72], [0.50, -0.62], [0.60, -0.20], [1.0, -0.10]]), weight)
+			_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.30, 0.30], [0.50, 0.18], [0.60, 0.42], [0.84, 0.70], [1.0, 0.25]]), weight)
+			_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.30], [0.52, -0.36], [0.62, 0.32], [0.80, 0.16], [1.0, 0.0]]) * weight
+			_head.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.22], [0.60, 0.20], [0.82, 0.06], [1.0, 0.0]]) * weight
+			_body.position.z += _keys(t, [[0.0, 0.0], [0.34, 0.05], [0.60, -0.12], [0.82, -0.08], [1.0, 0.0]]) * weight
+		"dagger":
+			# Thousand Shadows: drop into a deep coiled crouch, cross-guard, then
+			# burst through a blur of alternating slashes and a low finisher.
+			var flurry_t := clampf((t - 0.12) / 0.72, 0.0, 1.0)
+			var slash_wave := sin(flurry_t * PI * 6.0) * smoothstep(0.0, 0.12, flurry_t) * (1.0 - smoothstep(0.82, 1.0, flurry_t))
+			var thrust := 0.35 + 0.85 * absf(slash_wave)
+			_left_hip.rotation.x = lerpf(_left_hip.rotation.x, 0.34, weight)
+			_right_hip.rotation.x = lerpf(_right_hip.rotation.x, -0.30, weight)
+			_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.20, weight)
+			_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.22, weight)
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, -0.58, weight)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, -0.46, weight)
+			_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, thrust, weight)
+			_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, slash_wave * 0.65, weight)
+			_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.16, 1.45], [0.28, 0.55], [0.90, 0.65], [1.0, 0.25]]), weight)
+			_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, 0.52, weight)
+			_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, -0.50, weight)
+			_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, 1.22, weight)
+			_upper_body.rotation.y += slash_wave * 0.42 * weight
+			_upper_body.rotation.x += (0.16 + 0.08 * absf(slash_wave)) * weight
+			_head.rotation.y += -slash_wave * 0.30 * weight
+			_body.position.z += _keys(t, [[0.0, 0.0], [0.14, 0.04], [0.30, -0.16], [0.78, -0.10], [0.92, -0.18], [1.0, 0.0]]) * weight
+		"kitsune":
+			# Nine-Tail Requiem: arms spread like wings with the relic overhead,
+			# then sweep down and forward to loose the nine tails.
+			_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.14, weight)
+			_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.14, weight)
+			_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.24], [0.56, -0.30], [0.80, -0.14], [1.0, 0.0]]), weight)
+			_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.34, -0.24], [0.56, -0.30], [0.80, -0.14], [1.0, 0.0]]), weight)
+			_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -2.34], [0.50, -2.58], [0.60, 0.62], [0.74, 0.92], [0.88, 0.36], [1.0, 0.0]]), weight)
+			_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.2], [0.30, -2.34], [0.50, -2.58], [0.60, 0.62], [0.74, 0.92], [0.88, 0.36], [1.0, 0.0]]), weight)
+			_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.08], [0.30, -0.95], [0.52, -0.80], [0.62, -0.34], [1.0, -0.08]]), weight)
+			_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.30, 0.95], [0.52, 0.80], [0.62, 0.34], [1.0, 0.08]]), weight)
+			_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.30, 0.22], [0.54, 0.16], [0.64, 0.36], [1.0, 0.25]]), weight)
+			_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.30, 0.22], [0.54, 0.16], [0.64, 0.36], [1.0, 0.25]]), weight)
+			_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.22], [0.50, -0.26], [0.60, 0.24], [0.82, 0.10], [1.0, 0.0]]) * weight
+			_upper_body.rotation.z += sin(t * PI) * 0.06 * weight
+			_head.rotation.x += _keys(t, [[0.0, 0.0], [0.34, -0.18], [0.58, 0.14], [1.0, 0.0]]) * weight
+			_head.rotation.z += sin(t * PI) * 0.10 * weight
+			_body.position.z += _keys(t, [[0.0, 0.0], [0.34, 0.05], [0.58, -0.14], [0.82, -0.06], [1.0, 0.0]]) * weight
 
 func _pose_sword(t: float, weight: float) -> void:
 	var combo := _combo_index % 3

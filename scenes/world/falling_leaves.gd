@@ -22,6 +22,10 @@ var _fall: Array[float] = []
 var _seeds: Array[float] = []
 var _spots: Array[Vector2] = []
 var _spins: Array[float] = []
+var _weather: Node
+var _weather_rain := 0.0
+var _weather_wind := 0.34
+var _drift := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -65,17 +69,25 @@ func _respawn(index: int, initial := false) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _weather == null or not is_instance_valid(_weather):
+		_weather = get_tree().get_first_node_in_group("weather")
+	if _weather != null:
+		_weather_rain = float(_weather.get("rain_strength"))
+		_weather_wind = float(_weather.get("wind_level"))
+	# Wind carries the falling leaves downwind and the rain weighs them down.
+	var breeze := Vector2(0.42, 0.24) * (_weather_wind - 0.34) * 1.8
+	_drift = _drift.lerp(breeze * 2.4, 1.0 - exp(-0.6 * delta))
 	for i in _leaves.size():
-		_fall[i] -= fall_speed * (0.7 + 0.5 * sin(_seeds[i])) * delta
+		_fall[i] -= fall_speed * (0.7 + 0.5 * sin(_seeds[i])) * (1.0 + _weather_rain * 0.65) * delta
 		if _fall[i] <= 0.04:
 			_respawn(i)
 			continue
 		var spot := _spots[i]
 		var leaf := _leaves[i]
 		leaf.position = Vector3(
-			spot.x + sin(_time * 1.1 + _seeds[i]) * 0.5,
+			spot.x + sin(_time * 1.1 + _seeds[i]) * 0.5 + _drift.x,
 			_fall[i],
-			spot.y + cos(_time * 0.9 + _seeds[i] * 1.6) * 0.4
+			spot.y + cos(_time * 0.9 + _seeds[i] * 1.6) * 0.4 + _drift.y
 		)
-		leaf.rotation.x += _spins[i] * delta
+		leaf.rotation.x += _spins[i] * (1.0 + _weather_wind * 0.8) * delta
 		leaf.rotation.z += _spins[i] * 0.6 * delta

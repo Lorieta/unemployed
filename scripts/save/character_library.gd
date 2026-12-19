@@ -15,55 +15,98 @@ const ICON_KITSUNE := preload("res://assets/ui/icons/kitsune.svg")
 
 const ORDER := ["knight", "ranger", "arcanist", "shadow", "spiritcaller"]
 
+## Default look for each class. Colours are stored as HTML strings so they
+## survive the JSON save round-trip unchanged.
+const DEFAULT_APPEARANCE := {
+	"knight": {"skin": "#eeb58f", "hair": "#4d2811", "eyes": "#3c9a6f", "hair_style": "short", "face": "none", "stature": 1.03},
+	"ranger": {"skin": "#e3b38c", "hair": "#613817", "eyes": "#6f8f45", "hair_style": "braid", "face": "none", "stature": 1.0},
+	"arcanist": {"skin": "#f0c7ad", "hair": "#b3b5c2", "eyes": "#6fb6e6", "hair_style": "long", "face": "none", "stature": 0.97},
+	"shadow": {"skin": "#d8a587", "hair": "#241a14", "eyes": "#c46b5a", "hair_style": "topknot", "face": "scar", "stature": 0.98},
+	"spiritcaller": {"skin": "#f2c8aa", "hair": "#c96e2c", "eyes": "#e6a64a", "hair_style": "long", "face": "none", "stature": 0.96},
+}
+
+const HAIR_STYLES := ["short", "long", "braid", "topknot"]
+const FACE_FEATURES := ["none", "scar", "war_paint", "beard"]
+
+static func default_appearance(character_id: String) -> Dictionary:
+	return (DEFAULT_APPEARANCE.get(character_id, DEFAULT_APPEARANCE["knight"]) as Dictionary).duplicate(true)
+
+## Coerce loose appearance data (menu, save file, older saves) into a complete,
+## valid look dictionary for the chosen class.
+static func sanitize_appearance(data: Variant, character_id: String) -> Dictionary:
+	var result := default_appearance(character_id)
+	if typeof(data) != TYPE_DICTIONARY:
+		return result
+	var source: Dictionary = data
+	for key in ["skin", "hair", "eyes"]:
+		var value: Variant = source.get(key, null)
+		if value is Color:
+			result[key] = "#" + (value as Color).to_html(false)
+		elif typeof(value) == TYPE_STRING and Color.html_is_valid(str(value)):
+			result[key] = str(value)
+	var style := str(source.get("hair_style", result["hair_style"]))
+	if style in HAIR_STYLES:
+		result["hair_style"] = style
+	var face := str(source.get("face", result["face"]))
+	if face in FACE_FEATURES:
+		result["face"] = face
+	result["stature"] = clampf(float(source.get("stature", result["stature"])), 0.92, 1.08)
+	return result
+
 const CHARACTERS := {
 	"knight": {
 		"name": "Aldric",
-		"title": "THE KNIGHT",
+		"title": "WARRIOR",
+		"class_label": "Warrior",
 		"weapon": "sword",
 		"school": "sword",
 		"icon": ICON_SWORD,
 		"color": Color(0.86, 0.77, 0.56, 1.0),
-		"blurb": "A sworn blade who walked away from the banner. Planted, weighty, and hard to move. The longsword answers only to a steady shoulder.",
+		"blurb": "A sworn blade who walked away from the banner. Planted, weighty, and hard to move. Heavy battle armor turns aside blows while the longsword answers with crushing, deliberate cuts.",
 		"forte": "STEEL  ·  GUARD  ·  HEAVY CUTS",
 	},
 	"ranger": {
 		"name": "Sylva",
-		"title": "THE RANGER",
+		"title": "ARCHER",
+		"class_label": "Archer",
 		"weapon": "bow",
 		"school": "bow",
 		"icon": ICON_BOW,
 		"color": Color(0.62, 0.79, 0.51, 1.0),
-		"blurb": "The Reach raised her and the road taught her the rest. Quiet steps, a long eye, and an arrow for everything that stirs in the briars.",
+		"blurb": "The Reach raised her and the road taught her the rest. Ranger leathers, a long yew bow and a quiver of keen arrows for everything that stirs in the briars.",
 		"forte": "DISTANCE  ·  VOLLEYS  ·  PRECISION",
 	},
 	"arcanist": {
 		"name": "Mereth",
-		"title": "THE ARCANIST",
+		"title": "MAGE",
+		"class_label": "Mage",
 		"weapon": "staff",
 		"school": "staff",
 		"icon": ICON_STAFF,
 		"color": Color(0.68, 0.76, 0.94, 1.0),
-		"blurb": "A scholar of the old well who learned that the water remembers. Fire, frost and storm answer the crystal, for a price in mana.",
+		"blurb": "A scholar of the old well who learned that the water remembers. Enchanted robes and an arcane crystal staff bend fire, frost and storm to a careful will.",
 		"forte": "SPELLS  ·  WARDS  ·  MENDING",
 	},
 	"shadow": {
 		"name": "Vex",
-		"title": "THE SHADOW",
+		"title": "ASSASSIN",
+		"class_label": "Assassin",
 		"weapon": "dagger",
 		"school": "dagger",
 		"icon": ICON_DAGGER,
 		"color": Color(0.83, 0.53, 0.51, 1.0),
-		"blurb": "Nobody hires a shadow and nobody catches one. Close the gap, spend the opening, and be gone before the answer comes.",
+		"blurb": "Nobody hires a shadow and nobody catches one. Concealed armor and twin daggers reward patience: close the gap, spend the opening, and be gone before the answer comes.",
 		"forte": "SPEED  ·  FLURRIES  ·  POISONS",
 	},
 	"spiritcaller": {
 		"name": "Kira",
-		"title": "THE SPIRITCALLER",
+		"title": "KITSUNE",
+		"class_label": "Kitsune",
 		"weapon": "kitsune",
 		"school": "kitsune",
 		"icon": ICON_KITSUNE,
 		"color": Color(0.95, 0.72, 0.44, 1.0),
-		"blurb": "The fox-spirit chose her, or she chose it; neither will say. Foxfire hunts on its own, and the road always leads back to the well.",
+		"blurb": "The fox-spirit chose her, or she chose it; neither will say. Foxfire hunts on its own beneath a crown of fox ears and nine swaying tails, and the road always leads back to the well.",
 		"forte": "FOXFIRE  ·  SPIRITS  ·  TRICKS",
 	},
 }

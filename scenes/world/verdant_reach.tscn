@@ -13,6 +13,8 @@
 [ext_resource type="Script" uid="uid://6tux7fnf2qu5" path="res://scenes/world/world_builder.gd" id="11_builder"]
 [ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="12_dungeon"]
 [ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="13_ambient"]
+[ext_resource type="Script" path="res://scenes/world/weather_director.gd" id="14_weather"]
+[ext_resource type="Script" path="res://scenes/world/realm_portals.gd" id="15_realms"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_reach"]
 sky_top_color = Color(0.18, 0.34, 0.66, 1)
@@ -648,6 +650,152 @@ dormant = true
 boss_respawns = true
 boss_respawn_delay = 300.0
 
+[node name="GraveKnight" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66, 4.7, -18)
+variant = "grave_knight"
+display_name = "The Grave Knight"
+max_health = 3400.0
+damage = 34.0
+move_speed = 3.0
+aggro_range = 24.0
+attack_range = 3.8
+attack_interval = 2.2
+xp_reward = 1800.0
+gold_reward = 640
+boss = true
+dormant = true
+boss_respawns = true
+boss_respawn_delay = 300.0
+
+[node name="FrostWraith" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -79.6, 0, -96)
+variant = "frost_wraith"
+display_name = "The Rimebound Wraith"
+max_health = 2600.0
+damage = 28.0
+move_speed = 2.6
+aggro_range = 22.0
+attack_range = 3.0
+attack_interval = 2.4
+xp_reward = 1500.0
+gold_reward = 480
+boss = true
+dormant = true
+boss_respawns = true
+boss_respawn_delay = 300.0
+
+[node name="AshRevenant" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -56, 0, -79.6)
+variant = "ash_revenant"
+display_name = "The Cinder Revenant"
+max_health = 3000.0
+damage = 31.0
+move_speed = 2.9
+aggro_range = 22.0
+attack_range = 3.6
+attack_interval = 2.3
+xp_reward = 1650.0
+gold_reward = 520
+boss = true
+dormant = true
+boss_respawns = true
+boss_respawn_delay = 300.0
+
+[node name="EmberTyrant" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78, 0.45, 20)
+variant = "ember_tyrant"
+display_name = "The Ember Tyrant"
+max_health = 4200.0
+damage = 40.0
+move_speed = 3.0
+aggro_range = 26.0
+attack_range = 4.2
+attack_interval = 2.2
+xp_reward = 2300.0
+gold_reward = 780
+boss = true
+dormant = true
+boss_respawns = true
+boss_respawn_delay = 300.0
+
+[node name="Whisperwisp1" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 0, -68)
+variant = "wisp"
+display_name = "Whisperwisp"
+max_health = 100.0
+damage = 14.0
+move_speed = 2.0
+aggro_range = 17.0
+attack_range = 10.0
+attack_interval = 2.5
+xp_reward = 85.0
+gold_reward = 10
+
+[node name="Whisperwisp2" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -68, 0, -89.5)
+variant = "wisp"
+display_name = "Whisperwisp"
+max_health = 100.0
+damage = 14.0
+move_speed = 2.0
+aggro_range = 17.0
+attack_range = 10.0
+attack_interval = 2.5
+xp_reward = 85.0
+gold_reward = 10
+
+[node name="RootboundWight1" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -48, 0, -85)
+variant = "barrow_wight"
+display_name = "Rootbound Wight"
+max_health = 360.0
+damage = 21.0
+move_speed = 3.0
+aggro_range = 15.0
+attack_range = 2.6
+attack_interval = 2.0
+xp_reward = 140.0
+gold_reward = 17
+
+[node name="RootboundWight2" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -77, 0, -84)
+variant = "barrow_wight"
+display_name = "Rootbound Wight"
+max_health = 360.0
+damage = 21.0
+move_speed = 3.0
+aggro_range = 15.0
+attack_range = 2.6
+attack_interval = 2.0
+xp_reward = 140.0
+gold_reward = 17
+
+[node name="Wolf6" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38, 0, 29)
+variant = "briar_wolf"
+display_name = "Briar Wolf"
+max_health = 140.0
+damage = 14.0
+move_speed = 3.6
+aggro_range = 13.0
+attack_range = 2.4
+attack_interval = 1.6
+xp_reward = 62.0
+gold_reward = 9
+
+[node name="Wolf7" parent="Monsters" instance=ExtResource("9_monster")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66, 0, 31)
+variant = "briar_wolf"
+display_name = "Briar Wolf"
+max_health = 140.0
+damage = 14.0
+move_speed = 3.6
+aggro_range = 13.0
+attack_range = 2.4
+attack_interval = 1.6
+xp_reward = 62.0
+gold_reward = 9
+
 [node name="Human" parent="." unique_id=497751500 instance=ExtResource("1_human")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20)
 
@@ -669,3 +817,9 @@ vertical_offset = -120.0
 
 [node name="AmbientDirector" type="Node3D" parent="."]
 script = ExtResource("13_ambient")
+
+[node name="WeatherDirector" type="Node3D" parent="."]
+script = ExtResource("14_weather")
+
+[node name="RealmPortals" type="Node3D" parent="."]
+script = ExtResource("15_realms")
