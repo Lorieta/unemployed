@@ -793,6 +793,13 @@ func _cast_skill(skill_id: String) -> bool:
 			_refresh_vitals()
 		"recall":
 			_player.call("return_to_spawn")
+		"fox_guard":
+			_health = minf(_max_health, _health + float(skill.get("amount", 0.0)))
+			_refresh_vitals()
+		"lantern":
+			_health = minf(_max_health, _health + float(skill.get("amount", 0.0)))
+			_mana = minf(_max_mana, _mana + float(skill.get("mana_amount", 0.0)))
+			_refresh_vitals()
 	show_toast(str(skill.get("toast", "%s is cast." % skill_name)))
 	return true
 
