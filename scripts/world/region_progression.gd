@@ -4,7 +4,16 @@ extends Node
 ## inventory, daily guild contracts and the regional forge. All state lives in
 ## the active run under `world_progress` / `realms` so travel and continue agree.
 
-const BOSS_VARIANTS := ["briar_warden", "grave_knight", "frost_wraith", "ember_tyrant", "barrow_king", "ashen_sovereign", "hollow_acolyte"]
+const BOSS_VARIANTS := [
+	# Regional bosses (twelve)
+	"briar_warden", "harvest_tyrant", "moon_tide_wraith", "elder_briar", "dead_king", "ember_tyrant",
+	"rimebound_reliquary", "barrow_king", "blueglass_leviathan", "glass_pharaoh", "stormward_colossus", "ashen_sovereign",
+	# Regional elites and dungeon wardens (twelve)
+	"lantern_revenant", "threshing_reaper", "wreckers_gale", "rootbound_knight", "oathless_captain", "cinder_colossus",
+	"rootbound_acolyte", "cairn_champion", "glacier_wraith", "dune_tyrant", "storm_acolyte", "crown_herald",
+	# Legacy dungeon names kept for old saves
+	"grave_knight", "frost_wraith", "hollow_acolyte",
+]
 const CONTRACT_KINDS := ["hunt", "gather", "explore", "delve", "elite", "portal", "treasure", "defense"]
 const CONTRACTS_PER_REGION := 3
 const WORLD_LOOT := preload("res://scenes/world/world_loot.gd")

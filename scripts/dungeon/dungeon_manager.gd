@@ -8,7 +8,8 @@ extends Node3D
 ## surface when embedded in the world. In that mode nothing is built until
 ## `enter_dungeon()` is called from the surface entrance interactable.
 
-const MONSTER_SCENE := preload("res://scenes/world/monster.tscn")
+const MONSTER_SCENE := preload("res://scenes/world/creature.tscn")
+const LEGACY_MONSTER_SCENE := preload("res://scenes/world/monster.tscn")
 const Layout := preload("res://scripts/dungeon/layout_generator.gd")
 const Builder := preload("res://scripts/dungeon/room_builder.gd")
 const Stairs := preload("res://scripts/dungeon/dungeon_stairs.gd")
@@ -568,14 +569,49 @@ func _boss_variant() -> String:
 		return "barrow_king"
 	return "briar_warden"
 
+## Legacy dungeon names map onto bestiary wardens when one exists.
+func _resolve_variant(variant: String) -> String:
+	if Bestiary.is_bestiary(variant):
+		return variant
+	if variant == "frost_wraith":
+		return "glacier_wraith"
+	return variant
+
+## Base stat block for either a bestiary creature or a legacy dungeon variant.
+func _stats_for(variant: String, boss: bool) -> Dictionary:
+	if Bestiary.is_bestiary(variant):
+		var best: Dictionary = Bestiary.base_stats(variant)
+		var spec: Dictionary = Bestiary.def(variant)
+		return {
+			"display": String(spec.get("name", variant.replace("_", " ").capitalize())),
+			"health": float(best["health"]), "damage": float(best["damage"]), "speed": float(best["speed"]),
+			"attack_range": float(best["range"]), "attack_interval": float(best["interval"]),
+			"aggro": float(best["aggro"]), "xp": float(best["xp"]), "gold": int(best["gold"]),
+		}
+	if boss and BOSS_BASES.has(variant):
+		return BOSS_BASES[variant]
+	if VARIANT_BASES.has(variant):
+		return VARIANT_BASES[variant]
+	return BOSS_BASES[BOSS_BASES.keys()[0]] if boss else VARIANT_BASES[VARIANT_BASES.keys()[0]]
+
+func _instantiate_monster(variant: String) -> CharacterBody3D:
+	if Bestiary.is_bestiary(variant):
+		return MONSTER_SCENE.instantiate() as CharacterBody3D
+	return LEGACY_MONSTER_SCENE.instantiate() as CharacterBody3D
+
 func _spawn_boss(boss_index: int, scale: float) -> void:
 	var record: Dictionary = _built["rooms"][boss_index]
-	var variant := _boss_variant()
-	_boss_display = str(BOSS_BASES[variant]["display"])
-	if not _region_id.is_empty() and variant == str(RegionAtlas.profile(_region_id).get("boss", "")):
-		_boss_display = str(RegionAtlas.profile(_region_id).get("boss_name", _boss_display))
-	var monster: CharacterBody3D = MONSTER_SCENE.instantiate()
-	_configure_monster(monster, variant, BOSS_BASES[variant], scale, true)
+	var variant := _resolve_variant(_boss_variant())
+	var base := _stats_for(variant, true)
+	_boss_display = str(base["display"])
+	if not _region_id.is_empty():
+		var region_boss := _resolve_variant(str(RegionAtlas.profile(_region_id).get("boss", "")))
+		if variant == region_boss:
+			_boss_display = str(RegionAtlas.profile(_region_id).get("boss_name", _boss_display))
+		elif variant == _resolve_variant(str(RegionAtlas.profile(_region_id).get("elite", ""))):
+			_boss_display = str(RegionAtlas.profile(_region_id).get("elite_name", _boss_display))
+	var monster: CharacterBody3D = _instantiate_monster(variant)
+	_configure_monster(monster, variant, base, scale, true)
 	monster.position = _local_boss_position(record)
 	record["node"].add_child(monster)
 	_rooms[boss_index]["monsters_left"] = 1
@@ -686,10 +722,11 @@ func _place_rune(room_index: int, kind: String) -> void:
 	rune.position = local_spot + Vector3(0.0, 0.05, 0.0)
 	(record["node"] as Node3D).add_child(rune)
 
-func _spawn_at_room(room_index: int, variant: String, scale: float) -> void:
+func _spawn_at_room(room_index: int, raw_variant: String, scale: float) -> void:
 	var record: Dictionary = _built["rooms"][room_index]
-	var base: Dictionary = VARIANT_BASES[variant]
-	var monster: CharacterBody3D = MONSTER_SCENE.instantiate()
+	var variant := _resolve_variant(raw_variant)
+	var base: Dictionary = _stats_for(variant, false)
+	var monster: CharacterBody3D = _instantiate_monster(variant)
 	_configure_monster(monster, variant, base, scale, false)
 	monster.position = _local_spawn_position(record, _spawn_rng)
 	record["node"].add_child(monster)
@@ -699,6 +736,10 @@ func _spawn_at_room(room_index: int, variant: String, scale: float) -> void:
 	monster.tree_exited.connect(_on_monster_gone.bind(monster, room_index))
 
 func _configure_monster(monster: CharacterBody3D, variant: String, base: Dictionary, scale: float, boss: bool) -> void:
+	# Bestiary stats already scale by region; only the depth curve applies.
+	if Bestiary.is_bestiary(variant):
+		scale = scale / maxf(_region_scale, 0.01)
+		monster.set("auto_stats", false)
 	monster.variant = variant
 	monster.display_name = str(base["display"])
 	monster.max_health = float(base["health"]) * scale
@@ -942,7 +983,7 @@ func _on_monster_defeated(_monster: Node, room_index: int) -> void:
 			_boss_dead = true
 			room["state"] = "cleared"
 			_spawn_stairs()
-			var boss_name := _boss_display if _boss_display != "" else str(BOSS_BASES[_boss_variant()]["display"])
+			var boss_name := _boss_display if _boss_display != "" else str(_stats_for(_resolve_variant(_boss_variant()), true)["display"])
 			if not _region_id.is_empty() and not _dungeon_id.is_empty():
 				RegionProgression.record_dungeon_clear(_region_id, _dungeon_id)
 			if depth >= _dungeon_floors:

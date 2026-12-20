@@ -1,6 +1,6 @@
 """Generate the unique gold-line skill icons used by the Skill Library and HUD.
 
-Each of the 39 talents gets its own 64x64 SVG under assets/ui/icons/skills/
+Each of the 54 talents gets its own 64x64 SVG under assets/ui/icons/skills/
 so the quick bar and library never show two different skills with the same
 picture. The palette stays close to the older hand-authored icons in
 assets/ui/icons (dark ink outlines, muted colour fills, brass highlights).
@@ -408,6 +408,154 @@ ICONS = {
         + stroke("M24 33 L29 35 M40 33 L35 35", INK, 2.4)
         + shape("M32 41 L29 46 H35 Z", RED, 1.2)
         + stroke("M23 26 L28 32 M41 26 L36 32", ORANGE, 2.2)
+    ),
+    # ------------------------------------------------------------- Sword (expanded)
+    "rampart_bash": (
+        stroke("M6 18 L13 23 M4 32 L12 32 M7 46 L14 41 M58 18 L51 23 M60 32 L52 32 M57 46 L50 41", GOLD, 3.4)
+        + shape("M22 9 L42 14 V29 C42 42 34 51 32 53 C30 51 22 42 22 29 Z", STEEL_BLUE, 2.6)
+        + stroke("M23 16 L41 20 V29 C41 39 35 46 32 49", PALE_GOLD, 2.2)
+        + stroke("M32 19 V40", PALE_GOLD, 4.0)
+        + shape("M22 26 L15 31 L21 36 L22 33 Z", CREAM, 1.8)
+        + stroke("M44 50 L52 55 M20 50 L12 55", STEEL_LIGHT, 3.0)
+    ),
+    "skewer_lunge": (
+        stroke("M4 22 H20 M2 32 H18 M5 42 H21", PALE_GOLD, 2.6)
+        + shape("M8 32 L24 27 L52 29 L61 32 L52 35 L24 37 Z", STEEL, 2.4)
+        + stroke("M10 32 H58", STEEL_LIGHT, 2.0)
+        + shape("M24 27 L18 32 L24 37 L28 32 Z", GOLD, 2.0)
+        + circle(43, 22, 4.6, RED, INK, 1.8)
+        + stroke("M46 20 C52 17 57 19 60 24 M43 18 C45 13 51 11 57 13", ORANGE, 2.4)
+    ),
+    "sunforged_crescent": (
+        circle(18, 44, 9, AMBER, INK, 2.2)
+        + stroke("M18 29 V25 M18 59 V63 M3 44 H-1 M33 44 H37 M7 33 L4 30 M29 55 L32 58", PALE_GOLD, 2.4)
+        + stroke("M24 40 C34 10 56 10 60 30", GOLD, 5.0)
+        + stroke("M28 46 C40 22 56 22 60 38", AMBER, 4.2)
+        + stroke("M34 52 C44 34 54 34 58 46", ORANGE, 3.4)
+        + stroke("M24 40 C34 10 56 10 60 30", CREAM, 1.8)
+    ),
+    # ------------------------------------------------------------- Bow (expanded)
+    "hamstring_shot": (
+        stroke("M6 12 C22 10 36 20 41 36", WOOD, 4.2)
+        + stroke("M6 12 L44 38", STEEL_LIGHT, 1.8)
+        + shape("M40 33 L61 46 L44 41 L38 40 Z", STEEL, 2.0)
+        + stroke("M47 43 L58 49", GOLD, 2.6)
+        + stroke("M16 50 C22 42 34 44 36 53 C37 58 32 60 28 57 C24 54 28 49 33 50", GREEN, 3.6)
+        + circle(18, 52, 4.0, FOREST, INK, 1.8)
+        + stroke("M24 59 L28 62 M38 57 L43 60", GREEN_LIGHT, 2.2)
+    ),
+    "ricochet_shot": (
+        circle(12, 46, 5.5, STEEL_BLUE, INK, 2.2)
+        + circle(33, 20, 5.5, FOREST, INK, 2.2)
+        + circle(52, 45, 5.5, RED, INK, 2.2)
+        + stroke("M15 42 L30 24 L36 24 L49 41", CREAM, 3.0, ' stroke-dasharray="4 3"')
+        + shape("M46 38 L60 48 L50 47 L45 44 Z", STEEL, 2.0)
+        + stroke("M8 40 L4 34 M36 14 L40 8 M56 39 L61 34", GOLD, 2.6)
+    ),
+    "hawks_dive": (
+        stroke("M8 52 C20 44 30 46 38 52", CYAN, 2.8, ' stroke-dasharray="3 4"')
+        + shape("M32 10 L38 24 L52 16 L45 34 L57 40 L40 41 L33 55 L29 41 L13 42 L24 33 L17 20 L29 25 Z", AMBER, 2.6)
+        + shape("M32 22 L37 30 L32 42 L27 30 Z", CREAM, 1.8)
+        + shape("M32 42 L37 45 L32 52 L27 45 Z", GOLD, 1.6)
+        + stroke("M26 27 L30 29 M38 27 L34 29", INK, 2.2)
+        + stroke("M42 47 L50 52 M22 47 L14 52", PALE_GOLD, 2.4)
+    ),
+    # ------------------------------------------------------------- Staff (expanded)
+    "rime_nova": (
+        stroke("M32 22 L38 34 L32 46 L26 34 Z", ICE, 2.2)
+        + stroke("M32 27 V41 M28 34 H36", CYAN, 1.8)
+        + shape("M11 32 L17 14 L23 32 Z", CYAN, 2.0)
+        + shape("M25 30 L32 6 L39 30 Z", ICE, 2.0)
+        + shape("M41 32 L47 14 L53 32 Z", CYAN, 2.0)
+        + shape("M4 44 L12 30 L18 44 Z", STEEL_BLUE, 2.0)
+        + shape("M46 44 L52 30 L60 44 Z", STEEL_BLUE, 2.0)
+        + stroke("M8 52 C16 57 48 57 56 52", PALE_GOLD, 3.0)
+        + stroke("M14 50 L10 46 M50 50 L54 46", ICE, 2.2)
+    ),
+    "cinder_wall": (
+        stroke("M6 56 H58", LEATHER, 4.0)
+        + shape("M15 54 C7 42 15 36 16 26 C21 32 21 36 22 40 C24 32 28 30 28 20 C34 28 34 38 29 46 C34 42 38 42 40 36 C42 46 35 52 34 54 Z", ORANGE, 2.2)
+        + shape("M19 54 C16 47 20 43 22 38 C26 44 28 48 26 54 Z", CREAM, 1.6)
+        + shape("M39 54 C35 46 41 40 43 31 C47 37 46 42 46 45 C49 40 52 38 52 30 C58 39 55 48 50 54 Z", AMBER, 2.2)
+        + shape("M44 54 C42 48 46 45 47 41 C51 46 51 51 49 54 Z", CREAM, 1.5)
+        + stroke("M9 44 C5 38 10 34 11 28", RED, 2.6)
+        + stroke("M56 46 C61 41 57 36 58 31", RED, 2.6)
+    ),
+    "chain_tempest": (
+        shape("M26 4 L40 4 L32 22 L44 22 L24 58 L29 32 L17 32 Z", ICE, 2.6)
+        + stroke("M32 8 L28 22 M37 22 L29 44", CYAN, 1.8)
+        + circle(12, 20, 5.0, STEEL_BLUE, INK, 2.0)
+        + circle(52, 44, 5.0, STEEL_BLUE, INK, 2.0)
+        + circle(14, 50, 4.2, INDIGO, INK, 2.0)
+        + stroke("M17 22 L24 26 M46 40 L40 36 M18 48 L25 42", PALE_GOLD, 2.8, ' stroke-dasharray="3 3"')
+        + stroke("M7 16 L4 12 M57 48 L60 52", CYAN, 2.2)
+    ),
+    # ------------------------------------------------------------- Dagger (expanded)
+    "venom_mist": (
+        shape("M26 10 H38 V18 C38 21 43 22 46 28 L51 42 C53 52 44 58 32 58 C20 58 11 52 13 42 L18 28 C21 22 26 21 26 18 Z", TOXIC, 2.6)
+        + shape("M27 10 H37 V16 H27 Z", WOOD, 2.0)
+        + shape("M20 38 C24 34 28 40 32 36 C36 32 40 38 45 35 C46 46 42 52 32 53 C22 52 18 47 20 38 Z", GREEN, 2.0)
+        + circle(25, 43, 3.0, CREAM, INK, 1.2)
+        + circle(36, 39, 2.4, CREAM, INK, 1.2)
+        + circle(38, 48, 2.8, CREAM, INK, 1.2)
+        + circle(54, 24, 3.4, GREEN_LIGHT, INK, 1.6)
+        + circle(8, 32, 2.6, GREEN_LIGHT, INK, 1.4)
+    ),
+    "eviscerate": (
+        stroke("M8 10 L56 54", INK, 8.0)
+        + stroke("M8 10 L56 54", RED, 4.6)
+        + stroke("M10 12 L44 40", CREAM, 1.6)
+        + stroke("M56 10 L8 54", INK, 8.0)
+        + stroke("M56 10 L8 54", RED, 4.6)
+        + stroke("M54 12 L20 40", CREAM, 1.6)
+        + shape("M30 30 L38 28 L40 36 L32 38 Z", STEEL_LIGHT, 1.8)
+        + circle(14, 26, 2.6, RED, INK, 1.2)
+        + circle(51, 26, 2.2, RED, INK, 1.2)
+        + circle(32, 58, 2.8, RED, INK, 1.2)
+    ),
+    "coup_de_grace": (
+        circle(32, 34, 22, "none", SHADOW_LIGHT, 2.4)
+        + stroke("M32 6 V14 M32 54 V62 M4 34 H12 M52 34 H60", SHADOW_LIGHT, 2.2)
+        + shape("M32 8 L38 22 L35 24 V36 L32 40 L29 36 V24 L26 22 Z", STEEL_LIGHT, 2.2)
+        + shape("M22 36 H42 V40 H22 Z", RED, 2.0)
+        + shape("M29 40 H35 V50 H29 Z", RED, 2.0)
+        + shape("M32 50 L36 57 L32 62 L28 57 Z", RED, 2.0)
+        + shape("M9 26 L16 20 L18 30 L12 34 Z", SHADOW, 2.0)
+        + shape("M55 26 L48 20 L46 30 L52 34 Z", SHADOW, 2.0)
+    ),
+    # ------------------------------------------------------------- Kitsune (expanded)
+    "fox_ward": (
+        '<circle cx="32" cy="32" r="24" fill="none" stroke="#241a0f" stroke-width="6"/>'
+        + '<circle cx="32" cy="32" r="24" fill="none" stroke="#9fd0a0" stroke-width="3"/>'
+        + shape("M32 16 L44 28 L38 46 H26 L20 28 Z", CREAM, 2.2)
+        + shape("M32 22 L38 29 L32 40 L26 29 Z", GOLD, 1.8)
+        + shape("M8 22 C4 28 6 34 10 38 C10 32 14 28 14 22 Z", ORANGE, 1.8)
+        + shape("M56 22 C60 28 58 34 54 38 C54 32 50 28 50 22 Z", ORANGE, 1.8)
+        + shape("M32 4 C28 9 29 14 32 17 C35 14 36 9 32 4 Z", ORANGE, 1.8)
+        + circle(32, 30, 2.6, CYAN, INK, 1.0)
+        + stroke("M14 46 C22 54 42 54 50 46", GREEN, 2.8)
+    ),
+    "soul_lantern": (
+        stroke("M32 3 V10", WOOD, 3.0)
+        + stroke("M20 12 H44", WOOD, 4.0)
+        + shape("M22 14 H42 C48 22 48 36 42 44 H22 C16 36 16 22 22 14 Z", "#f08a5c", 2.4)
+        + stroke("M26 15 C23 24 23 36 26 43 M32 15 V43 M38 15 C41 24 41 36 38 43", AMBER, 2.0)
+        + shape("M32 22 C27 28 28 35 32 39 C36 35 37 28 32 22 Z", CREAM, 1.6)
+        + stroke("M21 45 H43", WOOD, 4.0)
+        + stroke("M32 46 V56 M29 56 H35 M30 59 L32 62 L34 59", RED, 3.0)
+        + stroke("M8 22 L4 18 M8 36 H3 M56 22 L60 18 M56 36 H61", PALE_GOLD, 2.4)
+    ),
+    "kitsune_hex": (
+        shape("M22 8 H42 V50 L32 56 L22 50 Z", CREAM, 2.4)
+        + stroke("M26 14 H38 M26 20 H38", RED, 2.4)
+        + shape("M25 26 L30 24 L28 28 L38 26 L35 31 L39 35 L31 34 L29 40 L27 35 L21 33 L25 30 Z", PURPLE, 1.8)
+        + stroke("M26 43 H38 M32 41 V48", RED, 2.2)
+        + shape("M32 56 C27 51 29 47 32 44 C35 47 37 51 32 56 Z", LAVENDER, 1.6)
+        + shape("M9 16 C5 22 8 28 12 32 C12 26 15 22 15 16 Z", LAVENDER, 1.8)
+        + shape("M55 16 C59 22 56 28 52 32 C52 26 49 22 49 16 Z", LAVENDER, 1.8)
+        + circle(32, 34, 2.2, LAVENDER, INK, 1.0)
+        + circle(10, 46, 3.0, PURPLE, INK, 1.4)
+        + circle(54, 46, 3.0, PURPLE, INK, 1.4)
     ),
 }
 

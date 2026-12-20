@@ -1057,6 +1057,10 @@ var _orb_gap := 0.55
 var _orb_power := 14.0
 var _orb_index := 0
 
+## Lingering ground hazards (Cinder Wall, Venom Mist) that keep ticking after
+## the cast that laid them has finished.
+var _hazards: Array = []
+
 ## The HUD projects the mouse onto the ground and feeds the point here. The hero
 ## turns to it while standing still, so the centre box reticle and the character
 ## always agree about which way is "forward".
@@ -1173,6 +1177,7 @@ func _physics_process(delta: float) -> void:
 	_update_skill(delta)
 	_update_wisps(delta)
 	_update_orbs(delta)
+	_update_hazards(delta)
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if movement_locked:
@@ -1534,11 +1539,22 @@ func perform_skill(skill_id: String) -> bool:
 		"guard":
 			_guard_time = GUARD_DURATION
 			_spawn_ward_ring(_skill_color(Color(0.7, 0.8, 0.95, 1.0)), GUARD_DURATION)
+		"bash", "pierce_line":
+			# Shoulder charge and lunging thrust both cover a short burst of
+			# ground before the hit lands, like the other dash talents.
+			_dash_direction = _aim_direction()
+			rotation.y = atan2(-_dash_direction.x, -_dash_direction.z)
+			_dash_time = _skill_duration * (0.30 if effect == "bash" else 0.34)
+			_spawn_speed_lines()
+		"fox_guard":
+			_guard_time = float(data.get("ward_time", 3.0))
+			_spawn_ward_ring(_skill_color(Color(0.62, 1.0, 0.86, 1.0)), _guard_time)
 	# Every talent opens a rune circle under the caster, so casting a spell
 	# reads even before the projectile or shockwave leaves the hand. Invokers
 	# get a larger circle; ultimates get a grand one that outlives the cast.
 	var ultimate := bool(data.get("ultimate", false)) or str(data.get("pose", "")) == "ultimate"
-	var is_dash := effect == "dash" or effect == "dash_strike" or effect == "fox_dash" or effect == "shadow_dash"
+	var is_dash := effect == "dash" or effect == "dash_strike" or effect == "fox_dash" or effect == "shadow_dash" \
+		or effect == "bash" or effect == "pierce_line"
 	var cast_color := _skill_color(Color(0.55, 0.95, 0.88, 1.0))
 	if equipped_weapon == "staff":
 		var staff_radius := 1.75 if ultimate else 1.45
@@ -1773,6 +1789,136 @@ func _trigger_skill_event(t: float) -> void:
 			# Returning to the well: a column of gold light around the hero.
 			if _once("skill_recall_fx"):
 				_spawn_recall_beam()
+		"bash":
+			# Rampart Bash: the shoulder lands mid-charge and staggers the front.
+			var bash_time := float(_skill_data.get("hit_time", 0.34))
+			if t >= bash_time and _once("skill_bash"):
+				var bash_reach := float(_skill_data.get("reach", 3.3))
+				_melee_strike(bash_reach, float(_skill_data.get("damage", 40.0)), float(_skill_data.get("min_dot", 0.2)))
+				_stagger_in_arc(
+					bash_reach + 0.3,
+					float(_skill_data.get("slow", 0.35)),
+					float(_skill_data.get("slow_duration", 2.4))
+				)
+				_spawn_rampart_bash_fx(bash_reach, _skill_color())
+		"pierce_line":
+			# Skewer Lunge: a narrow, long thrust lane that leaves the struck bleeding.
+			var thrust_time := float(_skill_data.get("hit_time", 0.32))
+			if t >= thrust_time and _once("skill_pierce_line"):
+				_pierce_lane_strike(
+					float(_skill_data.get("length", 6.4)),
+					float(_skill_data.get("width", 1.25)),
+					float(_skill_data.get("damage", 56.0)),
+					float(_skill_data.get("bleed_damage", 6.0)),
+					float(_skill_data.get("bleed_duration", 5.0))
+				)
+		"crescent_fan":
+			# Sunforged Crescent: three burning arcs thrown from one wide sweep.
+			var crescent_time := float(_skill_data.get("hit_time", 0.36))
+			if t >= crescent_time and _once("skill_crescent"):
+				_sunforged_crescent_strike()
+		"snare_shot":
+			if t >= float(_skill_data.get("release_time", 0.46)) and _once("skill_snare"):
+				_fire_projectile("arrow", float(_skill_data.get("damage", 30.0)), Vector3.ZERO, {
+					"slow": float(_skill_data.get("slow", 0.4)),
+					"slow_duration": float(_skill_data.get("slow_duration", 4.0)),
+				}, _skill_color())
+				var snare_point := _skill_ground_point(16.0, 7.0)
+				_spawn_snare_fx(
+					snare_point,
+					float(_skill_data.get("radius", 2.0)),
+					float(_skill_data.get("slow_duration", 4.0)),
+					_skill_color()
+				)
+		"ricochet":
+			if t >= float(_skill_data.get("release_time", 0.48)) and _once("skill_ricochet"):
+				_ricochet_strike(
+					float(_skill_data.get("damage", 32.0)),
+					maxi(1, int(_skill_data.get("jumps", 4))),
+					float(_skill_data.get("jump_range", 7.5)),
+					float(_skill_data.get("falloff", 0.82))
+				)
+		"dive_shot":
+			var dive_time := float(_skill_data.get("hit_time", 0.36))
+			if t >= dive_time and _once("skill_hawk"):
+				var dive_point := _skill_ground_point(float(_skill_data.get("aim_range", 11.0)), 6.0)
+				_spawn_hawk_dive(
+					dive_point,
+					float(_skill_data.get("radius", 2.9)),
+					float(_skill_data.get("damage", 46.0)),
+					float(_skill_data.get("delay", 0.42)),
+					float(_skill_data.get("slow", 0.5)),
+					float(_skill_data.get("slow_duration", 2.5)),
+					_skill_color()
+				)
+		"frost_nova":
+			var nova_time := float(_skill_data.get("hit_time", 0.36))
+			if t >= nova_time and _once("skill_nova"):
+				_frost_nova_strike(
+					float(_skill_data.get("radius", 4.2)),
+					float(_skill_data.get("damage", 40.0)),
+					float(_skill_data.get("slow", 0.4)),
+					float(_skill_data.get("slow_duration", 3.5)),
+					maxi(4, int(_skill_data.get("shards", 16))),
+					_skill_color()
+				)
+		"flame_wall":
+			if t >= float(_skill_data.get("hit_time", 0.42)) and _once("skill_wall"):
+				_raise_flame_wall()
+		"chain_bolt":
+			if t >= float(_skill_data.get("delay", 0.34)) and _once("skill_chain"):
+				_chain_tempest_strike(
+					float(_skill_data.get("damage", 44.0)),
+					maxi(1, int(_skill_data.get("jumps", 5))),
+					float(_skill_data.get("jump_range", 6.5)),
+					float(_skill_data.get("falloff", 0.85)),
+					float(_skill_data.get("range", 14.0)),
+					float(_skill_data.get("stagger", 0.5)),
+					_skill_color()
+				)
+		"poison_cloud":
+			if t >= float(_skill_data.get("release_time", 0.38)) and _once("skill_cloud"):
+				_throw_venom_mist()
+		"rend_combo":
+			# Eviscerate: four quick crossing cuts, each opening the same wound.
+			var rend_hits := maxi(1, int(_skill_data.get("hits", 4)))
+			var rend_first := float(_skill_data.get("hit_time", 0.16))
+			var rend_gap := float(_skill_data.get("hit_gap", 0.15))
+			var rend_reach := float(_skill_data.get("reach", 2.7))
+			var rend_damage := float(_skill_data.get("damage", 16.0))
+			var rend_min_dot := float(_skill_data.get("min_dot", 0.0))
+			for i in rend_hits:
+				if t >= rend_first + rend_gap * float(i) and _once("skill_rend_%d" % i):
+					_melee_strike(
+						rend_reach,
+						rend_damage,
+						rend_min_dot,
+						float(_skill_data.get("poison_damage", 7.0)),
+						float(_skill_data.get("poison_duration", 5.0))
+					)
+					_spawn_rend_cut(i % 2 == 0, _skill_color())
+		"execute":
+			var exec_time := float(_skill_data.get("hit_time", 0.44))
+			if t >= exec_time and _once("skill_execute"):
+				_execute_strike(
+					float(_skill_data.get("reach", 3.1)),
+					float(_skill_data.get("damage", 48.0)),
+					float(_skill_data.get("min_dot", 0.1)),
+					float(_skill_data.get("bonus", 0.7)),
+					float(_skill_data.get("threshold", 0.3)),
+					float(_skill_data.get("threshold_multiplier", 2.0)),
+					_skill_color()
+				)
+		"fox_guard":
+			if _once("skill_fox_ward"):
+				_spawn_fox_ward_fx(_skill_color(), 3, 1.25, 1.05)
+		"lantern":
+			if _once("skill_lantern"):
+				_spawn_soul_lantern_fx(_skill_color(), _skill_duration + 0.55)
+				_spawn_motes(_skill_color(), 10, 1.0, "converge")
+		"hex":
+			if t >= float(_skill_data.get("hit_time", 0.42)) and _once("skill_hex"):
+				_kitsune_hex_strike()
 
 func is_skill_active() -> bool:
 	return _skill_active
@@ -2428,6 +2574,12 @@ func _spawn_shockwave_at(center: Vector3, color: Color, radius: float, duration:
 ## The color a skill should wear: its school's hue when it has one, otherwise
 ## the trail color of whatever is in hand.
 func _skill_color(fallback := Color(0.9, 0.85, 0.6, 1.0)) -> Color:
+	# A talent may carry its own signature hue (rime blue, venom green, hex
+	# violet); otherwise it borrows the school's colour.
+	if _skill_data.has("color"):
+		var own: Variant = _skill_data.get("color")
+		if own is Color and (own as Color).a > 0.01:
+			return own as Color
 	var school: Dictionary = SKILL_LIBRARY.school(str(_skill_data.get("school", "")))
 	if school.has("color"):
 		var color: Color = school["color"]
@@ -3371,6 +3523,1628 @@ func _spawn_cast_flash(spawn: Vector3, color: Color, cast_light := true) -> void
 	light_tween.tween_property(light, "light_energy", 0.0, 0.28)
 	light_tween.tween_callback(light.queue_free)
 
+
+# ---------------------------------------------------------------------------
+# Expanded school talents: combat helpers and bespoke visual effects
+# ---------------------------------------------------------------------------
+
+## Where a ground-targeted talent lands: the aim mark clamped to `max_distance`,
+## or a point straight ahead when the player is aiming by facing alone.
+func _skill_ground_point(max_distance: float, fallback_distance: float) -> Vector3:
+	var origin := global_position
+	var forward := _aim_direction()
+	var fallback := origin + forward * clampf(fallback_distance, 0.5, max_distance)
+	fallback.y = origin.y
+	if not _has_aim:
+		return fallback
+	var offset := _aim_point - origin
+	offset.y = 0.0
+	var distance := offset.length()
+	if distance < 0.3:
+		return fallback
+	if distance > max_distance:
+		offset = offset / distance * max_distance
+	var point := origin + offset
+	point.y = origin.y
+	return point
+
+## Rampart Bash's stagger: enemies in the forward wedge lose a step for a while.
+func _stagger_in_arc(reach: float, factor: float, duration: float) -> int:
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var staggered := 0
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("apply_slow"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance > reach:
+			continue
+		if distance > 0.05 and forward.dot(offset / distance) < 0.1:
+			continue
+		candidate.call("apply_slow", factor, duration)
+		staggered += 1
+	return staggered
+
+## Rampart Bash: a fan of light plus three raised shield-gold slabs that snap
+## up in front of the hero like a rampart taking the blow.
+func _spawn_rampart_bash_fx(reach: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := -global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(0.0, 0.16, 0.0)
+	var arc_radius := clampf(reach * 0.34, 0.95, 1.45)
+	var half := deg_to_rad(84.0)
+	var halo := _fx_material(color, 0.24, 0.22)
+	var core := _fx_material(color.lightened(0.2), 0.7, 0.86)
+	var hot := _fx_material(color.lightened(0.45), 1.0, 0.9)
+	var curtain := _fx_material(color, 0.32, 0.24)
+	var layers := [
+		[halo, _make_arc_ribbon(arc_radius, half, false, 0.40, 44), 0.0],
+		[curtain, _make_arc_ribbon(arc_radius, half, false, 0.28, 44, true), 0.0],
+		[core, _make_arc_ribbon(arc_radius, half, false, 0.14, 44), 0.02],
+		[hot, _make_arc_ribbon(arc_radius, half, false, 0.05, 44), 0.04],
+	]
+	for entry in layers:
+		var layer := MeshInstance3D.new()
+		layer.mesh = entry[1]
+		layer.material_override = entry[0]
+		layer.position = Vector3(0.0, float(entry[2]), 0.0)
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(layer)
+	var plate_mat := _fx_material(color.lightened(0.06), 0.28, 0.60)
+	var plate_hot := _fx_material(color.lightened(0.42), 0.0, 0.82)
+	for i in 3:
+		var angle := (float(i) - 1.0) * 0.52
+		var plate := Node3D.new()
+		plate.position = Vector3(sin(angle) * 1.05, 0.52, -cos(angle) * 1.05)
+		plate.rotation = Vector3(-0.22, angle, 0.0)
+		root.add_child(plate)
+		_fx_box(plate, Vector3(0.78, 0.88 if i == 1 else 0.72, 0.10), plate_mat, Vector3.ZERO)
+		_fx_box(plate, Vector3(0.50, 0.11, 0.14), plate_hot, Vector3(0.0, 0.12, -0.02))
+		_fx_box(plate, Vector3(0.11, 0.48, 0.14), plate_hot, Vector3(0.0, 0.04, -0.02))
+		plate.scale = Vector3(1.0, 0.08, 1.0)
+		var rise := plate.create_tween()
+		rise.tween_property(plate, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, 0.42, 0.14)
+	if VFXKit.enabled():
+		var center := global_position
+		var impact_at := center + Vector3(0.0, 0.9, 0.0) + forward * 1.1
+		VFXKit.sparks(parent, impact_at, color, {
+			"amount": 16, "scale": 0.7, "speed": 5.0, "lifetime": 0.36, "spread": 70.0,
+			"direction": forward, "quad": "glow", "align": false,
+			"gravity": Vector3(0.0, -5.0, 0.0), "explosiveness": 0.9,
+		})
+		VFXKit.dust(parent, center + Vector3(0.0, 0.1, 0.0) + forward * 0.9, color.lerp(Color(0.55, 0.46, 0.34), 0.5), {
+			"amount": 10, "scale": 1.0, "lifetime": 0.7, "radius": 0.5,
+			"speed_min": 0.8, "speed_max": 2.4, "alpha": 0.45, "scale_curve": "grow",
+		})
+		VFXKit.light_burst(parent, impact_at, color, 2.0, 5.0, 0.28)
+		VFXKit.ring_burst(parent, Vector3(center.x, center.y + 0.08, center.z), color, 2.3, 0.42, {"scale": 0.9, "amount": 20})
+	_spawn_ground_rays(global_position + forward * 0.9, 2.0, color, 7, 0.2, 0.42, 0.7)
+
+## Skewer Lunge's damage half: a long, narrow lane that also opens a bleeding wound.
+func _pierce_lane_strike(length: float, width: float, damage: float, bleed_damage: float, bleed_duration: float) -> void:
+	var forward := _aim_direction()
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("melee")
+	var lingering := (bleed_damage + (_weapon_power + _buff_power) * 0.2) * offhand_damage_multiplier("melee")
+	var spark_at := Vector3.ZERO
+	var struck := false
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - global_position
+		offset.y = 0.0
+		var along := forward.dot(offset)
+		if along < 0.0 or along > length:
+			continue
+		var lateral := (offset - forward * along).length()
+		if lateral > width * 0.5 + 0.45:
+			continue
+		(candidate as Node3D).take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+		if candidate.has_method("apply_poison"):
+			candidate.call("apply_poison", lingering, bleed_duration, global_position)
+		if not struck:
+			struck = true
+			spark_at = (candidate as Node3D).global_position + Vector3(0.0, 0.9, 0.0)
+		enemy_hit.emit(candidate, dealt)
+	_spawn_skewer_fx(length, width, _skill_color())
+	if struck:
+		_spawn_impact_sparks(spark_at, _skill_color().lightened(0.15))
+
+## Skewer Lunge: a long four-sided spear of light with marching chevrons and
+## slipstream lines, stretched out along the lane the blade just pierced.
+func _spawn_skewer_fx(length: float, width: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := _aim_direction()
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(global_position.x, 0.95, global_position.z)
+	root.look_at(root.global_position + forward, Vector3.UP)
+	root.rotate_object_local(Vector3.RIGHT, 0.14)
+	var sheath := _fx_material(color, 0.24, 0.16)
+	var beam := _fx_material(color, 0.44, 0.36)
+	var core := _fx_material(color.lightened(0.3), 0.7, 0.80)
+	var hot := _fx_material(color.lightened(0.55), 0.9, 0.92)
+	_fx_box(root, Vector3(width * 0.9, 0.10, length * 0.86), sheath, Vector3(0.0, 0.0, -length * 0.48))
+	_fx_box(root, Vector3(width * 0.36, 0.06, length * 0.9), beam, Vector3(0.0, 0.0, -length * 0.5))
+	_fx_box(root, Vector3(maxf(width * 0.09, 0.035), 0.05, length * 0.94), core, Vector3(0.0, 0.0, -length * 0.52))
+	var tip_mesh := CylinderMesh.new()
+	tip_mesh.top_radius = 0.0
+	tip_mesh.bottom_radius = width * 0.34
+	tip_mesh.height = 1.5
+	tip_mesh.radial_segments = 4
+	_fx_add_mesh(root, tip_mesh, beam, Vector3(0.0, 0.0, -length - 0.5), Vector3(-PI * 0.5, 0.0, 0.0))
+	var tip_core := CylinderMesh.new()
+	tip_core.top_radius = 0.0
+	tip_core.bottom_radius = width * 0.16
+	tip_core.height = 1.2
+	tip_core.radial_segments = 4
+	_fx_add_mesh(root, tip_core, hot, Vector3(0.0, 0.0, -length - 0.38), Vector3(-PI * 0.5, 0.0, 0.0))
+	for i in 6:
+		var along := 0.9 + (length - 1.0) * float(i) / 5.0
+		var chev_size := 0.36 - 0.035 * float(i)
+		var chevron := Node3D.new()
+		chevron.position = Vector3(0.0, 0.0, -along)
+		root.add_child(chevron)
+		for side in 2:
+			var side_sign := 1.0 if side == 0 else -1.0
+			var wing := _fx_box(chevron, Vector3(maxf(width * 0.10, 0.035), 0.05, chev_size), beam, Vector3(side_sign * chev_size * 0.34, 0.0, 0.0))
+			wing.rotation.y = -side_sign * 0.7
+	for side in 2:
+		var side_sign := 1.0 if side == 0 else -1.0
+		_fx_box(root, Vector3(0.03, 0.03, length * 0.7), core, Vector3(side_sign * width * 0.45, 0.06, -length * 0.42))
+	root.scale = Vector3(0.7, 1.0, 0.2)
+	var grow := root.create_tween()
+	grow.tween_property(root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, 0.42, 0.14)
+	if VFXKit.enabled():
+		for i in 5:
+			var along := (0.15 + 0.2 * float(i)) * length
+			var spot := global_position + forward * along + Vector3(0.0, 0.95, 0.0)
+			VFXKit.sparks(parent, spot, color.lightened(0.15), {
+				"amount": 6, "scale": 0.55, "speed": 4.6, "lifetime": 0.32, "spread": 42.0,
+				"direction": forward, "quad": "glow", "align": false,
+				"gravity": Vector3(0.0, -2.5, 0.0), "explosiveness": 0.9,
+			})
+		VFXKit.flash(parent, global_position + Vector3(0.0, 1.0, 0.0) + forward * minf(length, 3.5), color.lightened(0.2), 2.0, 0.24)
+
+## Sunforged Crescent: one sweep throws three burning lanes; each foe is seared
+## once, by whichever crescent reaches it first.
+func _sunforged_crescent_strike() -> void:
+	var count := maxi(1, int(_skill_data.get("count", 3)))
+	var spread := float(_skill_data.get("spread", 0.34))
+	var length := float(_skill_data.get("length", 7.2))
+	var width := float(_skill_data.get("width", 1.3))
+	var damage := float(_skill_data.get("damage", 34.0))
+	var burn_damage := float(_skill_data.get("burn_damage", 5.0))
+	var burn_duration := float(_skill_data.get("burn_duration", 4.0))
+	var forward := _aim_direction()
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("melee")
+	var lingering := (burn_damage + (_weapon_power + _buff_power) * 0.2) * offhand_damage_multiplier("melee")
+	var hit_any := {}
+	var spark_at := Vector3.ZERO
+	for i in count:
+		var fan := (float(i) - float(count - 1) * 0.5) * spread
+		var lane := forward.rotated(Vector3.UP, fan)
+		for candidate in _hostiles():
+			if not is_instance_valid(candidate) or not candidate is Node3D:
+				continue
+			if hit_any.has(candidate):
+				continue
+			if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+				continue
+			var offset: Vector3 = (candidate as Node3D).global_position - global_position
+			offset.y = 0.0
+			var along := lane.dot(offset)
+			if along < 0.0 or along > length:
+				continue
+			var lateral := (offset - lane * along).length()
+			if lateral > width * 0.5 + 0.5:
+				continue
+			hit_any[candidate] = true
+			(candidate as Node3D).take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+			if candidate.has_method("apply_poison"):
+				candidate.call("apply_poison", lingering, burn_duration, global_position)
+			if spark_at == Vector3.ZERO:
+				spark_at = (candidate as Node3D).global_position + Vector3(0.0, 0.9, 0.0)
+			enemy_hit.emit(candidate, dealt)
+	_spawn_crescent_fan_fx(count, spread, length, _skill_color())
+	if spark_at != Vector3.ZERO:
+		_spawn_impact_sparks(spark_at, _skill_color().lightened(0.2))
+
+## Three (or more) giant golden crescent ribbons flung forward in a fan, each
+## banking and fading as it flies.
+func _spawn_crescent_fan_fx(count: int, spread: float, length: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := _aim_direction()
+	var base_yaw := atan2(-forward.x, -forward.z)
+	var half := deg_to_rad(74.0)
+	for i in count:
+		var fan := (float(i) - float(count - 1) * 0.5) * spread
+		var lane := forward.rotated(Vector3.UP, fan)
+		var root := Node3D.new()
+		parent.add_child(root)
+		var start := global_position + Vector3(0.0, 1.05 + 0.12 * float(i % 2), 0.0) + lane * 0.5
+		root.global_position = start
+		root.rotation = Vector3(-0.10 + 0.06 * float(i), base_yaw + fan, 0.0)
+		var radius := 1.55 + 0.12 * float(i % 2)
+		var halo := _fx_material(color, 0.24, 0.22)
+		var curtain := _fx_material(color, 0.32, 0.26)
+		var core := _fx_material(color.lightened(0.22), 0.75, 0.9)
+		var hot := _fx_material(color.lightened(0.55), 1.0, 0.92)
+		var layers := [
+			[halo, _make_arc_ribbon(radius, half, false, 0.42, 40), 0.0],
+			[curtain, _make_arc_ribbon(radius, half, false, 0.26, 40, true), 0.0],
+			[core, _make_arc_ribbon(radius, half, false, 0.13, 40), 0.02],
+			[hot, _make_arc_ribbon(radius, half, false, 0.05, 40), 0.04],
+		]
+		for entry in layers:
+			var layer := MeshInstance3D.new()
+			layer.mesh = entry[1]
+			layer.material_override = entry[0]
+			layer.position = Vector3(0.0, float(entry[2]), 0.0)
+			layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(layer)
+		var bloom := _fx_glow_quad(radius * 1.6, color.lightened(0.15), 0.22, 0.4)
+		bloom.position = Vector3(0.0, 0.06, 0.0)
+		root.add_child(bloom)
+		var travel := lane * length * 0.92
+		var tween := root.create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(root, "global_position", start + travel, 0.52).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(root, "rotation:y", base_yaw + fan + 0.5, 0.52)
+		tween.tween_property(halo, "albedo_color:a", 0.0, 0.52)
+		tween.tween_property(curtain, "albedo_color:a", 0.0, 0.5)
+		tween.tween_property(core, "albedo_color:a", 0.0, 0.56)
+		tween.tween_property(hot, "albedo_color:a", 0.0, 0.5)
+		tween.chain().tween_callback(root.queue_free)
+		if VFXKit.enabled():
+			VFXKit.sparks(parent, start, color.lightened(0.15), {
+				"amount": 10, "scale": 0.62, "speed": 5.0, "lifetime": 0.42, "spread": 46.0,
+				"direction": lane, "quad": "glow", "align": false,
+				"gravity": Vector3(0.0, -2.2, 0.0), "explosiveness": 0.75,
+			})
+	if VFXKit.enabled():
+		VFXKit.ring_burst(parent, global_position + Vector3(0.0, 0.08, 0.0), color, 2.0, 0.45, {"scale": 0.9, "amount": 22})
+		VFXKit.light_burst(parent, global_position + Vector3(0.0, 1.1, 0.0), color, 2.4, 6.0, 0.36)
+	_spawn_ground_rays(global_position + forward * 0.6, 2.6, color, 9, 0.16, 0.46, 0.75)
+
+## Hamstring Shot: a bramble snare tightening on the ground where the low arrow
+## was loosed, closing like a trap before it fades.
+func _spawn_snare_fx(point: Vector3, radius: float, duration: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var hold := clampf(duration * 0.32, 0.6, 1.3)
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(point.x, point.y + 0.06, point.z)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 2.4, radius * 2.4)
+	pool.mesh = pool_mesh
+	var pool_material := _fx_material(color, 0.22, 0.20)
+	pool_material.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_material
+	pool.rotation.x = -PI * 0.5
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	var ring_material := _fx_material(color, 0.6, 0.85)
+	var ring := _make_rune_mesh(0.86, 1.0, 36, ring_material)
+	root.add_child(ring)
+	var inner_material := _fx_material(color.lightened(0.25), 0.8, 0.7)
+	var inner := _make_rune_mesh(0.52, 0.62, 28, inner_material)
+	root.add_child(inner)
+	# Bramble teeth: short curved cones that point inward and snap shut.
+	var teeth := Node3D.new()
+	root.add_child(teeth)
+	var tooth_material := _fx_material(color.lightened(0.1), 0.5, 0.9)
+	var tooth_mesh := CylinderMesh.new()
+	tooth_mesh.top_radius = 0.0
+	tooth_mesh.bottom_radius = 0.075
+	tooth_mesh.height = 0.55
+	tooth_mesh.radial_segments = 5
+	for i in 7:
+		var angle := TAU * float(i) / 7.0
+		var tooth := _fx_add_mesh(teeth, tooth_mesh, tooth_material, Vector3(cos(angle), 0.02, sin(angle)) * 0.64)
+		tooth.rotation = Vector3(0.0, 0.0, 0.0)
+		tooth.look_at(tooth.global_position + Vector3(-cos(angle), -0.25, -sin(angle)), Vector3.UP)
+		tooth.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
+	root.scale = Vector3.ONE * radius * 1.5
+	var snap := root.create_tween()
+	snap.set_parallel(true)
+	snap.tween_property(root, "scale", Vector3.ONE * radius, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	snap.tween_property(teeth, "rotation:y", 1.9, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	snap.tween_property(inner, "scale", Vector3.ONE * 0.35, 0.48).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	var fade := root.create_tween()
+	fade.tween_interval(hold)
+	fade.set_parallel(true)
+	fade.tween_property(ring_material, "albedo_color:a", 0.0, 0.35)
+	fade.tween_property(inner_material, "albedo_color:a", 0.0, 0.35)
+	fade.tween_property(tooth_material, "albedo_color:a", 0.0, 0.35)
+	fade.tween_property(pool_material, "albedo_color:a", 0.0, 0.35)
+	fade.chain().tween_callback(root.queue_free)
+	if VFXKit.enabled():
+		var base := Vector3(point.x, point.y + 0.08, point.z)
+		VFXKit.ring_burst(parent, base, color, radius, 0.45, {"scale": 0.85, "amount": 18})
+		VFXKit.embers(parent, base, color, {
+			"shape": "ring", "ring_radius": radius * 0.85, "ring_inner": radius * 0.45,
+			"amount": 16, "lifetime": 0.9, "explosiveness": 0.3,
+			"speed_min": 0.3, "speed_max": 1.2, "gravity": Vector3(0.0, 0.7, 0.0),
+			"scale": 0.7, "turbulence": 0.9, "tangential": 0.8,
+		})
+
+## Ricochet Shot: the arrow caroms from foe to foe, each jump weaker than the
+## last, painting a zig-zag of light between every mark.
+func _ricochet_strike(damage: float, jumps: int, jump_range: float, falloff: float) -> void:
+	var color := _skill_color()
+	var target := _find_nearest_dummy(18.0)
+	if target == null:
+		_fire_projectile("arrow", damage, Vector3.ZERO, {}, color)
+		return
+	var from_point := global_position + Vector3(0.0, 1.05, 0.0)
+	var hit_set := {}
+	var power := damage
+	var last_target: Node3D = null
+	for hop in jumps:
+		if target == null or not is_instance_valid(target):
+			break
+		var aim_point := target.global_position + Vector3(0.0, 0.9, 0.0)
+		_spawn_carom_arrow(from_point, aim_point, color, 0.11 + 0.02 * float(hop))
+		var dealt := (power + _weapon_power + _buff_power) * offhand_damage_multiplier("missile")
+		if target.has_method("take_damage"):
+			target.take_damage(dealt, from_point)
+			enemy_hit.emit(target, dealt)
+			_spawn_impact_sparks(aim_point, color.lightened(0.2) if hop == 0 else color)
+		hit_set[target] = true
+		last_target = target
+		from_point = aim_point
+		var anchor := target.global_position
+		var best: Node3D = null
+		var best_distance := jump_range
+		for candidate in _hostiles():
+			if not is_instance_valid(candidate) or not candidate is Node3D:
+				continue
+			if hit_set.has(candidate):
+				continue
+			if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+				continue
+			var distance := (candidate as Node3D).global_position.distance_to(anchor)
+			if distance < best_distance:
+				best_distance = distance
+				best = candidate as Node3D
+		target = best
+		power *= falloff
+	if last_target != null and VFXKit.enabled():
+		VFXKit.light_burst(get_parent(), global_position + Vector3(0.0, 1.1, 0.0), color, 1.8, 4.5, 0.24)
+
+## A bright arrow-like dart that streaks from one carom point to the next.
+func _spawn_carom_arrow(from: Vector3, to: Vector3, color: Color, duration: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var delta := to - from
+	var distance := delta.length()
+	if distance < 0.05:
+		return
+	var arrow := Node3D.new()
+	parent.add_child(arrow)
+	arrow.global_position = from
+	arrow.look_at(to, Vector3.UP)
+	var glow := _fx_glow_quad(0.9, color, 0.55, 0.7)
+	arrow.add_child(glow)
+	var glow_mat := glow.material_override as StandardMaterial3D
+	var shaft_mat := _fx_material(color.lightened(0.35), 1.0, 0.92)
+	var trail_mat := _fx_material(color, 0.6, 0.8)
+	_fx_box(arrow, Vector3(0.035, 0.035, 0.75), shaft_mat, Vector3(0.0, 0.0, -0.3))
+	var head := CylinderMesh.new()
+	head.top_radius = 0.0
+	head.bottom_radius = 0.075
+	head.height = 0.24
+	head.radial_segments = 4
+	_fx_add_mesh(arrow, head, shaft_mat, Vector3(0.0, 0.0, -0.72), Vector3(-PI * 0.5, 0.0, 0.0))
+	for i in 3:
+		_fx_box(arrow, Vector3(0.02, 0.02, 0.9), trail_mat, Vector3(0.0, 0.0, 0.35 + 0.3 * float(i)))
+	var step := maxf(duration, 0.05)
+	var tween := arrow.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(arrow, "global_position", to, step).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(arrow, "scale", Vector3(1.6, 1.6, 1.0), step)
+	if glow_mat != null:
+		tween.tween_property(glow_mat, "albedo_color:a", 0.0, step)
+	tween.tween_property(shaft_mat, "albedo_color:a", 0.0, step * 0.4).set_delay(step * 0.6)
+	tween.tween_property(trail_mat, "albedo_color:a", 0.0, step)
+	tween.chain().tween_callback(arrow.queue_free)
+
+## A jagged additive lightning bolt built from oriented slabs between jittered
+## points, with a bright core, a soft outer sheath and a bloom at every kink.
+func _fx_bolt_polyline(parent: Node, from: Vector3, to: Vector3, color: Color, thickness: float, duration: float, jitter: float, segments := 7) -> Node3D:
+	var root := Node3D.new()
+	parent.add_child(root)
+	var delta := to - from
+	var distance := delta.length()
+	if distance < 0.05:
+		return root
+	var direction := delta / distance
+	var up := Vector3.UP if absf(direction.y) < 0.92 else Vector3.RIGHT
+	var side := direction.cross(up).normalized()
+	var lift := side.cross(direction).normalized()
+	var points: Array[Vector3] = [from]
+	for i in segments - 1:
+		var u := float(i + 1) / float(segments)
+		var envelope := sin(PI * u)
+		var offset := side * randf_range(-jitter, jitter) * envelope + lift * randf_range(-jitter, jitter) * envelope
+		points.append(from + delta * u + offset)
+	points.append(to)
+	var outer := _fx_material(color, 0.8, 0.5)
+	var core := _fx_material(color.lightened(0.55), 1.6, 0.95)
+	for i in points.size() - 1:
+		var a := points[i]
+		var b := points[i + 1]
+		var mid := (a + b) * 0.5
+		var seg := b - a
+		var seg_len := seg.length()
+		if seg_len < 0.01:
+			continue
+		var seg_dir := seg / seg_len
+		var seg_up := Vector3.UP if absf(seg_dir.y) < 0.92 else Vector3.RIGHT
+		for layer in 2:
+			var mesh := BoxMesh.new()
+			var thick := thickness * (3.2 if layer == 0 else 1.0)
+			mesh.size = Vector3(thick, thick, seg_len * 1.08)
+			var node := MeshInstance3D.new()
+			node.mesh = mesh
+			node.material_override = outer if layer == 0 else core
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(node)
+			node.global_position = mid
+			node.look_at(mid + seg_dir, seg_up)
+	for i in range(1, points.size() - 1):
+		var bloom := _fx_glow_quad(thickness * 9.0, color.lightened(0.2), 0.45, 0.7)
+		root.add_child(bloom)
+		bloom.global_position = points[i]
+	_fade_fx_tree(root, duration * 0.65, duration * 0.35)
+	return root
+
+## Hawk's Dive: a spectral hawk stoops from the clouds onto the marked ground,
+## then scatters everything beneath its wings.
+func _spawn_hawk_dive(point: Vector3, radius: float, damage: float, delay: float, slow: float, slow_duration: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := _aim_direction()
+	var lateral := Vector3(forward.z, 0.0, -forward.x)
+	var start := point + Vector3(0.0, 9.5, 0.0) - forward * 4.2 + lateral * 1.6
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = start
+	var direction := (point + Vector3(0.0, 0.6, 0.0)) - start
+	if direction.length_squared() > 0.01:
+		root.look_at(start + direction, Vector3.UP)
+	_build_hawk_rig(root, color)
+	var glow := _fx_glow_quad(3.2, color.lightened(0.15), 0.5, 0.6)
+	root.add_child(glow)
+	var glow_mat := glow.material_override as StandardMaterial3D
+	var finish := point + Vector3(0.0, 0.7, 0.0)
+	var step := maxf(delay, 0.12)
+	var dive := root.create_tween()
+	dive.set_parallel(true)
+	dive.tween_property(root, "global_position", finish, step).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	dive.tween_property(root, "scale", Vector3.ONE * 1.25, step)
+	if glow_mat != null:
+		dive.tween_property(glow_mat, "albedo_color:a", 0.2, step * 0.7)
+	dive.chain().tween_callback(func() -> void:
+		if not is_inside_tree():
+			return
+		_hawk_impact(point, radius, damage, slow, slow_duration, color)
+		if is_instance_valid(root):
+			root.queue_free()
+	)
+	if VFXKit.enabled():
+		var trail := VFXKit.ambient_emitter(parent, Vector3.ZERO, color, {
+			"amount": 30, "lifetime": 0.55, "radius": 0.35,
+			"speed_min": 0.2, "speed_max": 0.9, "gravity": Vector3(0.0, 1.4, 0.0),
+			"scale": 0.22, "turbulence": 0.6,
+		})
+		if trail != null:
+			trail.global_position = start
+			VFXKit.stop_emitter(trail, 0.7)
+		_spawn_sky_flare(point, color, 4.6, step + 0.12, 9.0)
+
+## The hawk itself: tapered body, hooked beak, bright eyes, swept feather
+## blades and a fanned tail, all in translucent amber spirit-light.
+func _build_hawk_rig(root: Node3D, color: Color) -> void:
+	var body_mat := _fx_material(color.lightened(0.12), 0.55, 0.85)
+	var wing_mat := _fx_material(color, 0.42, 0.72)
+	var tip_mat := _fx_material(color.lightened(0.45), 0.9, 0.88)
+	var eye_mat := _fx_material(Color(1.0, 1.0, 0.92), 1.4, 0.95)
+	var body_mesh := CylinderMesh.new()
+	body_mesh.top_radius = 0.0
+	body_mesh.bottom_radius = 0.34
+	body_mesh.height = 1.5
+	body_mesh.radial_segments = 6
+	_fx_add_mesh(root, body_mesh, body_mat, Vector3(0.0, 0.0, -0.25), Vector3(-PI * 0.5, 0.0, 0.0))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.26, 6, 4), body_mat, Vector3(0.0, 0.0, 0.42))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.22, 7, 4), body_mat, Vector3(0.0, 0.06, -0.92))
+	var beak := CylinderMesh.new()
+	beak.top_radius = 0.0
+	beak.bottom_radius = 0.09
+	beak.height = 0.42
+	beak.radial_segments = 4
+	_fx_add_mesh(root, beak, tip_mat, Vector3(0.0, 0.02, -1.28), Vector3(-PI * 0.5, 0.0, 0.0))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.055, 5, 3), eye_mat, Vector3(0.12, 0.14, -1.04))
+	_fx_add_mesh(root, _fx_sphere_mesh(0.055, 5, 3), eye_mat, Vector3(-0.12, 0.14, -1.04))
+	for side in 2:
+		var side_sign := 1.0 if side == 0 else -1.0
+		var wing_root := Node3D.new()
+		wing_root.position = Vector3(side_sign * 0.2, 0.12, -0.15)
+		root.add_child(wing_root)
+		for i in 3:
+			var feather_len := 1.9 - 0.36 * float(i)
+			var feather := _fx_box(wing_root, Vector3(feather_len, 0.05, 0.42 - 0.08 * float(i)), wing_mat if i < 2 else tip_mat, Vector3.ZERO)
+			feather.position = Vector3(side_sign * (0.25 + feather_len * 0.5), 0.05 * float(i), 0.18 + 0.3 * float(i))
+			feather.rotation = Vector3(0.0, side_sign * (-0.52 - 0.2 * float(i)), side_sign * (0.18 + 0.08 * float(i)))
+		for i in 2:
+			var bar := _fx_box(wing_root, Vector3(0.86, 0.035, 0.14), tip_mat, Vector3.ZERO)
+			bar.position = Vector3(side_sign * (1.55 + 0.36 * float(i)), 0.12, 0.62 + 0.2 * float(i))
+			bar.rotation = Vector3(0.0, side_sign * (-0.72 - 0.12 * float(i)), side_sign * 0.26)
+	for i in 3:
+		var tail := _fx_box(root, Vector3(0.16, 0.04, 0.9), wing_mat, Vector3.ZERO)
+		tail.position = Vector3((float(i) - 1.0) * 0.16, 0.02, 0.95)
+		tail.rotation = Vector3(0.0, (float(i) - 1.0) * 0.22, 0.0)
+
+func _hawk_impact(point: Vector3, radius: float, damage: float, slow: float, slow_duration: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("missile")
+	var spark_at := Vector3.ZERO
+	var struck := 0
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - point
+		offset.y = 0.0
+		if offset.length() > radius + 0.45:
+			continue
+		(candidate as Node3D).take_damage(dealt, point + Vector3(0.0, 1.0, 0.0))
+		if candidate.has_method("apply_slow"):
+			candidate.call("apply_slow", slow, slow_duration)
+		if struck == 0:
+			spark_at = (candidate as Node3D).global_position + Vector3(0.0, 0.9, 0.0)
+		struck += 1
+		enemy_hit.emit(candidate, dealt)
+	if struck > 0:
+		_spawn_impact_sparks(spark_at, color.lightened(0.2))
+	_spawn_shockwave_at(point, color, radius, 0.55)
+	_spawn_ground_rays(point, radius, color, 10, 0.2, 0.5, 0.8)
+	_spawn_light_pillar(point, radius * 0.38, 4.2, color, 0.42, 0.0, 0.6)
+	if VFXKit.enabled():
+		var base := point + Vector3(0.0, 0.1, 0.0)
+		VFXKit.ring_burst(parent, base, color, radius, 0.5, {"scale": 1.0, "amount": 26})
+		VFXKit.flash(parent, point + Vector3(0.0, 1.2, 0.0), color, 3.2, 0.26)
+		VFXKit.light_burst(parent, point + Vector3(0.0, 1.4, 0.0), color, 3.0, 6.5, 0.36)
+		VFXKit.dust(parent, base, color.lerp(Color(0.6, 0.52, 0.42), 0.55), {
+			"shape": "ring", "ring_radius": radius * 0.8, "ring_inner": radius * 0.4,
+			"amount": 16, "scale": 1.1, "lifetime": 0.8, "speed_min": 0.8, "speed_max": 2.6,
+			"alpha": 0.4, "scale_curve": "grow",
+		})
+
+## Rime Nova: everything near the caster is bitten by cold, and a ring of ice
+## crystals erupts out of the ground around them.
+func _frost_nova_strike(radius: float, damage: float, slow: float, slow_duration: float, shards: int, color: Color) -> void:
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
+	var spark_at := Vector3.ZERO
+	var struck := 0
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - global_position
+		offset.y = 0.0
+		if offset.length() > radius + 0.45:
+			continue
+		(candidate as Node3D).take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+		if candidate.has_method("apply_slow"):
+			candidate.call("apply_slow", slow, slow_duration)
+		if struck == 0:
+			spark_at = (candidate as Node3D).global_position + Vector3(0.0, 0.9, 0.0)
+		struck += 1
+		enemy_hit.emit(candidate, dealt)
+	if struck > 0:
+		_spawn_impact_sparks(spark_at, color.lightened(0.25))
+	_spawn_frost_nova_fx(radius, shards, color)
+
+func _spawn_frost_nova_fx(radius: float, shards: int, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var center := global_position
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + 0.02, center.z)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 2.6, radius * 2.6)
+	pool.mesh = pool_mesh
+	var pool_mat := _fx_material(color, 0.2, 0.26)
+	pool_mat.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_mat
+	pool.rotation.x = -PI * 0.5
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	var ice_mat := _fx_material(color.lightened(0.18), 0.42, 0.86)
+	var deep_mat := _fx_material(Color(0.36, 0.62, 0.95, 1.0), 0.36, 0.9)
+	var hot_mat := _fx_material(color.lightened(0.55), 0.85, 0.92)
+	for i in shards:
+		var angle := TAU * float(i) / float(maxi(1, shards)) + randf_range(-0.12, 0.12)
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var ring := randf_range(0.42, 0.96) * radius
+		var height := randf_range(0.7, 1.75) * (1.15 if i % 3 == 0 else 0.85)
+		var base_w := randf_range(0.16, 0.3)
+		var crystal := Node3D.new()
+		crystal.position = dir * ring
+		crystal.rotation.y = PI * 0.5 - angle
+		root.add_child(crystal)
+		var spike_mesh := CylinderMesh.new()
+		spike_mesh.top_radius = 0.0
+		spike_mesh.bottom_radius = base_w
+		spike_mesh.height = height
+		spike_mesh.radial_segments = 5
+		spike_mesh.rings = 2
+		var spike := _fx_add_mesh(crystal, spike_mesh, ice_mat if i % 2 == 0 else deep_mat, Vector3(0.0, height * 0.5, 0.0))
+		spike.rotation = Vector3(0.16 + randf_range(0.0, 0.22), 0.0, randf_range(-0.1, 0.1))
+		# A bright core sliver down the spine of every other crystal.
+		if i % 2 == 0:
+			var sliver_mesh := CylinderMesh.new()
+			sliver_mesh.top_radius = 0.0
+			sliver_mesh.bottom_radius = base_w * 0.34
+			sliver_mesh.height = height * 0.9
+			sliver_mesh.radial_segments = 4
+			var sliver := _fx_add_mesh(crystal, sliver_mesh, hot_mat, Vector3(0.0, height * 0.46, 0.0))
+			sliver.rotation = spike.rotation
+		crystal.scale = Vector3(1.0, 0.05, 1.0)
+		var grow := crystal.create_tween()
+		grow.tween_interval(0.025 * float(i % 5))
+		grow.tween_property(crystal, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, 0.7, 0.75)
+	_spawn_shockwave(color, radius, 0.62)
+	_spawn_ground_rays(global_position, radius * 0.9, color, 12, 0.18, 0.55, 0.8)
+	if VFXKit.enabled():
+		var base := Vector3(center.x, center.y + 0.08, center.z)
+		VFXKit.ring_burst(parent, base, color, radius, 0.55, {"scale": 1.0, "amount": 28})
+		VFXKit.flash(parent, center + Vector3(0.0, 1.0, 0.0), color, 3.0, 0.26)
+		VFXKit.light_burst(parent, center + Vector3(0.0, 1.1, 0.0), color, 2.6, radius + 2.0, 0.4)
+		VFXKit.embers(parent, base, color.lightened(0.15), {
+			"amount": 30, "lifetime": 0.95, "radius": radius * 0.85,
+			"speed_min": 1.0, "speed_max": 3.4, "spread": 78.0,
+			"direction": Vector3.UP, "gravity": Vector3(0.0, -5.5, 0.0),
+			"scale": 0.8, "turbulence": 0.8, "explosiveness": 0.6,
+		})
+		VFXKit.dust(parent, base, Color(0.78, 0.9, 1.0), {
+			"shape": "ring", "ring_radius": radius * 0.7, "ring_inner": radius * 0.3,
+			"amount": 18, "scale": 1.2, "lifetime": 0.9, "speed_min": 0.4, "speed_max": 1.6,
+			"alpha": 0.28, "scale_curve": "grow",
+		})
+
+## Cinder Wall: lays a burning line across the aimed ground, perpendicular to
+## the hero's facing, that scorches anything crossing it for several seconds.
+func _raise_flame_wall() -> void:
+	var distance := float(_skill_data.get("cast_range", 6.5))
+	var point := _skill_ground_point(distance, 3.2)
+	var forward := _aim_direction()
+	var to_point := point - global_position
+	to_point.y = 0.0
+	if to_point.length() < 1.2:
+		point = global_position + forward * 2.0
+		point.y = global_position.y
+	var dealt := (float(_skill_data.get("tick_damage", 14.0)) + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
+	_spawn_flame_wall_hazard(
+		point, forward,
+		float(_skill_data.get("length", 7.0)),
+		float(_skill_data.get("width", 1.5)),
+		float(_skill_data.get("wall_duration", 4.5)),
+		dealt,
+		float(_skill_data.get("tick_interval", 0.55)),
+		_skill_color()
+	)
+
+func _spawn_flame_wall_hazard(center: Vector3, forward: Vector3, length: float, width: float, duration: float, tick_damage: float, interval: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var flat_forward := forward
+	flat_forward.y = 0.0
+	flat_forward = flat_forward.normalized()
+	var lateral := Vector3(flat_forward.z, 0.0, -flat_forward.x)
+	_hazards.append({
+		"kind": "line",
+		"center": center,
+		"forward": flat_forward,
+		"lateral": lateral,
+		"half_length": length * 0.5,
+		"half_width": width * 0.5 + 0.25,
+		"damage": tick_damage,
+		"interval": interval,
+		"timer": 0.2,
+		"life": duration,
+		"tick_poison": 0.0,
+		"poison_duration": 0.0,
+		"color": color,
+	})
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + 0.04, center.z)
+	root.look_at(root.global_position + flat_forward, Vector3.UP)
+	# Scorched strip under the flames.
+	var scorch := StandardMaterial3D.new()
+	scorch.albedo_color = Color(0.08, 0.05, 0.04, 0.72)
+	scorch.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	scorch.roughness = 1.0
+	_fx_box(root, Vector3(length + 0.5, 0.02, width * 1.1), scorch, Vector3(0.0, 0.0, 0.0))
+	var ember_mat := _fx_material(Color(1.0, 0.42, 0.12, 1.0), 0.7, 0.55)
+	_fx_box(root, Vector3(length + 0.2, 0.025, width * 0.62), ember_mat, Vector3(0.0, 0.012, 0.0))
+	var outer_mat := _fx_material(color, 0.42, 0.62)
+	var mid_mat := _fx_material(Color(1.0, 0.72, 0.26, 1.0), 0.62, 0.8)
+	var core_mat := _fx_material(Color(1.0, 0.95, 0.72, 1.0), 0.9, 0.92)
+	var posts := 8
+	for i in posts:
+		var u := float(i) / float(posts - 1)
+		var along := lerpf(-length * 0.5, length * 0.5, u)
+		var post := Node3D.new()
+		post.position = Vector3(along + randf_range(-0.12, 0.12), 0.0, randf_range(-width * 0.24, width * 0.24))
+		root.add_child(post)
+		var tall := 1.65 + 0.55 * sin(u * PI) + randf_range(-0.12, 0.18)
+		var flame_a := _fx_add_mesh(post, _fx_cone_mesh(0.44, tall), outer_mat, Vector3(0.0, tall * 0.5, 0.0))
+		flame_a.rotation = Vector3(randf_range(-0.1, 0.1), randf_range(0.0, TAU), randf_range(-0.1, 0.1))
+		var flame_b := _fx_add_mesh(post, _fx_cone_mesh(0.30, tall * 0.78), mid_mat, Vector3(0.0, tall * 0.40, 0.0))
+		flame_b.rotation = flame_a.rotation
+		var flame_c := _fx_add_mesh(post, _fx_cone_mesh(0.15, tall * 0.5), core_mat, Vector3(0.0, tall * 0.27, 0.0))
+		flame_c.rotation = flame_a.rotation
+		var halo := _fx_glow_quad(tall * 1.5, color.lightened(0.1), 0.32, 0.5)
+		halo.position = Vector3(0.0, tall * 0.45, 0.0)
+		post.add_child(halo)
+		post.scale = Vector3(1.0, 0.05, 1.0)
+		var rise := post.create_tween()
+		rise.tween_interval(0.035 * float(i))
+		rise.tween_property(post, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var flicker := post.create_tween().set_loops()
+		flicker.tween_interval(0.30 + 0.06 * float(i % 3))
+		flicker.tween_property(post, "scale", Vector3(0.92, 1.16, 0.92), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		flicker.tween_property(post, "scale", Vector3(1.05, 0.9, 1.05), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		flicker.tween_property(post, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 2.2
+	light.omni_range = length * 0.7 + 2.0
+	light.omni_attenuation = 1.5
+	light.position = Vector3(0.0, 1.0, 0.0)
+	light.shadow_enabled = false
+	root.add_child(light)
+	_fade_fx_tree(root, 0.55, duration)
+	if VFXKit.enabled():
+		var base := Vector3(center.x, center.y + 0.15, center.z)
+		VFXKit.ring_burst(parent, base, color, length * 0.55, 0.5, {"scale": 0.9, "amount": 24})
+		VFXKit.flash(parent, base + Vector3(0.0, 0.9, 0.0), color, 3.4, 0.28)
+		for i in 3:
+			var offset := lateral * ((float(i) - 1.0) * length * 0.32)
+			var column := VFXKit.ambient_emitter(parent, Vector3.ZERO, color.lightened(0.08), {
+				"amount": 26, "lifetime": 0.95, "radius": 0.55,
+				"spread": 16.0, "direction": Vector3.UP,
+				"speed_min": 1.3, "speed_max": 3.2,
+				"gravity": Vector3(0.0, 1.1, 0.0), "damping": 0.2,
+				"scale": 0.22, "turbulence": 0.7, "explosiveness": 0.2,
+			})
+			if column != null:
+				column.global_position = base + offset
+				VFXKit.stop_emitter(column, duration + 0.6)
+
+func _fx_cone_mesh(radius: float, height: float) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.0
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 7
+	mesh.rings = 2
+	return mesh
+
+## Advances every lingering ground hazard and fires its next damage tick.
+func _update_hazards(delta: float) -> void:
+	if _hazards.is_empty():
+		return
+	var index := _hazards.size() - 1
+	while index >= 0:
+		var hazard: Dictionary = _hazards[index]
+		hazard["life"] = float(hazard.get("life", 0.0)) - delta
+		if float(hazard["life"]) <= 0.0:
+			_hazards.remove_at(index)
+			index -= 1
+			continue
+		hazard["timer"] = float(hazard.get("timer", 0.0)) - delta
+		if float(hazard["timer"]) <= 0.0:
+			hazard["timer"] = float(hazard.get("interval", 0.5))
+			_tick_hazard(hazard)
+		index -= 1
+
+func _tick_hazard(hazard: Dictionary) -> void:
+	var kind := str(hazard.get("kind", "circle"))
+	var center: Vector3 = hazard.get("center", Vector3.ZERO)
+	var damage := float(hazard.get("damage", 0.0))
+	var color: Color = hazard.get("color", Color(1.0, 0.6, 0.3, 1.0))
+	var forward: Vector3 = hazard.get("forward", Vector3.FORWARD)
+	var lateral: Vector3 = hazard.get("lateral", Vector3.RIGHT)
+	var hit_any := false
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - center
+		offset.y = 0.0
+		if kind == "line":
+			var along := offset.dot(lateral)
+			var across := offset.dot(forward)
+			if absf(along) > float(hazard.get("half_length", 3.0)) + 0.3 or absf(across) > float(hazard.get("half_width", 0.9)):
+				continue
+		else:
+			if offset.length() > float(hazard.get("radius", 2.5)) + 0.3:
+				continue
+		(candidate as Node3D).take_damage(damage, center + Vector3(0.0, 0.4, 0.0))
+		var poison := float(hazard.get("tick_poison", 0.0))
+		if poison > 0.0 and candidate.has_method("apply_poison"):
+			candidate.call("apply_poison", poison, float(hazard.get("poison_duration", 2.0)), center)
+		enemy_hit.emit(candidate, damage)
+		hit_any = true
+	if hit_any:
+		_spawn_impact_sparks(Vector3(center.x, center.y + 0.6, center.z), color.lightened(0.15))
+
+## Chain Tempest: one bolt falls on the nearest foe, then leaps to the next and
+## the next, weakening slightly with each jump and leaving jagged light behind.
+func _chain_tempest_strike(damage: float, jumps: int, jump_range: float, falloff: float, max_range: float, stagger_time: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var target := _find_nearest_dummy(max_range)
+	if target == null:
+		# Nothing in reach: the bolt still cracks down on the aim mark.
+		var point := _skill_ground_point(max_range, 6.0)
+		_fx_bolt_polyline(parent, point + Vector3(0.0, 10.0, 0.0), point + Vector3(0.0, 0.2, 0.0), color, 0.075, 0.5, 1.3, 9)
+		_spawn_shockwave_at(point, color, 2.0, 0.42)
+		if VFXKit.enabled():
+			VFXKit.flash(parent, point + Vector3(0.0, 0.8, 0.0), color, 3.0, 0.24)
+			VFXKit.light_burst(parent, point + Vector3(0.0, 1.0, 0.0), color, 3.0, 6.0, 0.3)
+		return
+	var hit_set := {}
+	var power := damage
+	var previous_point := global_position + Vector3(0.0, 1.1, 0.0)
+	for hop in jumps:
+		if target == null or not is_instance_valid(target):
+			break
+		var aim_point := target.global_position + Vector3(0.0, 0.95, 0.0)
+		if hop == 0:
+			var sky_point := Vector3(aim_point.x + randf_range(-0.5, 0.5), aim_point.y + 10.0, aim_point.z + randf_range(-0.5, 0.5))
+			_fx_bolt_polyline(parent, sky_point, aim_point, color, 0.085, 0.55, 1.5, 10)
+		else:
+			_fx_bolt_polyline(parent, previous_point, aim_point, color, 0.065, 0.42, 0.85, 7)
+		_spawn_light_pillar(target.global_position, 0.26, 3.6, color, 0.3, 0.0, 0.4)
+		var dealt := (power + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
+		if target.has_method("take_damage"):
+			target.take_damage(dealt, previous_point)
+			if target.has_method("apply_slow"):
+				target.call("apply_slow", 0.5, stagger_time)
+			enemy_hit.emit(target, dealt)
+		_spawn_impact_sparks(aim_point, color.lightened(0.25) if hop == 0 else color.lightened(0.1))
+		hit_set[target] = true
+		previous_point = aim_point
+		var anchor := target.global_position
+		var best: Node3D = null
+		var best_distance := jump_range
+		for candidate in _hostiles():
+			if not is_instance_valid(candidate) or not candidate is Node3D:
+				continue
+			if hit_set.has(candidate):
+				continue
+			if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+				continue
+			var distance := (candidate as Node3D).global_position.distance_to(anchor)
+			if distance < best_distance:
+				best_distance = distance
+				best = candidate as Node3D
+		target = best
+		power *= falloff
+	if VFXKit.enabled():
+		VFXKit.light_burst(parent, previous_point, color, 3.4, 7.0, 0.34)
+		VFXKit.flash(parent, previous_point, color.lightened(0.15), 3.0, 0.24)
+
+## Venom Mist: lobs a glowing bulb of distilled venom in an arc; it shatters
+## where it lands and leaves a creeping cloud hazard behind.
+func _throw_venom_mist() -> void:
+	if get_parent() == null:
+		return
+	var cast_range := float(_skill_data.get("cast_range", 7.0))
+	var point := _skill_ground_point(cast_range, 6.0)
+	var forward := _aim_direction()
+	var flat := point - global_position
+	flat.y = 0.0
+	if flat.length() < 1.4:
+		point = global_position + forward * 2.2
+		point.y = global_position.y
+	var radius := float(_skill_data.get("radius", 3.0))
+	var duration := float(_skill_data.get("cloud_duration", 4.5))
+	var tick_damage := (float(_skill_data.get("tick_damage", 10.0)) + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
+	var poison := (float(_skill_data.get("poison_damage", 6.0)) + (_weapon_power + _buff_power) * 0.2) * offhand_damage_multiplier("spell")
+	var interval := float(_skill_data.get("tick_interval", 0.6))
+	var poison_duration := float(_skill_data.get("poison_duration", 3.0))
+	var color := _skill_color()
+	var start := global_position + Vector3(0.0, 1.25, 0.0) + forward * 0.45
+	_spawn_flask_toss(start, point, color, func() -> void:
+		if is_inside_tree():
+			_spawn_poison_cloud_hazard(point, radius, duration, tick_damage, interval, poison, poison_duration, color)
+	)
+
+## The thrown venom bulb: a glassy bulb with a bright core and a tiny cork that
+## spins along a parabolic arc before bursting at the target point.
+func _spawn_flask_toss(from: Vector3, to: Vector3, color: Color, on_land: Callable) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var flask := Node3D.new()
+	parent.add_child(flask)
+	flask.global_position = from
+	var glass := _fx_material(color.lightened(0.1), 0.5, 0.86)
+	var bright := _fx_material(color.lightened(0.45), 1.0, 0.9)
+	_fx_add_mesh(flask, _fx_sphere_mesh(0.17, 8, 4), glass, Vector3.ZERO)
+	_fx_add_mesh(flask, _fx_sphere_mesh(0.10, 6, 3), bright, Vector3(0.0, -0.02, 0.0))
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.05
+	neck_mesh.bottom_radius = 0.085
+	neck_mesh.height = 0.16
+	neck_mesh.radial_segments = 6
+	_fx_add_mesh(flask, neck_mesh, glass, Vector3(0.0, 0.2, 0.0))
+	_fx_box(flask, Vector3(0.12, 0.05, 0.12), bright, Vector3(0.0, 0.29, 0.0))
+	var halo := _fx_glow_quad(1.1, color.lightened(0.15), 0.3, 0.5)
+	flask.add_child(halo)
+	var spin := flask.create_tween().set_loops()
+	spin.tween_property(flask, "rotation:y", TAU, 0.34).set_trans(Tween.TRANS_LINEAR)
+	var start := from
+	var end := to
+	var flight := flask.create_tween()
+	flight.tween_method(func(u: float) -> void:
+		if not is_instance_valid(flask):
+			return
+		var pos := start.lerp(end, u)
+		pos.y += sin(u * PI) * 2.3
+		flask.global_position = pos
+	, 0.0, 1.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	flight.tween_callback(func() -> void:
+		if is_instance_valid(flask):
+			flask.queue_free()
+		if on_land.is_valid():
+			on_land.call()
+	)
+
+## The lingering pool of venom mist: a sickly glowing floor, a creeping ring of
+## drifting gas blobs and a scatter of popping bubbles. Deals its damage through
+## the shared hazard ticker until it thins out.
+func _spawn_poison_cloud_hazard(center: Vector3, radius: float, duration: float, tick_damage: float, interval: float, poison_damage: float, poison_duration: float, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	_hazards.append({
+		"kind": "circle",
+		"center": center,
+		"radius": radius,
+		"damage": tick_damage,
+		"interval": interval,
+		"timer": 0.25,
+		"life": duration,
+		"tick_poison": poison_damage,
+		"poison_duration": poison_duration,
+		"color": color,
+	})
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(center.x, center.y + 0.05, center.z)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 2.6, radius * 2.6)
+	pool.mesh = pool_mesh
+	var pool_mat := _fx_material(color, 0.22, 0.26)
+	pool_mat.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_mat
+	pool.rotation.x = -PI * 0.5
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	var ring_mat := _fx_material(color, 0.5, 0.6)
+	var ring := _make_rune_mesh(radius * 0.82, radius * 0.9, 40, ring_mat)
+	root.add_child(ring)
+	ring.scale = Vector3(0.3, 1.0, 0.3)
+	var open := ring.create_tween()
+	open.tween_property(ring, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Drifting gas blobs: overlapping translucent spheres that swell out of the
+	# shattered flask and breathe up and down for as long as the cloud lives.
+	var blob_mat := _fx_material(color.lightened(0.08), 0.16, 0.26)
+	var blob_dark := _fx_material(color.darkened(0.2), 0.12, 0.30)
+	for i in 7:
+		var angle := TAU * float(i) / 7.0 + randf_range(-0.25, 0.25)
+		var dist := radius * randf_range(0.15, 0.58)
+		var blob := Node3D.new()
+		blob.position = Vector3(cos(angle) * dist, randf_range(0.28, 0.72), sin(angle) * dist)
+		root.add_child(blob)
+		var blob_radius := radius * randf_range(0.26, 0.42)
+		var blob_mesh := SphereMesh.new()
+		blob_mesh.radius = blob_radius
+		blob_mesh.height = blob_radius * 1.5
+		blob_mesh.radial_segments = 10
+		blob_mesh.rings = 5
+		_fx_add_mesh(blob, blob_mesh, blob_mat if i % 2 == 0 else blob_dark, Vector3.ZERO)
+		var halo := _fx_glow_quad(blob_radius * 2.6, color.lightened(0.15), 0.2, 0.4)
+		blob.add_child(halo)
+		var base_y: float = blob.position.y
+		blob.scale = Vector3.ONE * 0.2
+		var puff := blob.create_tween()
+		puff.tween_interval(0.04 * float(i))
+		puff.tween_property(blob, "scale", Vector3.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var drift := blob.create_tween().set_loops()
+		drift.tween_property(blob, "position:y", base_y + randf_range(0.12, 0.24), 0.9 + 0.1 * float(i % 4)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		drift.tween_property(blob, "position:y", base_y - randf_range(0.04, 0.12), 1.0 + 0.1 * float(i % 3)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		drift.tween_property(blob, "position:y", base_y, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Bubbles welling up and popping on the surface of the pool.
+	var bubble_mat := _fx_material(color.lightened(0.4), 0.7, 0.8)
+	for i in 9:
+		var bubble_angle := TAU * float(i) / 9.0 + randf_range(-0.3, 0.3)
+		var bubble_dist := radius * sqrt(randf()) * 0.66
+		var bubble := _fx_add_mesh(
+			root,
+			_fx_sphere_mesh(randf_range(0.07, 0.14), 6, 3),
+			bubble_mat,
+			Vector3(cos(bubble_angle) * bubble_dist, 0.04, sin(bubble_angle) * bubble_dist)
+		)
+		bubble.scale = Vector3.ONE * 0.05
+		var pop := bubble.create_tween().set_loops()
+		pop.tween_interval(randf_range(0.15, 0.7))
+		pop.tween_property(bubble, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		pop.tween_property(bubble, "scale", Vector3.ONE * 0.05, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 1.1
+	light.omni_range = radius * 2.0 + 1.5
+	light.position = Vector3(0.0, 0.8, 0.0)
+	light.shadow_enabled = false
+	root.add_child(light)
+	_fade_fx_tree(root, 0.6, maxf(duration - 0.6, 0.1))
+	if VFXKit.enabled():
+		var base := Vector3(center.x, center.y + 0.12, center.z)
+		VFXKit.ring_burst(parent, Vector3(center.x, center.y + 0.07, center.z), color, radius, 0.5, {"scale": 0.9, "amount": 22})
+		VFXKit.flash(parent, base + Vector3(0.0, 0.7, 0.0), color, 2.8, 0.26)
+		var gas := VFXKit.ambient_emitter(parent, Vector3.ZERO, color.lightened(0.08), {
+			"amount": 22, "lifetime": 1.5, "radius": radius * 0.62,
+			"spread": 70.0, "direction": Vector3.UP,
+			"speed_min": 0.2, "speed_max": 0.7,
+			"gravity": Vector3(0.0, 0.25, 0.0), "damping": 0.3,
+			"scale": 0.7, "turbulence": 0.9, "explosiveness": 0.1,
+		})
+		if gas != null:
+			gas.global_position = base
+			VFXKit.stop_emitter(gas, duration + 0.4)
+
+## Eviscerate: one crossing cut of the dagger — alternating diagonal crimson
+## arcs that sweep across the foe in front of the hero.
+func _spawn_rend_cut(flip: bool, color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := _aim_direction()
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = global_position + Vector3(0.0, 1.22 if flip else 1.0, 0.0) + forward * (0.95 if flip else 0.8)
+	var base_tilt := 0.86 if flip else -0.86
+	root.rotation = Vector3(0.0, _forward_yaw(), base_tilt + 0.5)
+	var layers := [
+		[_fx_material(color, 0.22, 0.20), Vector3(2.05, 0.30, 0.05)],
+		[_fx_material(color, 0.52, 0.42), Vector3(1.95, 0.16, 0.05)],
+		[_fx_material(color.lightened(0.2), 0.78, 0.9), Vector3(1.9, 0.055, 0.06)],
+		[_fx_material(color.lightened(0.5), 1.0, 0.95), Vector3(1.75, 0.022, 0.07)],
+	]
+	for entry in layers:
+		_fx_box(root, entry[1], entry[0], Vector3.ZERO)
+	root.scale = Vector3(0.25, 1.0, 1.0)
+	var sweep := root.create_tween().set_parallel(true)
+	sweep.tween_property(root, "rotation:z", base_tilt - 0.55, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	sweep.tween_property(root, "scale", Vector3.ONE, 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fade_fx_tree(root, 0.16, 0.10)
+	if VFXKit.enabled():
+		var chest := root.global_position + forward * 0.5
+		VFXKit.sparks(parent, chest, color.lightened(0.25), {
+			"amount": 9, "scale": 0.55, "speed": 5.0, "lifetime": 0.3, "spread": 55.0,
+			"direction": forward, "quad": "glow", "align": false,
+			"gravity": Vector3(0.0, -4.0, 0.0), "explosiveness": 0.95,
+		})
+		VFXKit.light_burst(parent, chest, color, 1.4, 3.6, 0.2)
+
+## Coup de Grâce: measures every foe in the blade's arc and brings the final
+## blade down on the one closest to death. The blow grows heavier the more
+## wounded its victim already is, and heavier still under the threshold.
+func _execute_strike(reach: float, damage: float, min_dot: float, bonus: float, threshold: float, threshold_mult: float, color: Color) -> void:
+	var forward := _aim_direction()
+	var victim: Node3D = null
+	var victim_ratio := 1.0
+	var reach_limit := reach + 0.45
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance > reach_limit:
+			continue
+		if distance > 0.6 and forward.dot(offset / distance) < min_dot:
+			continue
+		var ratio := 0.5
+		var max_hp: Variant = candidate.get("max_health")
+		var hp: Variant = candidate.get("health")
+		if (max_hp is float or max_hp is int) and (hp is float or hp is int) and float(max_hp) > 0.0:
+			ratio = clampf(float(hp) / float(max_hp), 0.0, 1.0)
+		if victim == null or ratio < victim_ratio:
+			victim = candidate as Node3D
+			victim_ratio = ratio
+	if victim == null:
+		var empty_point := global_position + forward * minf(reach * 0.72, 2.2)
+		empty_point.y = global_position.y
+		_spawn_execute_fx(empty_point, color, false)
+		return
+	var multiplier := 1.0 + bonus * (1.0 - victim_ratio)
+	var below_threshold := victim_ratio <= threshold
+	if below_threshold:
+		multiplier *= threshold_mult
+	var dealt := (damage * multiplier + _weapon_power + _buff_power) * offhand_damage_multiplier("melee")
+	var hit_point := victim.global_position
+	victim.take_damage(dealt, hit_point + Vector3(0.0, 1.0, 0.0))
+	if victim.has_method("apply_slow"):
+		victim.call("apply_slow", 0.55, 1.4 if below_threshold else 0.8)
+	enemy_hit.emit(victim, dealt)
+	_spawn_execute_fx(Vector3(hit_point.x, global_position.y, hit_point.z), color, true)
+
+## The falling blade of Coup de Grâce: a blood-seal circle opens under the
+## condemned mark while a heavy guillotine slab drops out of the air, strikes
+## with a wide burst and is drawn back up as the seals fade.
+func _spawn_execute_fx(point: Vector3, color: Color, on_victim: bool) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var yaw := _forward_yaw()
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = Vector3(point.x, point.y + 0.05, point.z)
+	var ring_mat := _fx_material(color, 0.5, 0.78)
+	var outer := _make_rune_mesh(1.02, 1.2, 40, ring_mat)
+	root.add_child(outer)
+	var inner_mat := _fx_material(color.lightened(0.3), 0.8, 0.72)
+	var inner := _make_rune_mesh(0.56, 0.66, 28, inner_mat)
+	root.add_child(inner)
+	outer.scale = Vector3(0.3, 1.0, 0.3)
+	var open := outer.create_tween().set_parallel(true)
+	open.tween_property(outer, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	open.tween_property(outer, "rotation:y", 1.6, 0.9)
+	inner.scale = Vector3(0.2, 1.0, 0.2)
+	var open_inner := inner.create_tween()
+	open_inner.tween_property(inner, "scale", Vector3.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var blade := Node3D.new()
+	root.add_child(blade)
+	blade.position = Vector3(0.0, 6.2, 0.0)
+	blade.rotation = Vector3(0.0, yaw, 0.32)
+	var steel := _fx_material(color.darkened(0.2), 0.2, 0.92)
+	var edge := _fx_material(color.lightened(0.35), 0.9, 0.95)
+	var aura := _fx_material(color, 0.3, 0.22)
+	_fx_box(blade, Vector3(1.5, 2.7, 0.42), aura, Vector3(0.0, 0.9, 0.0))
+	_fx_box(blade, Vector3(0.95, 2.5, 0.16), steel, Vector3(0.0, 0.95, 0.0))
+	_fx_box(blade, Vector3(0.16, 2.6, 0.2), edge, Vector3(-0.52, 0.9, 0.0))
+	_fx_box(blade, Vector3(0.2, 2.2, 0.2), edge, Vector3(0.0, 0.95, 0.0))
+	_fx_box(blade, Vector3(1.5, 0.34, 0.5), steel, Vector3(0.0, 2.32, 0.0))
+	var tip_mesh := CylinderMesh.new()
+	tip_mesh.top_radius = 0.0
+	tip_mesh.bottom_radius = 0.66
+	tip_mesh.height = 1.15
+	tip_mesh.radial_segments = 4
+	_fx_add_mesh(blade, tip_mesh, steel, Vector3(0.0, -1.25, 0.0), Vector3(PI, PI * 0.25, 0.0))
+	var blade_halo := _fx_glow_quad(4.4, color.lightened(0.1), 0.28, 0.45)
+	blade_halo.position = Vector3(0.0, 0.8, 0.0)
+	blade.add_child(blade_halo)
+	var fall := blade.create_tween()
+	fall.tween_interval(0.05)
+	fall.tween_property(blade, "position:y", 0.9, 0.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_callback(_execute_impact.bind(point, color, on_victim))
+	fall.tween_interval(0.24)
+	fall.tween_property(blade, "position:y", 5.6, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_fade_fx_tree(root, 0.24, 0.66)
+
+## The instant the guillotine blade lands: a vertical wide slash, sparks and a
+## pillar of light over the condemned spot.
+func _execute_impact(point: Vector3, color: Color, on_victim: bool) -> void:
+	if not is_inside_tree():
+		return
+	var yaw := _forward_yaw()
+	var ground := Vector3(point.x, point.y, point.z)
+	_spawn_wide_slash(ground, color, 1.55, 0.44, 200.0, yaw, 1.0, 0.45)
+	_spawn_shockwave_at(ground, color, 2.3, 0.5)
+	_spawn_ground_rays(ground, 2.4, color, 9, 0.18, 0.42, 0.9)
+	if on_victim:
+		_spawn_light_pillar(ground, 0.42, 5.4, color, 0.34, 0.0, 1.0)
+		_spawn_impact_sparks(Vector3(point.x, point.y + 1.0, point.z), color.lightened(0.3))
+	var parent := get_parent()
+	if parent != null and VFXKit.enabled():
+		var chest := Vector3(point.x, point.y + (1.0 if on_victim else 0.15), point.z)
+		VFXKit.flash(parent, chest, color.lightened(0.1), 3.4 if on_victim else 2.4, 0.24)
+		VFXKit.light_burst(parent, chest, color, 3.6, 7.0, 0.3)
+		VFXKit.ring_burst(parent, Vector3(point.x, point.y + 0.08, point.z), color, 2.4, 0.42, {"scale": 0.9, "amount": 22})
+		VFXKit.sparks(parent, chest, color.lightened(0.25), {
+			"amount": 22 if on_victim else 12, "scale": 0.7, "speed": 6.0, "lifetime": 0.42, "spread": 180.0,
+			"direction": Vector3.UP, "quad": "glow", "align": false,
+			"gravity": Vector3(0.0, -8.0, 0.0), "explosiveness": 0.95,
+		})
+
+## Fox Ward: a mint ward circle opens under the hero while three foxfire wisps
+## with trailing tail ribbons orbit overhead, bobbing as they circle.
+func _spawn_fox_ward_fx(color: Color, count: int, orbit: float, duration: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(0.0, 0.06, 0.0)
+	var ring_mat := _fx_material(color, 0.55, 0.72)
+	var ring := _make_rune_mesh(orbit * 0.84, orbit * 0.96, 36, ring_mat)
+	root.add_child(ring)
+	ring.scale = Vector3(0.25, 1.0, 0.25)
+	var open := ring.create_tween()
+	open.tween_property(ring, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var inner_mat := _fx_material(color.lightened(0.3), 0.85, 0.66)
+	var inner := _make_rune_mesh(orbit * 0.34, orbit * 0.42, 28, inner_mat)
+	root.add_child(inner)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(orbit * 2.3, orbit * 2.3)
+	pool.mesh = pool_mesh
+	var pool_mat := _fx_material(color, 0.22, 0.2)
+	pool_mat.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_mat
+	pool.rotation.x = -PI * 0.5
+	pool.position = Vector3(0.0, 0.01, 0.0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pool)
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0.0, 1.0, 0.0)
+	root.add_child(pivot)
+	var outer_mat := _fx_material(color, 0.56, 0.62)
+	var mid_mat := _fx_material(color.lightened(0.25), 0.8, 0.82)
+	var hot_mat := _fx_material(Color(1.0, 0.98, 0.92, 1.0), 1.0, 0.95)
+	var ribbon_mat := _fx_material(color, 0.4, 0.42)
+	for i in count:
+		var angle := TAU * float(i) / float(maxi(1, count))
+		var wisp := Node3D.new()
+		wisp.position = Vector3(cos(angle) * orbit, sin(angle * 2.0) * 0.12, sin(angle) * orbit)
+		pivot.add_child(wisp)
+		_fx_add_mesh(wisp, _fx_cone_mesh(0.22, 0.62), outer_mat, Vector3(0.0, 0.31, 0.0))
+		_fx_add_mesh(wisp, _fx_cone_mesh(0.13, 0.44), mid_mat, Vector3(0.0, 0.22, 0.0))
+		_fx_add_mesh(wisp, _fx_cone_mesh(0.06, 0.28), hot_mat, Vector3(0.0, 0.14, 0.0))
+		_fx_add_mesh(wisp, _fx_sphere_mesh(0.11, 6, 3), hot_mat, Vector3.ZERO)
+		var halo := _fx_glow_quad(1.6, color.lightened(0.2), 0.34, 0.5)
+		halo.position = Vector3(0.0, 0.3, 0.0)
+		wisp.add_child(halo)
+		# Three trailing tail ribbons that stream behind each orbiting wisp.
+		for tail_i in 3:
+			var streamer := _fx_box(
+				wisp,
+				Vector3(0.06, 0.36 + 0.08 * float(tail_i), 0.02),
+				ribbon_mat,
+				Vector3(-0.18 - 0.08 * float(tail_i), -0.12 - 0.10 * float(tail_i), 0.08 * float(tail_i - 1))
+			)
+			streamer.rotation.z = 0.85 + 0.12 * float(tail_i)
+		var base_y: float = wisp.position.y
+		var bob := wisp.create_tween().set_loops()
+		bob.tween_property(wisp, "position:y", base_y + 0.16, 0.55 + 0.1 * float(i % 3)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		bob.tween_property(wisp, "position:y", base_y - 0.06, 0.6 + 0.08 * float(i % 2)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		bob.tween_property(wisp, "position:y", base_y, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var spin := pivot.create_tween()
+	spin.tween_property(pivot, "rotation:y", TAU, maxf(duration, 0.3)).set_trans(Tween.TRANS_LINEAR)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 1.4
+	light.omni_range = orbit * 2.0 + 1.5
+	light.position = Vector3(0.0, 1.0, 0.0)
+	light.shadow_enabled = false
+	root.add_child(light)
+	_fade_fx_tree(root, 0.4, maxf(duration - 0.4, 0.05))
+	if VFXKit.enabled():
+		var base := global_position + Vector3(0.0, 0.12, 0.0)
+		VFXKit.ring_burst(parent, Vector3(global_position.x, global_position.y + 0.07, global_position.z), color, orbit + 0.5, 0.45, {"scale": 0.9, "amount": 20})
+		VFXKit.flash(parent, base + Vector3(0.0, 0.95, 0.0), color, 2.2, 0.24)
+		VFXKit.light_burst(parent, base + Vector3(0.0, 1.0, 0.0), color, 2.0, orbit + 2.4, 0.34)
+		VFXKit.embers(parent, base, color.lightened(0.15), {
+			"shape": "ring", "ring_radius": orbit * 0.9, "ring_inner": orbit * 0.55,
+			"amount": 18, "lifetime": 0.9, "explosiveness": 0.3,
+			"speed_min": 0.3, "speed_max": 1.1, "gravity": Vector3(0.0, 0.9, 0.0),
+			"scale": 0.65, "turbulence": 0.9, "tangential": 0.9,
+		})
+
+## Soul Lantern: a paper lantern kindles itself above the hero's head, rises
+## slowly and sways on an unseen cord while spilling warm rose-gold light.
+func _spawn_soul_lantern_fx(color: Color, duration: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = global_position
+	var lantern := Node3D.new()
+	root.add_child(lantern)
+	lantern.position = Vector3(0.0, 3.05, 0.0)
+	lantern.rotation = Vector3(0.0, rotation.y, 0.0)
+	lantern.scale = Vector3.ONE * 0.1
+	var unfurl := lantern.create_tween().set_parallel(true)
+	unfurl.tween_property(lantern, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	unfurl.tween_property(lantern, "position:y", 3.75, maxf(duration * 0.8, 0.4)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var sway := lantern.create_tween().set_loops()
+	sway.tween_property(lantern, "rotation:z", 0.16, 0.62).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sway.tween_property(lantern, "rotation:z", -0.16, 0.78).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	sway.tween_property(lantern, "rotation:z", 0.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Glowing paper body with lacquer ribs and dark wooden caps.
+	var paper_mat := _fx_material(color.lightened(0.12), 0.85, 0.72)
+	var rib_mat := _fx_material(color.darkened(0.5), 0.08, 0.9)
+	var cap_mat := _fx_material(color.darkened(0.62), 0.05, 0.95)
+	var core_mat := _fx_material(Color(1.0, 0.97, 0.88, 1.0), 1.0, 0.95)
+	var paper_mesh := _fx_sphere_mesh(0.3, 12, 6)
+	paper_mesh.height = 0.84
+	_fx_add_mesh(lantern, paper_mesh, paper_mat, Vector3.ZERO)
+	_fx_add_mesh(lantern, _fx_sphere_mesh(0.13, 8, 4), core_mat, Vector3.ZERO)
+	for rib_i in 3:
+		var rib_ring := _make_rune_mesh(0.285, 0.325, 24, rib_mat)
+		rib_ring.position = Vector3(0.0, (float(rib_i) - 1.0) * 0.2, 0.0)
+		var rib_girth := 0.92 if rib_i == 1 else 0.78
+		rib_ring.scale = Vector3(rib_girth, 1.0, rib_girth)
+		lantern.add_child(rib_ring)
+	var cap_mesh := CylinderMesh.new()
+	cap_mesh.top_radius = 0.17
+	cap_mesh.bottom_radius = 0.2
+	cap_mesh.height = 0.07
+	cap_mesh.radial_segments = 10
+	_fx_add_mesh(lantern, cap_mesh, cap_mat, Vector3(0.0, 0.42, 0.0))
+	_fx_add_mesh(lantern, cap_mesh, cap_mat, Vector3(0.0, -0.42, 0.0))
+	var tassel := _fx_box(lantern, Vector3(0.045, 0.42, 0.045), _fx_material(color, 0.6, 0.85), Vector3(0.0, -0.68, 0.0))
+	var tassel_tip := _fx_add_mesh(lantern, _fx_cone_mesh(0.09, 0.24), _fx_material(color.lightened(0.2), 0.8, 0.9), Vector3(0.0, -0.98, 0.0), Vector3(PI, 0.0, 0.0))
+	var tassel_sway := tassel.create_tween().set_loops()
+	tassel_sway.tween_property(tassel, "rotation:z", 0.22, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tassel_sway.tween_property(tassel, "rotation:z", -0.22, 0.62).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tassel_sway.tween_property(tassel, "rotation:z", 0.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var tip_sway := tassel_tip.create_tween().set_loops()
+	tip_sway.tween_property(tassel_tip, "rotation:z", 0.26, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tip_sway.tween_property(tassel_tip, "rotation:z", -0.26, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tip_sway.tween_property(tassel_tip, "rotation:z", 0.0, 0.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var halo := _fx_glow_quad(3.2, color, 0.34, 0.55)
+	lantern.add_child(halo)
+	var crown := _fx_glow_quad(2.2, Color(1.0, 0.9, 0.74, 1.0), 0.22, 0.5)
+	crown.position = Vector3(0.0, 0.04, 0.0)
+	lantern.add_child(crown)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 2.0
+	light.omni_range = 7.5
+	light.position = Vector3(0.0, 0.1, 0.0)
+	light.shadow_enabled = false
+	lantern.add_child(light)
+	_fade_fx_tree(root, 0.5, maxf(duration - 0.5, 0.05))
+	if VFXKit.enabled():
+		var bloom_at := global_position + Vector3(0.0, 2.4, 0.0)
+		VFXKit.flash(parent, bloom_at, color, 2.6, 0.32)
+		VFXKit.light_burst(parent, bloom_at, color, 2.4, 6.5, 0.46)
+		VFXKit.ring_burst(parent, Vector3(global_position.x, global_position.y + 0.08, global_position.z), color, 1.8, 0.5, {"scale": 0.85, "amount": 18})
+		VFXKit.embers(parent, bloom_at, color.lightened(0.18), {
+			"amount": 16, "lifetime": 1.3, "radius": 0.7, "speed_min": 0.3, "speed_max": 1.2,
+			"spread": 60.0, "direction": Vector3.UP, "gravity": Vector3(0.0, 0.6, 0.0),
+			"scale": 0.55, "turbulence": 0.7, "explosiveness": 0.2,
+		})
+
+## Kitsune Hex: every foe in reach is seared by violet foxfire, slowed and left
+## burning; a talisman is pinned to each of them.
+func _kitsune_hex_strike() -> void:
+	var damage := float(_skill_data.get("damage", 30.0))
+	var radius := float(_skill_data.get("radius", 4.8))
+	var slow := float(_skill_data.get("slow", 0.45))
+	var slow_duration := float(_skill_data.get("slow_duration", 4.0))
+	var hex_damage := float(_skill_data.get("hex_damage", 8.0))
+	var hex_duration := float(_skill_data.get("hex_duration", 5.0))
+	var seals := maxi(1, int(_skill_data.get("seals", 6)))
+	var color := _skill_color()
+	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
+	var lingering := (hex_damage + (_weapon_power + _buff_power) * 0.2) * offhand_damage_multiplier("spell")
+	var targets: Array[Vector3] = []
+	var spark_at := Vector3.ZERO
+	for candidate in _hostiles():
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
+			continue
+		if not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = (candidate as Node3D).global_position - global_position
+		offset.y = 0.0
+		if offset.length() > radius + 0.45:
+			continue
+		(candidate as Node3D).take_damage(dealt, global_position + Vector3(0.0, 1.0, 0.0))
+		if candidate.has_method("apply_slow"):
+			candidate.call("apply_slow", slow, slow_duration)
+		if candidate.has_method("apply_poison"):
+			candidate.call("apply_poison", lingering, hex_duration, global_position)
+		if targets.is_empty():
+			spark_at = (candidate as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
+		targets.append((candidate as Node3D).global_position)
+		enemy_hit.emit(candidate, dealt)
+	if not targets.is_empty():
+		_spawn_impact_sparks(spark_at, color.lightened(0.25))
+	_spawn_hex_fx(radius, seals, targets, color)
+
+## Kitsune Hex staging: a violet rune circle unfurls around the caster, a fan of
+## paper talismans flies out to hover and sway over every marked foe, and
+## columns of violet foxfire lick up around each one.
+func _spawn_hex_fx(radius: float, seals: int, targets: Array[Vector3], color: Color) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var forward := _aim_direction()
+	var caster_pos := global_position
+	var circle := Node3D.new()
+	parent.add_child(circle)
+	circle.global_position = Vector3(caster_pos.x, caster_pos.y + 0.05, caster_pos.z)
+	var pool := MeshInstance3D.new()
+	var pool_mesh := QuadMesh.new()
+	pool_mesh.size = Vector2(radius * 2.4, radius * 2.4)
+	pool.mesh = pool_mesh
+	var pool_mat := _fx_material(color, 0.2, 0.22)
+	pool_mat.albedo_texture = _fx_glow_texture()
+	pool.material_override = pool_mat
+	pool.rotation.x = -PI * 0.5
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	circle.add_child(pool)
+	var ring_mat := _fx_material(color, 0.5, 0.8)
+	var outer := _make_rune_mesh(radius * 0.9, radius, 48, ring_mat)
+	circle.add_child(outer)
+	var mid_mat := _fx_material(color.lightened(0.22), 0.7, 0.68)
+	var mid := _make_rune_mesh(radius * 0.52, radius * 0.6, 36, mid_mat)
+	circle.add_child(mid)
+	var glyphs := Node3D.new()
+	circle.add_child(glyphs)
+	var glyph_mat := _fx_material(color.lightened(0.4), 1.0, 0.9)
+	for i in seals * 3:
+		var angle := TAU * float(i) / float(maxi(1, seals * 3))
+		var glyph := _fx_box(glyphs, Vector3(0.07, 0.02, 0.24 if i % 2 == 0 else 0.14), glyph_mat, Vector3(cos(angle), 0.02, sin(angle)) * radius * 0.76)
+		glyph.rotation.y = -angle
+	outer.scale = Vector3(0.2, 1.0, 0.2)
+	var unfurl_outer := outer.create_tween()
+	unfurl_outer.tween_property(outer, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	mid.scale = Vector3(0.2, 1.0, 0.2)
+	var unfurl_mid := mid.create_tween()
+	unfurl_mid.tween_property(mid, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var spin := circle.create_tween()
+	spin.tween_property(glyphs, "rotation:y", 1.2, 1.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# Paper talismans: each flies from the caster's hand to a marked foe, or
+	# fans out to hover on its own when there is nobody to pin.
+	var paper_mat := _fx_material(Color(1.0, 0.94, 0.8, 1.0), 0.35, 0.94)
+	var ink_mat := _fx_material(color, 0.9, 0.95)
+	var talismans_root := Node3D.new()
+	parent.add_child(talismans_root)
+	var fly_from := caster_pos + Vector3(0.0, 1.35, 0.0) + forward * 0.4
+	var talisman_count := maxi(seals, targets.size())
+	for i in talisman_count:
+		var has_foe := i < targets.size()
+		var destination := Vector3.ZERO
+		if has_foe:
+			destination = targets[i] + Vector3(0.0, 1.85 + 0.1 * float(i % 2), 0.0)
+		else:
+			var spare_angle := float(i - targets.size()) * 1.35 + randf() * 0.4
+			destination = caster_pos + Vector3(cos(spare_angle), 0.0, sin(spare_angle)) * radius * 0.55 + Vector3(0.0, 2.2 + 0.25 * float(i % 3), 0.0)
+		var talisman := Node3D.new()
+		talismans_root.add_child(talisman)
+		talisman.global_position = fly_from
+		_fx_box(talisman, Vector3(0.30, 0.52, 0.025), paper_mat, Vector3.ZERO)
+		_fx_box(talisman, Vector3(0.075, 0.36, 0.03), ink_mat, Vector3(0.0, 0.03, 0.0))
+		_fx_box(talisman, Vector3(0.20, 0.05, 0.03), ink_mat, Vector3(0.0, -0.17, 0.0))
+		var talisman_halo := _fx_glow_quad(1.05, color.lightened(0.15), 0.32, 0.5)
+		talisman_halo.position = Vector3(0.0, 0.0, 0.03)
+		talisman.add_child(talisman_halo)
+		talisman.look_at(destination, Vector3.UP)
+		var travel := func(u: float) -> void:
+			if not is_instance_valid(talisman):
+				return
+			var pos := fly_from.lerp(destination, u)
+			pos.y += sin(u * PI) * 1.15
+			talisman.global_position = pos
+		var fly := talisman.create_tween()
+		fly.tween_interval(0.035 * float(i % 4))
+		fly.tween_method(travel, 0.0, 1.0, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		fly.tween_property(talisman, "rotation:z", 0.3, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		fly.tween_property(talisman, "rotation:z", -0.3, 0.36).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		fly.tween_property(talisman, "rotation:z", 0.26, 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		fly.tween_property(talisman, "rotation:z", -0.22, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		fly.tween_property(talisman, "rotation:z", 0.0, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_fade_fx_tree(talismans_root, 0.45, 1.25)
+	# Violet foxfire columns on every marked foe.
+	var outer_flame := _fx_material(color, 0.5, 0.56)
+	var mid_flame := _fx_material(color.lightened(0.25), 0.78, 0.78)
+	var core_flame := _fx_material(Color(1.0, 0.94, 1.0, 1.0), 1.0, 0.92)
+	for i in targets.size():
+		var base_point := targets[i]
+		var flames := Node3D.new()
+		parent.add_child(flames)
+		flames.global_position = Vector3(base_point.x, base_point.y + 0.05, base_point.z)
+		for j in 3:
+			var flame_angle := TAU * float(j) / 3.0 + float(i) * 0.6
+			var flame := Node3D.new()
+			flame.position = Vector3(cos(flame_angle) * 0.42, 0.0, sin(flame_angle) * 0.42)
+			flames.add_child(flame)
+			var tall := 1.5 + 0.3 * float(j % 2)
+			_fx_add_mesh(flame, _fx_cone_mesh(0.28, tall), outer_flame, Vector3(0.0, tall * 0.5, 0.0))
+			_fx_add_mesh(flame, _fx_cone_mesh(0.18, tall * 0.76), mid_flame, Vector3(0.0, tall * 0.38, 0.0))
+			_fx_add_mesh(flame, _fx_cone_mesh(0.09, tall * 0.46), core_flame, Vector3(0.0, tall * 0.23, 0.0))
+			var flame_halo := _fx_glow_quad(1.7, color.lightened(0.12), 0.26, 0.45)
+			flame_halo.position = Vector3(0.0, 0.7, 0.0)
+			flame.add_child(flame_halo)
+			flame.scale = Vector3(1.0, 0.04, 1.0)
+			var grow := flame.create_tween()
+			grow.tween_interval(0.3 + 0.04 * float(j))
+			grow.tween_property(flame, "scale", Vector3.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			var lick := flame.create_tween().set_loops()
+			lick.tween_interval(0.3 + 0.07 * float(j))
+			lick.tween_property(flame, "scale", Vector3(0.92, 1.18, 0.92), 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			lick.tween_property(flame, "scale", Vector3(1.06, 0.9, 1.06), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			lick.tween_property(flame, "scale", Vector3.ONE, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		var seal := _make_rune_mesh(0.62, 0.76, 28, _fx_material(color.lightened(0.2), 0.7, 0.76))
+		flames.add_child(seal)
+		seal.rotation.x = PI * 0.5
+		seal.position = Vector3(0.0, 0.06, 0.0)
+		_fade_fx_tree(flames, 0.5, 0.72)
+		if VFXKit.enabled():
+			VFXKit.flash(parent, base_point + Vector3(0.0, 1.2, 0.0), color, 2.4, 0.24)
+			VFXKit.embers(parent, base_point + Vector3(0.0, 0.15, 0.0), color.lightened(0.2), {
+				"amount": 16, "lifetime": 0.9, "radius": 0.5, "speed_min": 1.0, "speed_max": 2.8,
+				"spread": 30.0, "direction": Vector3.UP, "gravity": Vector3(0.0, 1.0, 0.0),
+				"scale": 0.7, "turbulence": 0.9, "explosiveness": 0.6,
+			})
+	_fade_fx_tree(circle, 0.5, 0.55)
+	if VFXKit.enabled():
+		VFXKit.ring_burst(parent, caster_pos + Vector3(0.0, 0.08, 0.0), color, radius, 0.5, {"scale": 0.9, "amount": 26})
+		VFXKit.flash(parent, caster_pos + Vector3(0.0, 1.1, 0.0), color, 2.8, 0.26)
+		VFXKit.light_burst(parent, caster_pos + Vector3(0.0, 1.1, 0.0), color, 2.8, radius + 1.5, 0.36)
 
 # ---------------------------------------------------------------------------
 # Ultimate visual effects
@@ -5774,6 +7548,34 @@ func _apply_skill_pose(pose: String, t: float) -> void:
 			_skill_pose_flurry(t, weight)
 		"spirit":
 			_skill_pose_spirit(t, weight)
+		"bash":
+			_skill_pose_bash(t, weight)
+		"thrust":
+			_skill_pose_thrust(t, weight)
+		"crescent":
+			_skill_pose_crescent(t, weight)
+		"shot_low":
+			_skill_pose_shot_low(t, weight)
+		"dive":
+			_skill_pose_dive(t, weight)
+		"nova":
+			_skill_pose_nova(t, weight)
+		"wall":
+			_skill_pose_wall(t, weight)
+		"storm":
+			_skill_pose_storm(t, weight)
+		"mist":
+			_skill_pose_mist(t, weight)
+		"rend":
+			_skill_pose_rend(t, weight)
+		"execute":
+			_skill_pose_execute(t, weight)
+		"ward":
+			_skill_pose_ward(t, weight)
+		"lantern":
+			_skill_pose_lantern(t, weight)
+		"hex":
+			_skill_pose_hex(t, weight)
 		"ultimate":
 			_skill_pose_ultimate(t, weight)
 	_level_feet()
@@ -5880,6 +7682,291 @@ func _skill_pose_spirit(t: float, weight: float) -> void:
 	_upper_body.rotation.y += _keys(t, [[0.0, 0.0], [0.30, -0.26], [0.70, -0.20], [1.0, 0.0]]) * weight
 	_head.rotation.y += _keys(t, [[0.0, 0.0], [0.30, 0.22], [0.70, 0.16], [1.0, 0.0]]) * weight
 	_head.rotation.z += 0.08 * weight
+
+## Rampart Bash: the hero drops a shoulder and drives forward behind a tucked
+## guard, the whole upper body twisting into the slam before squaring back up.
+func _skill_pose_bash(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.10], [0.36, 0.50], [0.60, 0.36], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.06], [0.36, -0.40], [0.60, -0.28], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.20], [0.36, -0.62], [0.60, -0.48], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.18], [0.36, -0.32], [0.60, -0.26], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.12, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.14, weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.18, 0.85], [0.36, 1.32], [0.56, 1.22], [0.80, 0.5], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.15], [0.20, -0.42], [0.36, 0.22], [0.60, 0.06], [1.0, -0.15]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.20, 1.75], [0.36, 1.95], [0.60, 1.60], [1.0, 0.25]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.35], [0.36, -0.55], [0.60, -0.30], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, 0.42, weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, 1.15, weight)
+	var twist := _keys(t, [[0.0, 0.0], [0.20, -0.32], [0.36, 0.38], [0.64, 0.20], [1.0, 0.0]])
+	_upper_body.rotation.y += twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.20, 0.16], [0.36, 0.34], [0.62, 0.20], [1.0, 0.0]]) * weight
+	_head.rotation.y += twist * -0.45 * weight
+	_head.rotation.x += -0.14 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.20, 0.04], [0.36, -0.20], [0.62, -0.10], [1.0, 0.0]]) * weight
+
+## Skewer Lunge: the blade is drawn back to the hip, then the hero drops into a
+## deep lunging thrust with the off-hand thrown out behind for balance.
+func _skill_pose_thrust(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.12], [0.34, 0.56], [0.66, 0.46], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.10], [0.34, -0.46], [0.66, -0.36], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.18], [0.34, -0.64], [0.66, -0.50], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.16], [0.34, -0.24], [0.66, -0.20], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.10, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.14, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.22, -0.30], [0.32, 1.50], [0.64, 1.46], [0.82, 0.60], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.05], [0.22, 0.55], [0.32, 0.06], [0.64, 0.08], [1.0, 0.05]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.90], [0.32, 0.05], [0.64, 0.08], [0.84, 0.45], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 1.00], [0.32, -0.50], [0.64, -0.42], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, -0.42, weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.10], [0.32, 0.70], [1.0, 0.25]]), weight)
+	var twist := _keys(t, [[0.0, 0.0], [0.22, -0.50], [0.32, 0.45], [0.66, 0.36], [1.0, 0.0]])
+	_upper_body.rotation.y += twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.22, -0.06], [0.32, 0.30], [0.66, 0.24], [1.0, 0.0]]) * weight
+	_head.rotation.y += twist * -0.45 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.22, 0.06], [0.33, -0.26], [0.66, -0.20], [1.0, 0.0]]) * weight
+
+## Sunforged Crescent: a coiling wind-up to one side, then a huge flat sweep
+## across the body with the blade arm leading and the off-hand trailing.
+func _skill_pose_crescent(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 0.14], [0.36, 0.36], [0.70, 0.24], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.08], [0.36, -0.30], [0.70, -0.20], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.22], [0.36, -0.40], [0.70, -0.28], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.24], [0.36, -0.32], [0.70, -0.24], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.16, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.18, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.20, 1.10], [0.34, 1.28], [0.56, 0.90], [0.78, 0.30], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.10], [0.20, -0.75], [0.34, 0.90], [0.60, 0.70], [1.0, 0.10]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.20, 0.36], [0.34, 0.06], [0.62, 0.16], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.90], [0.34, -0.35], [0.62, -0.12], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.20, 0.35], [0.34, -0.70], [0.62, -0.55], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.20, 1.20], [0.34, 0.70], [1.0, 0.25]]), weight)
+	var twist := _keys(t, [[0.0, 0.0], [0.20, -0.72], [0.34, 0.70], [0.62, 0.50], [1.0, 0.0]])
+	_upper_body.rotation.y += twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.20, -0.10], [0.34, 0.14], [0.70, 0.06], [1.0, 0.0]]) * weight
+	_head.rotation.y += twist * -0.45 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.22, 0.05], [0.36, -0.16], [0.70, -0.08], [1.0, 0.0]]) * weight
+
+## Hamstring Shot: the archer drops onto one knee, bow levelled low along the
+## ground, and lets the arrow loose with a short snap of the draw hand.
+func _skill_pose_shot_low(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, 0.75], [0.62, 0.70], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.30], [0.62, -0.30], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.95], [0.62, -0.90], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -1.25], [0.62, -1.20], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.20, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.20, weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 1.02], [0.62, 1.08], [0.80, 0.60], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, -0.16, weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, 0.06, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 0.90], [0.60, 1.02], [0.70, 0.10], [0.82, 0.42], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, 0.42, weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.45], [0.60, 1.75], [0.70, 0.10], [0.82, 0.60], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.24, 0.32], [0.62, 0.34], [0.80, 0.12], [1.0, 0.0]]) * weight
+	_upper_body.rotation.y += 0.30 * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.24, -0.20], [0.80, -0.10], [1.0, 0.0]]) * weight
+	_head.rotation.y += -0.18 * weight
+	_body.position.z += 0.04 * weight
+
+## Hawk's Dive: the bow is snapped up toward the sky to loose the hawk, then
+## the hero pitches forward and sweeps it down to follow the stoop.
+func _skill_pose_dive(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.10], [0.36, 0.30], [0.70, 0.20], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, 0.08], [0.36, -0.26], [0.70, -0.18], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.20], [0.36, -0.40], [0.70, -0.26], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.22], [0.36, -0.30], [0.70, -0.22], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.14, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.16, weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -1.90], [0.34, -1.15], [0.56, 0.95], [0.80, 0.50], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, -0.20, weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 0.20], [0.56, 0.05], [1.0, 0.25]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -1.40], [0.34, 1.20], [0.56, 1.35], [0.80, 0.60], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.15], [0.24, 0.55], [0.56, 0.20], [1.0, 0.15]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.50], [0.34, 0.10], [0.60, 0.12], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.22, -0.32], [0.40, 0.10], [0.58, 0.36], [0.82, 0.16], [1.0, 0.0]]) * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.22, -0.36], [0.58, 0.16], [0.82, 0.06], [1.0, 0.0]]) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.24, 0.05], [0.58, -0.14], [0.82, -0.06], [1.0, 0.0]]) * weight
+
+## Rime Nova: the staff is gathered in close, then planted as both arms fling
+## wide and the chest opens to the sky while the frost ring bursts outward.
+func _skill_pose_nova(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.10], [0.36, 0.16], [0.70, 0.10], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 0.08], [0.36, -0.18], [0.70, -0.12], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.40], [0.36, -0.14], [0.70, -0.10], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.42], [0.36, -0.16], [0.70, -0.12], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, _keys(t, [[0.0, -0.12], [0.22, -0.08], [0.36, -0.26], [1.0, -0.12]]), weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, _keys(t, [[0.0, 0.12], [0.22, 0.08], [0.36, 0.26], [1.0, 0.12]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.22, 0.90], [0.36, 1.15], [0.70, 1.00], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.22, 0.45], [0.36, -0.35], [0.70, -0.40], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.40], [0.36, 0.20], [0.70, 0.30], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 0.70], [0.36, 0.55], [0.70, 0.90], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.22, 0.30], [0.36, -1.25], [0.70, -1.10], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 1.60], [0.36, 0.25], [0.70, 0.40], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.22, 0.20], [0.36, -0.12], [0.70, -0.06], [1.0, 0.0]]) * weight
+	_upper_body.rotation.y += _keys(t, [[0.0, 0.0], [0.22, -0.24], [0.36, 0.0], [1.0, 0.0]]) * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.22, 0.16], [0.36, -0.16], [0.70, -0.06], [1.0, 0.0]]) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.22, 0.03], [0.36, -0.08], [0.70, -0.05], [1.0, 0.0]]) * weight
+
+## Cinder Wall: the hero drops wide and drags the staff hand across the ground
+## as if drawing a burning line, the free palm held up to ward off the heat.
+func _skill_pose_wall(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, 0.30], [0.62, 0.34], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.22], [0.62, -0.30], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.46], [0.62, -0.52], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.38], [0.62, -0.42], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.20, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.20, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.24, 1.30], [0.42, 1.28], [0.60, 0.80], [0.78, 0.40], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.24, -0.55], [0.42, 0.85], [0.62, 0.50], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.35], [0.42, 0.08], [0.62, 0.30], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.24, 1.50], [0.42, 1.35], [0.62, 1.50], [0.78, 0.60], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.24, -0.25], [0.42, -0.45], [0.62, -0.15], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.15], [0.42, 0.12], [0.62, 0.50], [1.0, 0.25]]), weight)
+	var twist := _keys(t, [[0.0, 0.0], [0.24, -0.50], [0.42, 0.55], [0.62, 0.40], [1.0, 0.0]])
+	_upper_body.rotation.y += twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.24, 0.22], [0.42, 0.32], [0.78, 0.12], [1.0, 0.0]]) * weight
+	_head.rotation.y += twist * -0.40 * weight
+	_head.rotation.x += -0.10 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.24, 0.03], [0.42, -0.10], [0.66, -0.06], [1.0, 0.0]]) * weight
+
+## Chain Tempest: the staff is hoisted high overhead to call the lightning and
+## both arms sweep down together as the first bolt lands on the field.
+func _skill_pose_storm(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.08], [0.36, 0.24], [0.70, 0.14], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 0.06], [0.36, -0.22], [0.70, -0.14], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.14], [0.36, -0.36], [0.70, -0.22], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.22, -0.16], [0.36, -0.28], [0.70, -0.20], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.16, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.18, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.24, -2.86], [0.44, -2.96], [0.56, 1.12], [0.72, 1.30], [0.88, 0.60], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.24, 0.18], [0.44, 0.10], [0.56, 0.20], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.42], [0.44, 0.34], [0.56, 0.08], [0.80, 0.25], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -2.60], [0.44, -2.72], [0.56, 1.00], [0.72, 1.16], [0.88, 0.50], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.24, -0.40], [0.44, -0.34], [0.56, -0.18], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.50], [0.44, 0.40], [0.56, 0.10], [0.80, 0.30], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.26, -0.34], [0.44, -0.40], [0.58, 0.32], [0.80, 0.14], [1.0, 0.0]]) * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.26, -0.30], [0.58, 0.18], [0.82, 0.06], [1.0, 0.0]]) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.26, 0.05], [0.58, -0.12], [0.82, -0.06], [1.0, 0.0]]) * weight
+
+## Venom Mist: a low scoop with the off-hand, then an underhand fling that
+## twists the torso open as the venom bulb sails out.
+func _skill_pose_mist(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.30], [0.36, 0.22], [0.70, 0.12], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.26], [0.36, -0.20], [0.70, -0.10], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.50], [0.36, -0.30], [0.70, -0.20], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.20, -0.42], [0.36, -0.24], [0.70, -0.18], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.16, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.18, weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 1.35], [0.36, 1.00], [0.52, -0.55], [0.70, 0.35], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.20, 0.35], [0.52, -0.55], [0.70, -0.30], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.20, 1.10], [0.52, 0.10], [0.70, 0.40], [1.0, 0.25]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.20, 0.60], [0.36, 0.35], [0.70, 0.20], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.20, -0.20], [0.52, 0.55], [0.70, 0.40], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.20, 1.30], [0.52, 0.90], [1.0, 0.25]]), weight)
+	var twist := _keys(t, [[0.0, 0.0], [0.24, 0.42], [0.52, -0.42], [0.72, -0.20], [1.0, 0.0]])
+	_upper_body.rotation.y += twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.20, 0.24], [0.40, 0.10], [0.56, -0.14], [0.80, -0.04], [1.0, 0.0]]) * weight
+	_head.rotation.y += twist * -0.40 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.20, 0.04], [0.52, -0.12], [1.0, 0.0]]) * weight
+
+## Eviscerate: a low, coiled stance where both daggers whip through crossing
+## diagonal cuts, the torso snapping from side to side with every slash.
+func _skill_pose_rend(t: float, weight: float) -> void:
+	var run_t := clampf((t - 0.08) / 0.72, 0.0, 1.0)
+	var swing := sin(run_t * PI * 4.0) * smoothstep(0.0, 0.10, run_t) * (1.0 - smoothstep(0.84, 1.0, run_t))
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, 0.34, weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, -0.26, weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.18, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.20, weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, -0.50, weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, -0.40, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, 0.55 + 0.55 * maxf(0.0, swing), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, -0.55 + 0.75 * swing, weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, 0.55 - 0.35 * swing, weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, 0.55 + 0.55 * maxf(0.0, -swing), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, 0.55 + 0.75 * swing, weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, 0.55 + 0.35 * swing, weight)
+	_upper_body.rotation.y += swing * 0.34 * weight
+	_upper_body.rotation.x += (0.20 + 0.06 * absf(swing)) * weight
+	_head.rotation.y += -swing * 0.24 * weight
+	_body.position.z += (-0.04 - 0.10 * absf(swing)) * weight
+
+## Coup de Grâce: both hands hoist the blade overhead, hold the verdict for a
+## heartbeat, then drive it straight down into a deep forward lunge.
+func _skill_pose_execute(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.26, -0.10], [0.44, 0.50], [0.70, 0.42], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.26, 0.08], [0.44, -0.38], [0.70, -0.32], [1.0, 0.0]]), weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.26, -0.14], [0.44, -0.62], [0.70, -0.50], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.26, -0.16], [0.44, -0.34], [0.70, -0.28], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.14, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.16, weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.24, -2.86], [0.42, -3.00], [0.50, 1.10], [0.62, 1.28], [0.82, 0.80], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.24, 0.20], [0.42, 0.10], [0.50, 0.22], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.56], [0.42, 0.44], [0.50, 0.06], [0.82, 0.20], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -2.78], [0.42, -2.94], [0.50, 1.00], [0.62, 1.16], [0.82, 0.70], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.24, -0.18], [0.42, -0.10], [0.50, -0.24], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.24, 0.50], [0.42, 0.40], [0.50, 0.08], [0.82, 0.24], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.26, -0.32], [0.42, -0.38], [0.52, 0.34], [0.72, 0.26], [0.86, 0.10], [1.0, 0.0]]) * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.26, -0.14], [0.52, 0.22], [0.84, 0.06], [1.0, 0.0]]) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.26, 0.04], [0.50, -0.18], [0.76, -0.14], [1.0, 0.0]]) * weight
+
+## Fox Ward: arms open wide and lifted to let the wisps settle around the hero,
+## then gather back in toward the chest as the ward closes.
+func _skill_pose_ward(t: float, weight: float) -> void:
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.12, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.12, weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, -0.12, weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, -0.14, weight)
+	var open := _keys(t, [[0.0, 0.0], [0.30, 1.0], [0.62, 0.90], [0.86, 0.35], [1.0, 0.0]])
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.30, 0.55], [0.62, 0.50], [0.86, 0.90], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.12], [0.30, -1.15], [0.62, -1.05], [0.86, -0.30], [1.0, -0.12]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.30, 0.50], [0.62, 0.40], [0.86, 1.60], [1.0, 0.25]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.30, 0.50], [0.62, 0.58], [0.86, 0.80], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.12], [0.30, 1.15], [0.62, 1.05], [0.86, 0.28], [1.0, 0.12]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.30, 0.45], [0.62, 0.50], [0.86, 1.55], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.30, -0.14], [0.62, -0.10], [0.86, 0.08], [1.0, 0.0]]) * weight
+	_head.rotation.x += -0.12 * open * weight
+	_head.rotation.z += 0.14 * sin(t * PI * 2.0) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.30, 0.03], [0.62, 0.01], [0.86, -0.04], [1.0, 0.0]]) * weight
+
+## Soul Lantern: the hero rises onto the toes, lifts the lantern hand high and
+## cups the other beneath it, head tilting up to follow the rising light.
+func _skill_pose_lantern(t: float, weight: float) -> void:
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.10, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.10, weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -0.08], [0.70, -0.06], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.30, -0.08], [0.70, -0.06], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.28, -2.55], [0.58, -2.70], [0.82, -2.55], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.28, 0.50], [0.58, 0.55], [0.82, 0.45], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.28, 0.35], [0.58, 0.30], [0.82, 0.40], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.28, 0.70], [0.58, 0.95], [0.82, 0.80], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.28, 0.45], [0.58, 0.30], [0.82, 0.45], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.28, 1.50], [0.58, 1.70], [0.82, 1.50], [1.0, 0.25]]), weight)
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.30, -0.14], [0.60, -0.18], [0.84, -0.10], [1.0, 0.0]]) * weight
+	_head.rotation.x += _keys(t, [[0.0, 0.0], [0.30, -0.32], [0.60, -0.36], [0.84, -0.24], [1.0, 0.0]]) * weight
+	_head.rotation.z += 0.08 * sin(t * PI * 2.0) * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.30, 0.03], [0.70, 0.02], [1.0, 0.0]]) * weight
+
+## Kitsune Hex: both arms fan outward and sweep across the body as the talismans
+## are flung, the torso turning with the throw before pushing both palms out.
+func _skill_pose_hex(t: float, weight: float) -> void:
+	_left_hip.rotation.x = lerpf(_left_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, 0.20], [0.66, 0.16], [1.0, 0.0]]), weight)
+	_right_hip.rotation.x = lerpf(_right_hip.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.16], [0.66, -0.12], [1.0, 0.0]]), weight)
+	_left_hip.rotation.z = lerpf(_left_hip.rotation.z, -0.18, weight)
+	_right_hip.rotation.z = lerpf(_right_hip.rotation.z, 0.18, weight)
+	_left_knee.rotation.x = lerpf(_left_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.28], [0.66, -0.24], [1.0, 0.0]]), weight)
+	_right_knee.rotation.x = lerpf(_right_knee.rotation.x, _keys(t, [[0.0, 0.0], [0.24, -0.24], [0.66, -0.22], [1.0, 0.0]]), weight)
+	var sweep_twist := _keys(t, [[0.0, 0.0], [0.24, -0.50], [0.44, 0.70], [0.66, 0.40], [1.0, 0.0]])
+	_right_shoulder.rotation.x = lerpf(_right_shoulder.rotation.x, _keys(t, [[0.0, -0.20], [0.22, 1.42], [0.44, 1.30], [0.66, 1.40], [0.86, 0.50], [1.0, 0.0]]), weight)
+	_right_shoulder.rotation.z = lerpf(_right_shoulder.rotation.z, _keys(t, [[0.0, 0.08], [0.22, 0.42], [0.44, -0.62], [0.66, -0.35], [1.0, 0.08]]), weight)
+	_right_elbow.rotation.x = lerpf(_right_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 0.16], [0.44, 0.05], [0.66, 0.12], [0.86, 0.40], [1.0, 0.25]]), weight)
+	_left_shoulder.rotation.x = lerpf(_left_shoulder.rotation.x, _keys(t, [[0.0, 0.0], [0.22, 1.20], [0.44, 1.42], [0.66, 1.26], [0.86, 0.50], [1.0, 0.0]]), weight)
+	_left_shoulder.rotation.z = lerpf(_left_shoulder.rotation.z, _keys(t, [[0.0, -0.10], [0.22, -0.42], [0.44, 0.60], [0.66, 0.32], [1.0, -0.10]]), weight)
+	_left_elbow.rotation.x = lerpf(_left_elbow.rotation.x, _keys(t, [[0.0, 0.25], [0.22, 0.20], [0.44, 0.06], [0.66, 0.16], [0.86, 0.40], [1.0, 0.25]]), weight)
+	_upper_body.rotation.y += sweep_twist * weight
+	_upper_body.rotation.x += _keys(t, [[0.0, 0.0], [0.24, -0.08], [0.44, 0.12], [0.70, 0.06], [1.0, 0.0]]) * weight
+	_head.rotation.y += sweep_twist * -0.42 * weight
+	_body.position.z += _keys(t, [[0.0, 0.0], [0.24, 0.03], [0.44, -0.10], [0.70, -0.05], [1.0, 0.0]]) * weight
 
 ## Bespoke whole-body casting animations for the five ultimates. Each school
 ## gets a large, readable silhouette: a knight's overhead judgment, an archer

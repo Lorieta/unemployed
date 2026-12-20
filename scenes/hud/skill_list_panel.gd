@@ -269,6 +269,56 @@ func _meta_text(data: Dictionary) -> String:
 			parts.append("DASH + %.0f DAMAGE" % float(data.get("damage", 0.0)))
 		"fox_dash":
 			parts.append("DASH")
+		"bash":
+			parts.append("%.0f DAMAGE, STAGGERS" % float(data.get("damage", 0.0)))
+		"pierce_line":
+			parts.append("%.0f DAMAGE + %.0f BLEED, %.0f m LINE" % [
+				float(data.get("damage", 0.0)),
+				float(data.get("bleed_damage", 0.0)),
+				float(data.get("length", 0.0)),
+			])
+		"crescent_fan":
+			parts.append("%d CRESCENTS x %.0f DAMAGE" % [int(data.get("count", 1)), float(data.get("damage", 0.0))])
+		"snare_shot":
+			parts.append("%.0f DAMAGE, SLOWS %.0f s" % [float(data.get("damage", 0.0)), float(data.get("slow_duration", 0.0))])
+		"ricochet":
+			parts.append("%.0f DAMAGE, %d JUMPS" % [float(data.get("damage", 0.0)), int(data.get("jumps", 1))])
+		"dive_shot":
+			parts.append("%.0f DAMAGE IN %.1f m, SLOWS" % [float(data.get("damage", 0.0)), float(data.get("radius", 0.0))])
+		"frost_nova":
+			parts.append("%.0f DAMAGE IN %.1f m, SLOWS" % [float(data.get("damage", 0.0)), float(data.get("radius", 0.0))])
+		"flame_wall":
+			parts.append("%.0f DAMAGE / TICK, %.0f m WALL" % [float(data.get("tick_damage", 0.0)), float(data.get("length", 0.0))])
+		"chain_bolt":
+			parts.append("%d JUMPS x %.0f DAMAGE" % [int(data.get("jumps", 1)), float(data.get("damage", 0.0))])
+		"poison_cloud":
+			parts.append("%.0f DAMAGE / TICK + %.0f POISON IN %.1f m" % [
+				float(data.get("tick_damage", 0.0)),
+				float(data.get("poison_damage", 0.0)),
+				float(data.get("radius", 0.0)),
+			])
+		"rend_combo":
+			parts.append("%d x %.0f DAMAGE + %.0f BLEED" % [
+				int(data.get("hits", 1)),
+				float(data.get("damage", 0.0)),
+				float(data.get("poison_damage", 0.0)),
+			])
+		"execute":
+			parts.append("%.0f+ DAMAGE, x%.1f UNDER %.0f%% LIFE" % [
+				float(data.get("damage", 0.0)),
+				float(data.get("threshold_multiplier", 1.0)),
+				float(data.get("threshold", 0.0)) * 100.0,
+			])
+		"fox_guard":
+			parts.append("+%.0f HEALTH, %.1f s WARD" % [float(data.get("amount", 0.0)), float(data.get("ward_time", 0.0))])
+		"lantern":
+			parts.append("+%.0f HEALTH, +%.0f MANA" % [float(data.get("amount", 0.0)), float(data.get("mana_amount", 0.0))])
+		"hex":
+			parts.append("%.0f DAMAGE + %.0f HEX IN %.1f m" % [
+				float(data.get("damage", 0.0)),
+				float(data.get("hex_damage", 0.0)),
+				float(data.get("radius", 0.0)),
+			])
 		"ult_verdict":
 			parts.append("%.0f DAMAGE IN %.1f m" % [float(data.get("damage", 0.0)), float(data.get("radius", 0.0))])
 		"ult_starfall":

@@ -793,6 +793,13 @@ func _cast_skill(skill_id: String) -> bool:
 			_refresh_vitals()
 		"recall":
 			_player.call("return_to_spawn")
+		"fox_guard":
+			_health = minf(_max_health, _health + float(skill.get("amount", 0.0)))
+			_refresh_vitals()
+		"lantern":
+			_health = minf(_max_health, _health + float(skill.get("amount", 0.0)))
+			_mana = minf(_max_mana, _mana + float(skill.get("mana_amount", 0.0)))
+			_refresh_vitals()
 	show_toast(str(skill.get("toast", "%s is cast." % skill_name)))
 	return true
 
@@ -1621,7 +1628,7 @@ func show_npc_dialogue(npc_id: String) -> void:
 		"garrick":
 			_open_dialogue(
 				"Old Garrick",
-				"The gate road runs south, past the last lamp and under the ruined arch. Mosslings in the grass, wolves in the briars, and lights that move when the wind does not. Keep your shield arm loose.",
+				"The gate road runs south, past the last lamp and under the ruined arch. Bramblehogs in the grass, lantern-moths in the briars, and lights that move when the wind does not. Keep your shield arm loose.",
 				[{"id": "close", "label": "I'll mind the road"}]
 			)
 		"wren":
@@ -1650,7 +1657,7 @@ func _show_elder_dialogue() -> void:
 		0:
 			_open_dialogue(
 				"Elder Rowan",
-				"You have the look of someone between roads, friend. Hearthmere has a gate that no longer keeps the dark out. Mosslings and briar wolves press the Thorned Field, and the old wayshrine has gone cold. Will you take up the watch?",
+				"You have the look of someone between roads, friend. Hearthmere has a gate that no longer keeps the dark out. Bramblehogs and hollow scarecrows press the Thorned Field, and the old wayshrine has gone cold. Will you take up the watch?",
 				[
 					{"id": "story_accept", "label": "I'll take up the watch"},
 					{"id": "close", "label": "Another time"},
@@ -1734,16 +1741,16 @@ func _show_tomas_dialogue() -> void:
 		0:
 			_open_dialogue(
 				"Tomas",
-				"The briar wolves have been at my traps again. Four of them, maybe more, working the field beyond the gate. I would go myself, but someone has to hold this gate. Thin them out and I'll make it worth your while.",
+				"The bramblehogs have been at my traps again. Four of them, maybe more, rooting up the field beyond the gate. I would go myself, but someone has to hold this gate. Thin them out and I'll make it worth your while.",
 				[
-					{"id": "tomas_accept", "label": "I'll hunt the wolves"},
+					{"id": "tomas_accept", "label": "I'll hunt the bramblehogs"},
 					{"id": "close", "label": "Not now"},
 				]
 			)
 		1:
 			_open_dialogue(
 				"Tomas",
-				"Four briar wolves. The pack runs the field and the ruined arch. They are quick, but they turn wide after a lunge. Use that.",
+				"Four bramblehogs. They root along the field and the ruined arch. They charge in a straight line, then have to turn about. Use that.",
 				[{"id": "close", "label": "I'll find them"}]
 			)
 		2:
@@ -1885,10 +1892,10 @@ func _on_dialogue_choice(choice_id: String) -> void:
 				_side_stage = 1
 				_wolves_culled = 0
 				_refresh_quest()
-				show_toast("Tomas's Hunt begins.  Kill %d briar wolves in the Thorned Field." % STORY_SIDE_WOLVES_REQUIRED)
+				show_toast("Tomas's Hunt begins.  Kill %d bramblehogs in the Thorned Field." % STORY_SIDE_WOLVES_REQUIRED)
 			_dialogue.present(
 				"Tomas",
-				"Four briar wolves. The pack runs the field and the ruined arch. They are quick, but they turn wide after a lunge. Use that.",
+				"Four bramblehogs. They root along the field and the ruined arch. They charge in a straight line, then have to turn about. Use that.",
 				[{"id": "close", "label": "I'll find them"}]
 			)
 		"tomas_claim":
@@ -2062,16 +2069,16 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 	_gold += gold_gain
 	var notes: Array[String] = []
 
-	if _story_stage == 1 and (variant == "mossling" or variant == "briar_wolf"):
+	if _story_stage == 1 and Bestiary.is_region_mob(variant, "hearthmere"):
 		_beasts_culled += 1
 		if _beasts_culled >= STORY_BEASTS_REQUIRED:
 			_story_stage = 2
 			notes.append("The field is thinner.  Return to Elder Rowan.")
-	if _side_stage == 1 and variant == "briar_wolf":
+	if _side_stage == 1 and variant == "bramblehog":
 		_wolves_culled += 1
 		if _wolves_culled >= STORY_SIDE_WOLVES_REQUIRED:
 			_side_stage = 2
-			notes.append("Tomas's wolves are done.  Return to him at the gate.")
+			notes.append("Tomas's bramblehogs are done.  Return to him at the gate.")
 	if is_boss and str(variant) == "briar_warden":
 		_boss_defeated = true
 		if _story_stage == 4:
@@ -2666,7 +2673,7 @@ func _refresh_quest() -> void:
 			third = "·  Tomas has work for a hunter by the gate"
 			third_state = "pending"
 		1:
-			third = "·  Tomas's Hunt: briar wolves    %d / %d" % [mini(_wolves_culled, STORY_SIDE_WOLVES_REQUIRED), STORY_SIDE_WOLVES_REQUIRED]
+			third = "·  Tomas's Hunt: bramblehogs    %d / %d" % [mini(_wolves_culled, STORY_SIDE_WOLVES_REQUIRED), STORY_SIDE_WOLVES_REQUIRED]
 			third_state = "active"
 		2:
 			third = "·  Return to Tomas at the south gate"

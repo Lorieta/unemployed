@@ -42,10 +42,17 @@
   blinks, the assassin rolls and the foxcaller glides on embers. Each dodge has
   its own distance, recovery and brief invulnerability. Once a strike has
   landed, a dodge can cancel the rest of the swing's recovery.
-- **1** - **5** - Use the skill assigned to that slot. Each weapon school
-  includes one **Ultimate** talent (tagged `ULTIMATE` in the skill library) with
-  a bespoke cast animation and a field-wide multi-stage effect: Sovereign's
-  Verdict, Starfall, Arcane Cataclysm, Thousand Shadows and Nine-Tail Requiem.
+- **1** - **5** - Use the skill assigned to that slot. Each weapon school now
+  offers ten or eleven talents (54 total, browsable with **K**), and each has
+  its own cast pose, VFX and icon. Beyond the earlier kit, the newer techniques
+  are **Rampart Bash / Skewer Lunge / Sunforged Crescent** (sword),
+  **Hamstring Shot / Ricochet Shot / Hawk's Dive** (bow), **Rime Nova / Cinder
+  Wall / Chain Tempest** (staff), **Venom Mist / Eviscerate / Coup de Grâce**
+  (dagger) and **Fox Ward / Soul Lantern / Kitsune Hex** (kitsune). Each weapon
+  school also includes one **Ultimate** talent (tagged `ULTIMATE` in the skill
+  library) with a bespoke cast animation and a field-wide multi-stage effect:
+  Sovereign's Verdict, Starfall, Arcane Cataclysm, Thousand Shadows and
+  Nine-Tail Requiem.
 - **Right Click** (hold) - Orbit the camera
 
 ## World and weather
@@ -57,6 +64,23 @@
   `rain`, `storm`).
 - The kitsune carries nine animated, fur-tufted tails that stream on a run and
   flare during Nine-Tail Requiem.
+
+## Music and ambience
+
+- Every region loads its own live-synthesised score and soundscape — no input
+  is needed. Hearthmere has lute and flute over birds and a brook; Furrows
+  bounces to banjo, fiddle and tambourine over rustling wheat; Tideglass rolls
+  with surf and gulls under glass bells; each of the twelve realms has a
+  different scale, tempo, instrumentation and wildlife mix (see
+  `docs/REGIONAL_WORLD.md` for the full table).
+- Weather drives the soundscape: when rain or storms arrive the rain bed rises
+  and birds/wildlife hush; wind gusts swell with the wind level. Thunder only
+  rolls in realms that allow it.
+- Entering a dungeon ducks the score and hushes the outdoor ambience; climbing
+  back to the region restores both with a short fade.
+- The music and ambience use the `Music` and `Ambience` audio buses when they
+  exist (otherwise `Master`) and are skipped safely on headless/no-audio
+  systems.
 
 ## Interaction
 
