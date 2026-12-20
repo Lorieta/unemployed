@@ -6,7 +6,8 @@ extends Node3D
 ## elite, a dormant regional boss, two dungeon entrances, physical waygate
 ## portals to every connected region and a roaming world event.
 
-const MONSTER_SCENE := preload("res://scenes/world/monster.tscn")
+const MONSTER_SCENE := preload("res://scenes/world/creature.tscn")
+const LEGACY_MONSTER_SCENE := preload("res://scenes/world/monster.tscn")
 const TOWNSFOLK_SCENE := preload("res://scenes/world/townsfolk.tscn")
 const POINT_SCRIPT := preload("res://scenes/world/regional_point.gd")
 const PORTAL_SCRIPT := preload("res://scenes/world/region_portal.gd")
@@ -1321,14 +1322,40 @@ func _build_ecology() -> void:
 			_add_box(self, bp + Vector3(cos(a) * 12.0, 1.6, sin(a) * 12.0), Vector3(0.7, 3.2, 0.7), arena)
 
 func _monster_name(variant: String, is_boss: bool, index: int, level: int) -> String:
-	var base := variant.replace("_", " ").capitalize()
+	var spec: Dictionary = Bestiary.def(variant)
+	var base := String(spec.get("name", variant.replace("_", " ").capitalize()))
 	if is_boss:
 		return str(profile.get("boss_name", base))
 	var titles := ["", "Scavenger", "Blooded", "Feral", "Stalking", "Grey"]
 	return "%s %s" % [titles[index % titles.size()], base] if index % titles.size() > 0 else base
 
 func _spawn_monster(variant: String, position: Vector3, is_boss: bool, index: int, title: String) -> CharacterBody3D:
-	var monster := MONSTER_SCENE.instantiate() as CharacterBody3D
+	var best: Dictionary = Bestiary.base_stats(variant)
+	var monster: CharacterBody3D
+	if not best.is_empty():
+		monster = MONSTER_SCENE.instantiate() as CharacterBody3D
+		monster.set("variant", variant)
+		monster.set("display_name", title)
+		monster.set("auto_stats", false)
+		monster.set("boss", is_boss)
+		monster.set("dormant", is_boss)
+		var vary := 1.0 if is_boss else 1.0 + float(index % 4) * 0.10
+		monster.set("max_health", float(best["health"]) * vary)
+		monster.set("health", float(monster.get("max_health")))
+		monster.set("damage", float(best["damage"]) * vary)
+		monster.set("move_speed", float(best["speed"]))
+		monster.set("attack_range", float(best["range"]))
+		monster.set("attack_interval", float(best["interval"]))
+		monster.set("aggro_range", float(best["aggro"]))
+		monster.set("xp_reward", float(best["xp"]) * vary)
+		monster.set("gold_reward", int(round(float(best["gold"]) * vary)))
+		monster.set("boss_respawns", false)
+		monster.position = position
+		monster.rotation.y = _rng.randf_range(-PI, PI)
+		add_child(monster)
+		return monster
+	# Legacy fallback for any variant that predates the bestiary.
+	monster = LEGACY_MONSTER_SCENE.instantiate() as CharacterBody3D
 	monster.set("variant", variant)
 	monster.set("display_name", title)
 	var level := int(profile.get("level", 1))
@@ -1495,14 +1522,32 @@ func _begin_rift_surge() -> void:
 		var offset := Vector3(_rng.randf_range(-6.0, 6.0), 0.0, _rng.randf_range(-6.0, 6.0))
 		var spawn_position := center + offset
 		spawn_position.y = _height(spawn_position.x, spawn_position.z) + 0.2
-		var monster := MONSTER_SCENE.instantiate() as CharacterBody3D
-		monster.set("variant", str(kinds[i % kinds.size()]))
-		monster.set("display_name", "Rift-touched %s" % str(kinds[i % kinds.size()]).replace("_", " ").capitalize())
-		monster.set("max_health", (95.0 + float(level) * 18.0) * 1.35)
-		monster.set("health", float(monster.get("max_health")))
-		monster.set("damage", (11.0 + float(level) * 2.4) * 1.3)
-		monster.set("xp_reward", 52.0 + float(level) * 20.0)
-		monster.set("gold_reward", 12 + level * 4)
+		var kind := str(kinds[i % kinds.size()])
+		var best: Dictionary = Bestiary.base_stats(kind)
+		var monster: CharacterBody3D
+		if not best.is_empty():
+			monster = MONSTER_SCENE.instantiate() as CharacterBody3D
+			monster.set("variant", kind)
+			monster.set("display_name", "Rift-touched %s" % String(Bestiary.def(kind).get("name", kind.replace("_", " ").capitalize())))
+			monster.set("auto_stats", false)
+			monster.set("max_health", float(best["health"]) * 1.35)
+			monster.set("health", float(monster.get("max_health")))
+			monster.set("damage", float(best["damage"]) * 1.3)
+			monster.set("move_speed", float(best["speed"]) * 1.08)
+			monster.set("attack_range", float(best["range"]))
+			monster.set("attack_interval", float(best["interval"]))
+			monster.set("aggro_range", maxf(float(best["aggro"]), 22.0))
+			monster.set("xp_reward", float(best["xp"]) * 1.5)
+			monster.set("gold_reward", int(round(float(best["gold"]) * 1.5)))
+		else:
+			monster = LEGACY_MONSTER_SCENE.instantiate() as CharacterBody3D
+			monster.set("variant", kind)
+			monster.set("display_name", "Rift-touched %s" % kind.replace("_", " ").capitalize())
+			monster.set("max_health", (95.0 + float(level) * 18.0) * 1.35)
+			monster.set("health", float(monster.get("max_health")))
+			monster.set("damage", (11.0 + float(level) * 2.4) * 1.3)
+			monster.set("xp_reward", 52.0 + float(level) * 20.0)
+			monster.set("gold_reward", 12 + level * 4)
 		monster.set("boss_respawns", false)
 		monster.position = spawn_position
 		add_child(monster)
