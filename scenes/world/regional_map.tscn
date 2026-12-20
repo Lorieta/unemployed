@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scenes/world/regional_world.gd" id="1_region"]
 [ext_resource type="PackedScene" path="res://scenes/player/tiny_human.tscn" id="2_player"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="5_dungeon"]
 [ext_resource type="Script" path="res://scenes/world/weather_director.gd" id="6_weather"]
 [ext_resource type="Script" path="res://scenes/world/ambient_director.gd" id="7_ambient"]
+[ext_resource type="Script" path="res://scenes/world/audio_director.gd" id="8_audio"]
 
 [node name="RegionalMap" type="Node3D"]
 script = ExtResource("1_region")
@@ -46,3 +47,6 @@ script = ExtResource("7_ambient")
 mote_count = 72
 glint_count = 18
 day_length = 270.0
+
+[node name="AudioDirector" type="Node" parent="."]
+script = ExtResource("8_audio")

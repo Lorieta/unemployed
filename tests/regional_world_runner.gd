@@ -43,6 +43,15 @@ func _run() -> void:
 		_finish()
 		return
 	_check(str(world.get("region_id")) == "hearthmere", "starts in hearthmere")
+	var audio := get_tree().get_first_node_in_group("audio_director")
+	_check(audio != null, "audio director present")
+	if audio != null:
+		_check(str(audio.get("region_id")) == "hearthmere", "audio director follows the loaded region")
+		var music := audio.get("music") as ProceduralMusic
+		var ambience := audio.get("ambience") as ProceduralAmbience
+		_check(music != null and ambience != null, "procedural score and ambience built for the region")
+		_check(music != null and not music.plan.is_empty() and absf(float(music.plan.get("bpm", 0.0)) - 84.0) < 0.01, "hearthmere score plan is active")
+		_check(not bool(audio.get("live")), "audio playback is skipped on the headless driver")
 	var hero := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	_check(hero != null and hero.is_on_floor() and hero.global_position.y > -0.5, "hero stands on the town ground instead of falling through")
 	var portals := get_tree().get_nodes_in_group("region_portal")

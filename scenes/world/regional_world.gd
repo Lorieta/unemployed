@@ -114,6 +114,9 @@ func _apply_weather_and_fx() -> void:
 	var weather := get_tree().get_first_node_in_group("weather")
 	if weather != null and weather.has_method("set_weather_override"):
 		weather.call("set_weather_override", str(profile.get("weather", "clear")))
+	var audio := get_tree().get_first_node_in_group("audio_director")
+	if audio != null and audio.has_method("set_region"):
+		audio.call("set_region", region_id)
 	if region_id in ["whisperwood", "vault", "cinder", "barrows", "crown", "skyhold"]:
 		var emitter := VFXKit.ambient_emitter(self, Vector3(0, 2, 0), profile.get("accent", Color.WHITE), {
 			"amount": 80, "lifetime": 7.0, "radius": 60.0, "spread": 38.0,

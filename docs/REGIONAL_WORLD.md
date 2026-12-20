@@ -186,7 +186,7 @@ each outfit's chest, sleeves, bracers, boots, collar, cape and robes to those
 proportions, so the knight, hunter, wizard, rogue and kitsune read as distinct
 people rather than stacked blobs.
 
-Every one of the 39 talents has a bespoke icon under
+Every one of the 54 talents has a bespoke icon under
 `assets/ui/icons/skills/<skill_id>.svg` (regenerate with
 `python tools/gen_skill_icons.py`, then `godot --headless --path . --import`).
 `SkillLibrary.SKILL_ICONS` maps each id to its picture, so the Skill Library
@@ -204,6 +204,110 @@ ice lance, lightning bolt, shadow step, knife fan, nine-tail mask, etc.).
 - Landing absorb: drops from ledges or gates bend both knees into a short
   squash-and-recover, layered with the existing landing dust kick.
 
+### Expanded class skills
+
+Every weapon school now has ten or eleven talents (54 total: sword 11, bow 10,
+staff 11, dagger 11, kitsune 11). The fifteen new skills each ship with their
+own pose, VFX routine, icon, tone colour and HUD/stat wording:
+
+- **Warrior (sword):** Rampart Bash (shield-shoulder charge, stagger + slow),
+  Skewer Lunge (narrow lane pierce + bleed) and Sunforged Crescent (three
+  burning arc waves).
+- **Archer (bow):** Hamstring Shot (snaring low shot), Ricochet Shot (arrow
+  caroming through up to four marks) and Hawk's Dive (aimed spectral hawk
+  stoop).
+- **Mage (staff):** Rime Nova (radial frost burst + slow), Cinder Wall (lingering
+  burning zone line) and Chain Tempest (chained lightning strikes).
+- **Assassin (dagger):** Venom Mist (thrown flask poison cloud), Eviscerate
+  (rending cone + heavy bleed) and Coup de Grâce (execute strike with bonus
+  damage against wounded targets).
+- **Foxcaller (kitsune):** Fox Ward (ward + heal), Soul Lantern (restore heal
+  and mana) and Kitsune Hex (curse strike that marks and weakens).
+
+`tests/skills_smoke_test.tscn` (run with `--fixed-fps 60`) casts all 54 skills
+through the real `tiny_human.tscn` against training dummies and checks icons,
+school counts, poses, hit/poison/slow/ward/heal outcomes.
+
+## Bestiary: sixty unique creatures
+
+`scenes/world/bestiary.gd` (`Bestiary`) defines the full roster: 12 regions ×
+(3 roaming mobs + 1 elite + 1 boss) = 60 creatures with **262 attack presets**
+between them. Each creature is sculpted from scratch at runtime by
+`scenes/world/creature_rig.gd` and driven by `scenes/world/creature.gd`
+(`creature.tscn`, extending the legacy `monster.gd` with bespoke idle, walk,
+wind-up, attack, hit and death motion). No model is shared between species, and
+every attack preset has its own telegraph, shape, timing and special effect
+(charged cones, rotating sweeps, ground eruptions, projectile fans, leaps,
+summons, healing pulses and more). Bestiary base stats are already scaled per
+region tier; `RegionalWorld` only applies elite/rift multipliers on top.
+
+| Region | Roaming mobs | Regional elite | Regional boss |
+| --- | --- | --- | --- |
+| Hearthmere | Wick Moth, Bramblehog, Hollow Scarecrow | The Lantern Revenant | The Briar Warden |
+| The Golden Furrows | Golden Shrike, Harvest Effigy, Granary Gnawer | The Threshing Reaper | The Harvest Tyrant |
+| Tideglass Coast | Saltglass Crab, Moon-Tide Jelly, Tideglass Siren | The Wrecker's Gale | The Moon-Tide Wraith |
+| The Whisperwood | Foxglove Trickster, Lantern Owl, Mossback Tortoise | The Rootbound Knight | The Elder Briar |
+| Greyspire March | Causeway Raven, Causeway Sentry, Tattered Banner | The Oathless Captain | The Keep's Dead King |
+| The Cinder Wastes | Cinderhound, Ash Imp, Slag Beetle | The Cinder Colossus | The Ember Tyrant |
+| The Moss-Crowned Vault | Reliquary Golem, Drowned Acolyte, Root Crawler | The Rootbound Acolyte | The Rimebound Reliquary |
+| The Ashen Barrows | Cairn Wight, Grave Moth, Moor Hound | The Cairn Champion | The Barrow King |
+| Frostspine Range | Snowback Yeti, Rime Wisp, Glacier Wolf | The Glacier Wraith | The Blueglass Leviathan |
+| The Sunscar Expanse | Glass Scarab, Dune Asp, Mirage Djinn | The Dune Tyrant | The Glass Pharaoh |
+| The Aether Steps | Storm Harpy, Aether Serpent, Cloud Sprite | The Storm Acolyte | The Stormward Colossus |
+| The Hollow Crown | Null Stalker, Hollow Herald, Obsidian Sentinel | The Crown Herald | The Ashen Sovereign |
+
+Dungeon pools and bosses pull from the same roster (`RegionAtlas.profile(region).monsters`),
+and the roaming Rift Surge event summons that region's own creatures. The
+legacy `monster.tscn`/`monster.gd` remains only as a fallback path.
+
+## Per-region score and soundscape
+
+There are no audio files: every realm's music and ambience are synthesised live
+on the audio thread's playback buffers.
+
+- `scenes/world/procedural_music.gd` (`ProceduralMusic`) is a small generative
+  score engine. A 16-step sequencer drives a four-bar chord progression, an
+  arpeggio, a bass line, a 32-step lead motif and a percussion pattern using a
+  bank of hand-written voices: sine/triangle/soft-saw/warm-square waves, flute,
+  crystal bell, Karplus-Strong plucked strings, organ, choir, low-passed horn,
+  theremin, reed/ney and fiddle, plus a kick/frame drum/rim/shaker/tambourine/
+  gong kit. A feedback comb adds space. Each region has its own root, scale,
+  tempo, progression, motifs, instrument palette and reverb, seeded so its
+  opening phrase is stable.
+- `scenes/world/procedural_ambience.gd` (`ProceduralAmbience`) mixes continuous
+  filtered-noise layers (gusting wind, rustling leaves/wheat, rain hiss, surf
+  swell, stream, insect shimmer, ember hiss, void sub-drone) with scheduled
+  one-shot voices: songbirds, gulls, crows, ravens, hawks, owls, frogs, wolves,
+  moon-whales, water drips/bubbles, wind chimes, thunder and fire crackle. The
+  mix follows `WeatherDirector` live: storm rain thickens and brightens the bed
+  while birds and wildlife fall silent, and wind gusts track `wind_level`.
+- `scenes/world/audio_director.gd` (node `AudioDirector` in
+  `scenes/world/regional_map.tscn`) streams both generators through
+  `AudioStreamPlayer`/`AudioStreamGenerator` at 22.05 kHz (score) and 16 kHz
+  (ambience), fades each region in over ~1.8 s, feeds the weather state, and
+  ducks under both music and ambience (plus indoor hush on the ambience) while
+  `DungeonManager.is_inside_dungeon()` is true. On headless/CI runs or machines
+  without an audio device it skips playback but still builds the generators.
+
+| Region | Score identity | Soundscape character |
+| --- | --- | --- |
+| Hearthmere | D major, 84 bpm — plucked lute arpeggio, soft organ, pastoral flute | Mild wind, stream, songbirds, distant owl |
+| The Golden Furrows | G major, 108 bpm — bouncing banjo plucks, fiddle lead, tambourine | Strong wheat rustle, insects, occasional hawk, windmill chimes |
+| Tideglass Coast | A dorian, 74 bpm — choir pad, glass bells, slow crystal melody | Surf swells, gulls, bubbles, far moon-whale moan, thunder |
+| The Whisperwood | E dorian, 68 bpm — bell motif, harp plucks, breathy choir | Hushed wind, stream, songbirds, owl calls |
+| Greyspire March | D minor, 90 bpm — low horn pad, snare/rim march, brazen horn lead | Keening wind, crows, distant wolf, banner chimes |
+| The Cinder Wastes | C phrygian, 114 bpm — saw drone, gritty fiddle, driving war drums | Hot gusts, ember hiss and crackle, void rumble, thunder |
+| The Moss-Crowned Vault | F# minor, 60 bpm — organ pad, chanting lead, deep gong/bell | Hollow draft, water drips, ravens, drowned moan, low void tone |
+| The Ashen Barrows | B harmonic minor, 64 bpm — theremin lead, choir pad, tolling bell | Moaning wind, ravens, owls, void drone, thunder |
+| Frostspine Range | E lydian, 72 bpm — glassy crystal arps, bell melody, airy choir | Cold gale, ice chimes, sparse hawks, distant wolf howls |
+| The Sunscar Expanse | D phrygian dominant, 96 bpm — oud plucks, ney reed lead, frame drums | Dry wind, oasis trickle, hawks, hot insect shimmer |
+| The Aether Steps | A lydian, 98 bpm — fast harp arpeggios, crystal bells, choir | High-altitude gale, aether chimes, hawks, frequent thunder |
+| The Hollow Crown | Bb dark minor, 76 bpm — organ drone, wide-vibrato theremin, gong | Beating void drone and whispers, ravens, dark chimes, thunder |
+
+`tests/audio_smoke_test.tscn` renders every region's score and ambience
+offline, checks unique plans/fingerprints, levels, stereo motion, storm and
+indoor responses, and realtime headroom.
+
 ## Tests
 
 - `tests/boot_smoke_test.tscn` boots into the new regional map.
@@ -216,4 +320,15 @@ ice lance, lightning bolt, shadow step, knife fan, nine-tail mask, etc.).
   within 1.2 m of `surface_height`). It also verifies that every realm's
   `RegionEnvironment` builds its sites and features, exposes zone info, and
   triggers its primary environmental mechanic when the hero steps onto the
-  primary site.
+  primary site. It also checks that `AudioDirector` is present, follows the
+  loaded region, has built its score/ambience generators, and skips playback on
+  the headless driver.
+- `tests/audio_smoke_test.tscn` validates the procedural audio engine: 12
+  distinct music and ambience plans/fingerprints, valid patterns, no NaN/Inf,
+  healthy levels, stereo motion, storm thickening, indoor hushing and realtime
+  render headroom.
+- `tests/bestiary_smoke_test.tscn` validates the 60-creature bestiary roster,
+  rigs, attack presets and region integration.
+- `tests/skills_smoke_test.tscn` (run with `--fixed-fps 60`) casts all 54 class
+  skills against dummies and validates icons, poses, damage, statuses, wards and
+  heals.
