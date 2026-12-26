@@ -20,9 +20,9 @@ const ORDER := ["knight", "ranger", "arcanist", "shadow", "spiritcaller"]
 const DEFAULT_APPEARANCE := {
 	"knight": {"skin": "#eeb58f", "hair": "#4d2811", "eyes": "#3c9a6f", "hair_style": "short", "face": "none", "stature": 1.03},
 	"ranger": {"skin": "#e3b38c", "hair": "#613817", "eyes": "#6f8f45", "hair_style": "braid", "face": "none", "stature": 1.0},
-	"arcanist": {"skin": "#f0c7ad", "hair": "#b3b5c2", "eyes": "#6fb6e6", "hair_style": "long", "face": "none", "stature": 0.97},
+	"arcanist": {"skin": "#e8b89a", "hair": "#3a2328", "eyes": "#9a7ad6", "hair_style": "long", "face": "none", "stature": 0.97},
 	"shadow": {"skin": "#d8a587", "hair": "#241a14", "eyes": "#c46b5a", "hair_style": "topknot", "face": "scar", "stature": 0.98},
-	"spiritcaller": {"skin": "#f2c8aa", "hair": "#c96e2c", "eyes": "#e6a64a", "hair_style": "long", "face": "none", "stature": 0.96},
+	"spiritcaller": {"skin": "#eddad4", "hair": "#3b2623", "eyes": "#a8b2e2", "hair_style": "short", "face": "none", "stature": 0.96},
 }
 
 const HAIR_STYLES := ["short", "long", "braid", "topknot"]

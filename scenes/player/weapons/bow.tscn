@@ -1,26 +1,30 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [sub_resource type="StandardMaterial3D" id="Material_yew"]
-albedo_color = Color(0.38, 0.24, 0.12, 1)
+albedo_color = Color(0.36, 0.23, 0.12, 1)
 roughness = 0.82
 
+[sub_resource type="StandardMaterial3D" id="Material_yew_light"]
+albedo_color = Color(0.52, 0.36, 0.2, 1)
+roughness = 0.75
+
 [sub_resource type="StandardMaterial3D" id="Material_grip"]
-albedo_color = Color(0.22, 0.12, 0.07, 1)
-roughness = 0.95
+albedo_color = Color(0.18, 0.11, 0.07, 1)
+roughness = 0.96
 
 [sub_resource type="StandardMaterial3D" id="Material_string"]
-albedo_color = Color(0.9, 0.85, 0.7, 1)
-roughness = 0.6
+albedo_color = Color(0.92, 0.88, 0.76, 1)
+roughness = 0.55
 
 [sub_resource type="StandardMaterial3D" id="Material_brass"]
-albedo_color = Color(0.73, 0.58, 0.27, 1)
-metallic = 0.7
-roughness = 0.4
+albedo_color = Color(0.78, 0.62, 0.3, 1)
+metallic = 0.78
+roughness = 0.34
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_limb"]
 material = SubResource("Material_yew")
 top_radius = 0.016
-bottom_radius = 0.023
+bottom_radius = 0.024
 height = 1.0
 radial_segments = 6
 
@@ -33,22 +37,29 @@ radial_segments = 4
 
 [sub_resource type="BoxMesh" id="BoxMesh_grip"]
 material = SubResource("Material_grip")
-size = Vector3(0.055, 0.2, 0.058)
+size = Vector3(0.06, 0.24, 0.062)
 
-[sub_resource type="BoxMesh" id="BoxMesh_weave"]
+[sub_resource type="BoxMesh" id="BoxMesh_inlay"]
 material = SubResource("Material_brass")
-size = Vector3(0.062, 0.011, 0.066)
+size = Vector3(0.066, 0.012, 0.07)
 
 [sub_resource type="BoxMesh" id="BoxMesh_shelf"]
 material = SubResource("Material_brass")
-size = Vector3(0.02, 0.022, 0.1)
+size = Vector3(0.024, 0.024, 0.11)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tipcap"]
+material = SubResource("Material_brass")
+top_radius = 0.01
+bottom_radius = 0.018
+height = 0.06
+radial_segments = 6
 
 [sub_resource type="StandardMaterial3D" id="Material_fletch"]
-albedo_color = Color(0.82, 0.26, 0.18, 1)
+albedo_color = Color(0.86, 0.28, 0.2, 1)
 roughness = 0.8
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_arrow_shaft"]
-material = SubResource("Material_yew")
+material = SubResource("Material_yew_light")
 top_radius = 0.005
 bottom_radius = 0.007
 height = 0.54
@@ -64,10 +75,6 @@ radial_segments = 4
 [sub_resource type="BoxMesh" id="BoxMesh_fletch"]
 material = SubResource("Material_fletch")
 size = Vector3(0.046, 0.09, 0.006)
-
-[sub_resource type="BoxMesh" id="BoxMesh_fletch_cross"]
-material = SubResource("Material_fletch")
-size = Vector3(0.006, 0.09, 0.046)
 
 [node name="Bow" type="Node3D"]
 
@@ -107,6 +114,16 @@ rotation = Vector3(-0.896, 0, 0)
 mesh = SubResource("CylinderMesh_limb")
 scale = Vector3(1, 0.192, 1)
 
+[node name="UpperTip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.18, 0.56)
+rotation = Vector3(0.8, 0, 0)
+mesh = SubResource("CylinderMesh_tipcap")
+
+[node name="LowerTip" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.18, -0.56)
+rotation = Vector3(-0.8, 0, 0)
+mesh = SubResource("CylinderMesh_tipcap")
+
 [node name="String" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.18, 0)
 rotation = Vector3(1.570796, 0, 0)
@@ -117,13 +134,17 @@ scale = Vector3(1, 1.1, 1)
 position = Vector3(0, 0.04, 0)
 mesh = SubResource("BoxMesh_grip")
 
-[node name="GripWeave" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.04, 0)
-mesh = SubResource("BoxMesh_weave")
+[node name="GripInlay1" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.02, 0)
+mesh = SubResource("BoxMesh_inlay")
 
-[node name="GripBlock" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.145, 0)
-mesh = SubResource("BoxMesh_shelf")
+[node name="GripInlay2" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("BoxMesh_inlay")
+
+[node name="GripInlay3" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.1, 0)
+mesh = SubResource("BoxMesh_inlay")
 
 [node name="Shelf" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.04, -0.062)
@@ -149,4 +170,5 @@ mesh = SubResource("BoxMesh_fletch")
 
 [node name="FletchB" type="MeshInstance3D" parent="Arrow"]
 position = Vector3(0, -0.07, 0)
-mesh = SubResource("BoxMesh_fletch_cross")
+rotation = Vector3(0, 1.570796, 0)
+mesh = SubResource("BoxMesh_fletch")

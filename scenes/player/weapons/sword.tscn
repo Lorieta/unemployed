@@ -1,76 +1,105 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=16 format=3]
 
 [sub_resource type="StandardMaterial3D" id="Material_steel"]
-albedo_color = Color(0.76, 0.79, 0.84, 1)
-metallic = 0.85
-roughness = 0.26
-
-[sub_resource type="StandardMaterial3D" id="Material_ridge"]
-albedo_color = Color(0.95, 0.96, 0.99, 1)
+albedo_color = Color(0.72, 0.76, 0.82, 1)
 metallic = 0.9
-roughness = 0.16
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Material_edge"]
+albedo_color = Color(0.93, 0.95, 0.98, 1)
+metallic = 0.95
+roughness = 0.12
+emission_enabled = true
+emission = Color(0.75, 0.82, 0.95, 1)
+emission_energy_multiplier = 0.15
 
 [sub_resource type="StandardMaterial3D" id="Material_brass"]
-albedo_color = Color(0.73, 0.58, 0.27, 1)
-metallic = 0.7
-roughness = 0.4
+albedo_color = Color(0.76, 0.6, 0.28, 1)
+metallic = 0.75
+roughness = 0.35
 
 [sub_resource type="StandardMaterial3D" id="Material_leather"]
-albedo_color = Color(0.24, 0.13, 0.07, 1)
-roughness = 0.92
+albedo_color = Color(0.22, 0.13, 0.08, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="Material_gem"]
+albedo_color = Color(0.35, 0.72, 1.0, 1)
+emission_enabled = true
+emission = Color(0.25, 0.55, 1.0, 1)
+emission_energy_multiplier = 1.8
+roughness = 0.1
 
 [sub_resource type="BoxMesh" id="BoxMesh_blade"]
 material = SubResource("Material_steel")
-size = Vector3(0.038, 0.6, 0.013)
+size = Vector3(0.05, 0.78, 0.014)
 
-[sub_resource type="BoxMesh" id="BoxMesh_fullers"]
-material = SubResource("Material_ridge")
-size = Vector3(0.012, 0.52, 0.016)
+[sub_resource type="BoxMesh" id="BoxMesh_fuller"]
+material = SubResource("Material_edge")
+size = Vector3(0.014, 0.56, 0.016)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_tip"]
-material = SubResource("Material_steel")
+material = SubResource("Material_edge")
 top_radius = 0.0
-bottom_radius = 0.027
-height = 0.15
+bottom_radius = 0.034
+height = 0.18
 radial_segments = 4
 
 [sub_resource type="BoxMesh" id="BoxMesh_guard"]
 material = SubResource("Material_brass")
-size = Vector3(0.21, 0.03, 0.035)
+size = Vector3(0.28, 0.038, 0.042)
+
+[sub_resource type="BoxMesh" id="BoxMesh_quillon"]
+material = SubResource("Material_brass")
+size = Vector3(0.045, 0.09, 0.04)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_grip"]
 material = SubResource("Material_leather")
-top_radius = 0.024
-bottom_radius = 0.026
-height = 0.14
+top_radius = 0.026
+bottom_radius = 0.03
+height = 0.18
 radial_segments = 8
+
+[sub_resource type="TorusMesh" id="TorusMesh_wrap"]
+material = SubResource("Material_brass")
+inner_radius = 0.022
+outer_radius = 0.034
+rings = 8
+ring_segments = 6
 
 [sub_resource type="SphereMesh" id="SphereMesh_pommel"]
 material = SubResource("Material_brass")
-radius = 0.032
-height = 0.064
+radius = 0.038
+height = 0.076
+radial_segments = 8
+rings = 5
+
+[sub_resource type="SphereMesh" id="SphereMesh_gem"]
+material = SubResource("Material_gem")
+radius = 0.018
+height = 0.036
 radial_segments = 8
 rings = 4
 
-[sub_resource type="TorusMesh" id="TorusMesh_ring"]
-material = SubResource("Material_brass")
-inner_radius = 0.028
-outer_radius = 0.045
-rings = 8
-ring_segments = 6
+[sub_resource type="BoxMesh" id="BoxMesh_rune"]
+material = SubResource("Material_gem")
+size = Vector3(0.01, 0.08, 0.018)
 
 [node name="Sword" type="Node3D"]
 
 [node name="Blade" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.47, 0)
+position = Vector3(0, 0.52, 0)
 mesh = SubResource("BoxMesh_blade")
 
 [node name="Fuller" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.47, 0.001)
-mesh = SubResource("BoxMesh_fullers")
+position = Vector3(0, 0.5, 0.001)
+mesh = SubResource("BoxMesh_fuller")
+
+[node name="Fuller2" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.5, -0.001)
+mesh = SubResource("BoxMesh_fuller")
 
 [node name="Tip" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.84, 0)
+position = Vector3(0, 0.98, 0)
 mesh = SubResource("CylinderMesh_tip")
 scale = Vector3(1, 1, 0.55)
 
@@ -78,15 +107,48 @@ scale = Vector3(1, 1, 0.55)
 position = Vector3(0, 0.16, 0)
 mesh = SubResource("BoxMesh_guard")
 
+[node name="QuillonL" type="MeshInstance3D" parent="."]
+position = Vector3(-0.145, 0.17, 0)
+rotation = Vector3(0, 0, 0.35)
+mesh = SubResource("BoxMesh_quillon")
+
+[node name="QuillonR" type="MeshInstance3D" parent="."]
+position = Vector3(0.145, 0.17, 0)
+rotation = Vector3(0, 0, -0.35)
+mesh = SubResource("BoxMesh_quillon")
+
 [node name="Grip" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.075, 0)
+position = Vector3(0, 0.055, 0)
 mesh = SubResource("CylinderMesh_grip")
 
+[node name="Wrap1" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.02, 0)
+rotation = Vector3(1.570796, 0, 0)
+mesh = SubResource("TorusMesh_wrap")
+
+[node name="Wrap2" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.06, 0)
+rotation = Vector3(1.570796, 0, 0)
+mesh = SubResource("TorusMesh_wrap")
+
+[node name="Wrap3" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.1, 0)
+rotation = Vector3(1.570796, 0, 0)
+mesh = SubResource("TorusMesh_wrap")
+
 [node name="Pommel" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.005, 0)
+position = Vector3(0, -0.04, 0)
 mesh = SubResource("SphereMesh_pommel")
 
-[node name="PommelRing" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.04, 0)
-rotation = Vector3(1.570796, 0, 0)
-mesh = SubResource("TorusMesh_ring")
+[node name="PommelGem" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.04, -0.032)
+mesh = SubResource("SphereMesh_gem")
+
+[node name="Rune1" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.62, 0.01)
+mesh = SubResource("BoxMesh_rune")
+
+[node name="Rune2" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.42, 0.01)
+rotation = Vector3(0, 0, 0.8)
+mesh = SubResource("BoxMesh_rune")

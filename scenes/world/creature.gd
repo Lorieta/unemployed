@@ -206,8 +206,37 @@ func _flat_dist_to(pos: Vector3) -> float:
 	off.y = 0.0
 	return off.length()
 
+func _surface_y(x: float, z: float) -> float:
+	var world := _world()
+	if world != null and world.has_method("surface_height"):
+		return float(world.call("surface_height", x, z))
+	return _home_y
+
 func _ground(pos: Vector3) -> Vector3:
-	return Vector3(pos.x, _home_y, pos.z)
+	return Vector3(pos.x, _surface_y(pos.x, pos.z), pos.z)
+
+# Keeps a creature on the terrain (or recovers it to its spawn if it somehow
+# leaves the playable island) without touching health, phases or cooldowns, so
+# an encounter is never reset by a grounding glitch.
+func _ensure_grounded() -> void:
+	if _dead or _burrowed:
+		return
+	var p := global_position
+	if not is_finite(p.x) or not is_finite(p.y) or not is_finite(p.z):
+		global_position = Vector3(_spawn_position.x, _surface_y(_spawn_position.x, _spawn_position.z), _spawn_position.z)
+		velocity = Vector3.ZERO
+		return
+	var floor_y := _surface_y(p.x, p.z)
+	if p.y < floor_y - 1.6:
+		global_position.y = floor_y
+		velocity.y = 0.0
+	elif p.y > floor_y + 8.0:
+		global_position.y = floor_y + _hover
+		velocity.y = 0.0
+	if Vector2(global_position.x, global_position.z).length() > 96.0:
+		global_position = Vector3(_spawn_position.x, _surface_y(_spawn_position.x, _spawn_position.z), _spawn_position.z)
+		velocity = Vector3.ZERO
+		_chasing = false
 
 func _eff_damage() -> float:
 	return damage * _phase_dmg
@@ -222,10 +251,10 @@ func _keep_air_height(delta: float) -> void:
 	if _burrowed or _active_move != "":
 		return
 	if _ai == "flyer" or _ai == "hover":
-		global_position.y = lerpf(global_position.y, _home_y + _hover, 1.0 - exp(-3.5 * delta))
+		global_position.y = lerpf(global_position.y, _surface_y(global_position.x, global_position.z) + _hover, 1.0 - exp(-3.5 * delta))
 	elif _ai == "burrow":
 		var bob := sin(_time * 6.0) * 0.07
-		global_position.y = lerpf(global_position.y, _home_y + _hover + bob, 1.0 - exp(-5.0 * delta))
+		global_position.y = lerpf(global_position.y, _surface_y(global_position.x, global_position.z) + _hover + bob, 1.0 - exp(-5.0 * delta))
 
 func _shrine_wakens() -> bool:
 	if variant != "briar_warden":
@@ -292,6 +321,7 @@ func _physics_process(delta: float) -> void:
 			velocity.z = lerpf(velocity.z, 0.0, 1.0 - exp(-12.0 * delta))
 		move_and_slide()
 		_keep_air_height(delta)
+		_ensure_grounded()
 		_animate(delta, distance)
 		return
 
@@ -336,18 +366,29 @@ func _physics_process(delta: float) -> void:
 			velocity.z = lerpf(velocity.z, 0.0, 1.0 - exp(-4.0 * delta))
 
 	velocity.y = -20.0 if not _airborne() else 0.0
+	_cleanup_if_orphan_summon()
 	move_and_slide()
 	_keep_air_height(delta)
+	_ensure_grounded()
 	if _swing > 0.0 and not _dead:
 		_update_swing(delta)
 	_animate(delta, distance)
+
+func _cleanup_if_orphan_summon() -> void:
+	if not summoned or not has_meta("summon_owner"):
+		return
+	var owner_ref = get_meta("summon_owner")
+	if not is_instance_valid(owner_ref) or owner_ref.is_queued_for_deletion():
+		queue_free()
 
 func _idle(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, 0.0, 1.0 - exp(-4.0 * delta))
 	velocity.z = lerpf(velocity.z, 0.0, 1.0 - exp(-4.0 * delta))
 	velocity.y = 0.0 if _airborne() else -20.0
+	_cleanup_if_orphan_summon()
 	move_and_slide()
 	_keep_air_height(delta)
+	_ensure_grounded()
 	_animate(delta, 999.0)
 
 func _update_distracted(delta: float) -> void:
@@ -367,6 +408,7 @@ func _update_distracted(delta: float) -> void:
 	velocity.y = 0.0 if _airborne() else -20.0
 	move_and_slide()
 	_keep_air_height(delta)
+	_ensure_grounded()
 	_animate(delta, distance)
 
 # ---------------------------------------------------------------------------
@@ -836,7 +878,7 @@ func _run_event(ev: Dictionary) -> void:
 		"burrow_erupt":
 			_move_done = true
 			_burrowed = false
-			global_position.y = _home_y + _hover
+			global_position.y = _surface_y(global_position.x, global_position.z) + _hover
 			var br := float(ev.get("radius", 2.2))
 			_shock_ring(global_position, br, Color(_pal.g.r, _pal.g.g, _pal.g.b, 0.85))
 			_spawn_dust_burst(br)
@@ -878,15 +920,19 @@ func _run_event(ev: Dictionary) -> void:
 			var col4: Color = _pal.get("g", Color(1.0, 0.7, 0.3))
 			_shock_ring(global_position, rr2, Color(col4.r, col4.g, col4.b, 0.85))
 			_spawn_dust_burst(rr2 * 0.5)
+			if boss:
+				_world_sfx("boss_slam")
 			VFXKit.sparks(_world(), global_position + Vector3(0.0, 0.25, 0.0), col4, {"amount": 14, "scale": 0.8, "speed": 7.5, "lifetime": 0.45, "spread": 88.0, "shape": "ring", "ring_radius": maxf(rr2 - 0.6, 0.4), "ring_inner": inner, "gravity": Vector3(0.0, -4.0, 0.0)})
 			if _player != null and is_instance_valid(_player):
 				var dq := _flat_dist_to(_player.global_position)
 				if dq <= rr2 + 0.45 and (inner <= 0.05 or dq > inner * 0.72 + 0.2):
 					_strike_player(_eff_damage() * float(ev.get("mult", 1.0)))
 		"summon":
-			_summon_adds(int(ev.get("count", 2)), String(ev.get("variant", "")))
+			if not summoned and not mirror_decoy:
+				_summon_adds(int(ev.get("count", 2)), String(ev.get("variant", "")))
 		"mirrors":
-			_spawn_mirrors(int(ev.get("count", 2)))
+			if not summoned and not mirror_decoy:
+				_spawn_mirrors(int(ev.get("count", 2)))
 		"heal":
 			var amount := max_health * float(ev.get("heal", 0.12))
 			health = minf(max_health, health + amount)
@@ -912,7 +958,7 @@ func _flat_dist_to_player_global() -> float:
 	return _flat_dist_to(_player.global_position)
 
 func _can_hit() -> bool:
-	return not _dead and _distract_time <= 0.0 and _player != null and is_instance_valid(_player)
+	return not _dead and not _burrowed and _distract_time <= 0.0 and _player != null and is_instance_valid(_player)
 
 func _cone_hit(range_val: float, half_angle_deg: float, mult: float) -> bool:
 	if not _can_hit():
@@ -979,7 +1025,7 @@ func _do_blink(reach: float) -> void:
 		away = away.normalized()
 		var side := Vector3(-away.z, 0.0, away.x) * (0.65 if randf() > 0.5 else -0.65)
 		var spot := _ground(_player.global_position) + away * (reach * 0.85) + side
-		global_position = Vector3(spot.x, _home_y + _hover, spot.z)
+		global_position = _ground(Vector3(spot.x, 0.0, spot.z)) + Vector3(0.0, _hover, 0.0)
 		rotation.y = atan2(away.x, away.z)
 	_burst_at(global_position + Vector3(0.0, _height * 0.4, 0.0), _pal.get("c", Color.WHITE), 1.3)
 	_move_started = true
@@ -1305,6 +1351,10 @@ func _spawn_cone_fx(rng: float, half: float, size: float, count: int, speed: flo
 		_spawn_shot(from + dir * randf_range(0.0, 0.3), dir, speed * randf_range(0.85, 1.1), 0.0, "crescent" if i % 2 == 0 else "glow", size, {"ttl": ttl * randf_range(0.8, 1.1), "radius": 0.6, "pierce": true})
 
 func _spawn_reinforcement(variant_id: String, pos: Vector3, is_summon: bool, is_mirror := false) -> Node3D:
+	# Summons and mirror decoys never spawn their own reinforcements: this keeps
+	# summon chains bounded no matter what attack kit a creature carries.
+	if is_summon and (summoned or mirror_decoy):
+		return null
 	var world := _world()
 	if world == null:
 		return null
@@ -1330,43 +1380,62 @@ func _spawn_reinforcement(variant_id: String, pos: Vector3, is_summon: bool, is_
 	node.set_meta("summon_owner", self)
 	return node
 
+func _world_sfx(cue: String) -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("play_world_sfx"):
+		hud.call("play_world_sfx", cue)
+
 func _summon_adds(count: int, variant_id: String) -> void:
+	if summoned or mirror_decoy:
+		return
 	if variant_id == "" or not Bestiary.is_bestiary(variant_id):
 		return
 	var alive := 0
 	for a in _adds:
-		if is_instance_valid(a) and not bool(a.get("mirror_decoy")) and not bool(a.call("is_defeated")):
+		if is_instance_valid(a) and not a.is_queued_for_deletion() and not bool(a.call("is_defeated")):
 			alive += 1
-	count = mini(count, maxi(0, 4 - alive))
+	_adds = _adds.filter(func(a): return is_instance_valid(a) and not a.is_queued_for_deletion())
+	count = mini(count, maxi(0, 5 - alive))
 	if count <= 0:
 		return
 	if variant_id == variant:
 		count = mini(count, 1)
+	var spawned := 0
 	for i in count:
 		var ang := TAU * float(i) / float(maxi(count, 1)) + randf() * 0.6 + 0.4
 		var pos := _ground(global_position + Vector3(cos(ang), 0.0, sin(ang)) * 2.3)
 		var add := _spawn_reinforcement(variant_id, pos, true)
 		if add != null:
+			spawned += 1
 			_adds.append(add)
 			_burst_at(pos + Vector3(0.0, 0.8, 0.0), _pal.get("c", Color.WHITE), 1.5)
 			_shock_ring(pos, 1.3, Color(_pal.g.r, _pal.g.g, _pal.g.b, 0.7))
+	if spawned > 0:
+		_world_sfx("summon")
 
 func _spawn_mirrors(count: int) -> void:
+	if summoned or mirror_decoy:
+		return
 	var alive := 0
 	for a in _adds:
-		if is_instance_valid(a) and bool(a.get("mirror_decoy")):
+		if is_instance_valid(a) and not a.is_queued_for_deletion() and not bool(a.call("is_defeated")):
 			alive += 1
-	count = mini(count, maxi(0, 4 - alive))
+	_adds = _adds.filter(func(a): return is_instance_valid(a) and not a.is_queued_for_deletion())
+	count = mini(count, maxi(0, 5 - alive))
 	if count <= 0:
 		return
+	var spawned := 0
 	for i in count:
 		var ang := TAU * float(i) / float(maxi(count, 1)) + randf_range(0.5, 1.3)
 		var pos := _ground(global_position + Vector3(cos(ang), 0.0, sin(ang)) * 2.1)
 		var clone := _spawn_reinforcement(variant, pos, true, true)
 		if clone != null:
+			spawned += 1
 			_adds.append(clone)
 			_burst_at(pos + Vector3(0.0, 0.8, 0.0), _pal.get("c", Color.WHITE), 1.6)
 			_shock_ring(pos, 1.5, Color(_pal.g.r, _pal.g.g, _pal.g.b, 0.7))
+	if spawned > 0:
+		_world_sfx("summon")
 
 func _fire_zone(z: Dictionary) -> void:
 	var pos: Vector3 = z["pos"]
@@ -1415,6 +1484,8 @@ func _fire_zone(z: Dictionary) -> void:
 			VFXKit.explosion(parent, center, color, radius * 0.55)
 	if impact == "none":
 		return
+	if boss:
+		_world_sfx("boss_slam")
 	if not _dead and _distract_time <= 0.0 and _player != null and is_instance_valid(_player):
 		if _flat_dist_to_player_pos(pos) <= radius + 0.5:
 			_strike_player(_eff_damage() * float(z.get("mult", 1.0)))
@@ -2180,6 +2251,8 @@ func _check_phase() -> void:
 		var toast := String(ph.get("toast", ""))
 		if hud != null and hud.has_method("show_toast") and toast != "":
 			hud.call("show_toast", toast)
+		if hud != null and hud.has_method("play_world_sfx"):
+			hud.call("play_world_sfx", "boss_phase" if boss else "summon")
 
 func take_damage(amount: float, hit_position := Vector3.ZERO) -> void:
 	if _dead:
@@ -2207,6 +2280,8 @@ func awaken() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", "%s awakens!" % display_name)
+	if hud != null and hud.has_method("play_world_sfx"):
+		hud.call("play_world_sfx", "boss_roar" if boss else "summon")
 
 func _die() -> void:
 	if _dead:
@@ -2311,4 +2386,3 @@ func _spawn_burst() -> void:
 		"amount": 22, "radius": burst_radius * 0.4, "lifetime": 1.4, "scale": 1.0,
 		"speed_min": 0.6, "speed_max": 2.8, "gravity": Vector3(0.0, 1.4, 0.0), "turbulence": 1.2,
 	})
-

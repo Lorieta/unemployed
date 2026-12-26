@@ -169,8 +169,9 @@ func _buff(kind: String, amount: float, duration: float, label: String) -> void:
 		_player.call("apply_buff", kind, amount, duration, label, true)
 
 func _boon(boon_name: String, gold: int, xp: float, heal_fraction: float) -> void:
+	# Environment boons mend and pay coin; they never grant experience.
 	if _hud != null and _hud.has_method("grant_realm_boon"):
-		_hud.call("grant_realm_boon", boon_name, gold, xp, heal_fraction)
+		_hud.call("grant_realm_boon", boon_name, gold, 0.0, heal_fraction, false)
 
 func _grant(material_id: String, amount := 1) -> void:
 	if RegionProgression.has_method("gather"):

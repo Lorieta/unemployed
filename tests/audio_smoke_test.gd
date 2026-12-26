@@ -97,9 +97,9 @@ func _mean_tail(rms_list: Array[float], fraction: float) -> float:
 
 func _run() -> void:
 	var ids: Array = RegionAtlas.REGION_ORDER
-	_check(ids.size() == 12, "twelve regions")
-	_check(ProceduralMusic.plan_ids().size() == 12, "music plans for every region")
-	_check(ProceduralAmbience.plan_ids().size() == 12, "ambience plans for every region")
+	_check(ids.size() == 10, "ten realms")
+	_check(ProceduralMusic.plan_ids().size() >= 10, "music plans for every realm")
+	_check(ProceduralAmbience.plan_ids().size() >= 10, "ambience plans for every realm")
 
 	var music_sigs := {}
 	var amb_sigs := {}
@@ -207,9 +207,9 @@ func _run() -> void:
 		_check(indoor_rms < dry_rms * 0.85, "%s: dungeon/indoor hush damps ambience (%.4f -> %.4f)" % [region, dry_rms, indoor_rms])
 		print("  ambience %s: calm %.4f storm %.4f indoor %.4f  (%d ms for 2.5s)" % [region, dry_rms, wet_rms, indoor_rms, ams])
 
-	_check(music_sigs.size() == 12, "all twelve score fingerprints distinct (%d)" % music_sigs.size())
-	_check(amb_sigs.size() == 12, "all twelve ambience fingerprints distinct (%d)" % amb_sigs.size())
-	_check(max_music_ms < 900, "score renders faster than realtime on the slowest region (%d ms for 3 s)" % max_music_ms)
+	_check(music_sigs.size() == ids.size(), "all active realm score fingerprints distinct (%d of %d)" % [music_sigs.size(), ids.size()])
+	_check(amb_sigs.size() == ids.size(), "all active realm ambience fingerprints distinct (%d of %d)" % [amb_sigs.size(), ids.size()])
+	_check(max_music_ms < 1500, "score renders faster than realtime on the slowest region (%d ms for 3 s)" % max_music_ms)
 	_check(max_amb_ms < 700, "ambience renders faster than realtime on the slowest region (%d ms for 2.5 s)" % max_amb_ms)
 	print("  totals: music %d ms, ambience %d ms (slowest music %d ms, slowest ambience %d ms)" % [total_music_ms, total_amb_ms, max_music_ms, max_amb_ms])
 

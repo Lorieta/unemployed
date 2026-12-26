@@ -36,6 +36,7 @@ func configure(kind: String, direction: Vector3, target: Node3D, damage: float, 
 	_explode_damage = float(options.get("explode_damage", 0.0))
 	_slow_factor = float(options.get("slow", 0.0))
 	_slow_duration = float(options.get("slow_duration", 0.0))
+	_turn_rate = float(options.get("homing", 7.0 if kind == "wisp" else 0.0))
 	var dir := direction.normalized()
 	match kind:
 		"arrow":
@@ -65,8 +66,8 @@ func configure(kind: String, direction: Vector3, target: Node3D, damage: float, 
 		"bolt":
 			_velocity = dir * 23.0
 			_life = 2.6
-			_hit_radius = 0.9
-			_build_orb(0.13, 1.0, true)
+			_hit_radius = 0.95
+			_build_orb(0.15, 1.15, true)
 			_face(dir)
 		"fireball":
 			_velocity = dir * 16.0
@@ -86,6 +87,7 @@ func configure(kind: String, direction: Vector3, target: Node3D, damage: float, 
 			_turn_rate = 8.5
 			_build_wisp()
 	_attach_vfx_trail()
+	_attach_shape_sig()
 
 ## Layered GPUParticles3D trail behind the flying body. World-space particles
 ## smear out into the familiar glowing wake while the mesh keeps its shape.
@@ -112,6 +114,84 @@ func _attach_vfx_trail() -> void:
 			VFXKit.trail(self, c, {"blend": "mix", "color": Color(0.74, 0.88, 1.0), "amount": 8, "lifetime": 0.38, "scale": 0.26, "speed": 0.1, "quad": "smoke", "gravity": Vector3(0.0, -0.1, 0.0), "alpha": 0.24, "scale_curve": "grow"})
 		_:
 			VFXKit.trail(self, c, {"amount": 17, "lifetime": 0.42, "scale": 0.17, "speed": 0.2, "gravity": Vector3(0.0, 0.45, 0.0), "turbulence": 1.0, "spin": 30.0, "ramp_mid": softer, "ramp_start": Color(c.r, c.g, c.b, 0.9)})
+
+func _attach_shape_sig() -> void:
+	# Per-skill shape accent (passed via options.sig). Keeps each skill projectile readable.
+	var sig := str(_options.get("sig", ""))
+	if sig == "":
+		return
+	var mat := _make_emissive(_color.lightened(0.2), 1.6)
+	match sig:
+		"arrow", "diamond":
+			var p := MeshInstance3D.new()
+			var m := BoxMesh.new()
+			m.size = Vector3(0.18, 0.02, 0.18)
+			p.mesh = m
+			p.material_override = mat
+			p.rotation.y = PI * 0.25
+			p.position = Vector3(0.0, 0.0, 0.08)
+			add_child(p)
+		"flame":
+			for i in 3:
+				var s := MeshInstance3D.new()
+				var m := SphereMesh.new()
+				m.radius = 0.05
+				m.height = 0.10
+				s.mesh = m
+				s.material_override = mat
+				s.position = Vector3((float(i) - 1.0) * 0.08, 0.0, 0.12 + float(i % 2) * 0.04)
+				add_child(s)
+		"bolt":
+			var b := MeshInstance3D.new()
+			var m := BoxMesh.new()
+			m.size = Vector3(0.03, 0.03, 0.28)
+			b.mesh = m
+			b.material_override = mat
+			b.rotation.x = 0.35
+			b.position = Vector3(0.0, 0.0, 0.1)
+			add_child(b)
+		"thorn":
+			for i in 2:
+				var t := MeshInstance3D.new()
+				var m := BoxMesh.new()
+				m.size = Vector3(0.03, 0.03, 0.18)
+				t.mesh = m
+				t.material_override = mat
+				t.position = Vector3((float(i) * 2.0 - 1.0) * 0.07, 0.0, 0.0)
+				t.rotation.y = (float(i) * 2.0 - 1.0) * 0.5
+				add_child(t)
+		"hex", "nova", "star":
+			var ring := MeshInstance3D.new()
+			var t := TorusMesh.new()
+			t.inner_radius = 0.09
+			t.outer_radius = 0.13
+			t.rings = 8
+			t.ring_segments = 6 if sig == "hex" else 8
+			ring.mesh = t
+			ring.material_override = mat
+			ring.rotation.x = PI * 0.5
+			ring.position = Vector3(0.0, 0.0, 0.06)
+			add_child(ring)
+		"crescent":
+			var c := MeshInstance3D.new()
+			var m := BoxMesh.new()
+			m.size = Vector3(0.28, 0.02, 0.06)
+			c.mesh = m
+			c.material_override = mat
+			c.position = Vector3(0.0, 0.0, 0.08)
+			add_child(c)
+		"spiral":
+			for i in 4:
+				var a := float(i) * PI * 0.5
+				var s := MeshInstance3D.new()
+				var m := BoxMesh.new()
+				m.size = Vector3(0.04, 0.04, 0.04)
+				s.mesh = m
+				s.material_override = mat
+				s.position = Vector3(cos(a) * 0.09, sin(a) * 0.09, float(i) * 0.04)
+				add_child(s)
+		_:
+			pass
 
 func _face(direction: Vector3) -> void:
 	if direction.length_squared() > 0.001:
@@ -229,6 +309,13 @@ func _build_wave(direction: Vector3) -> void:
 	_face(direction)
 
 func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
+	var core_col := _color
+	var shell_col := _color
+	var tail_col := _color
+	if _kind == "fireball":
+		core_col = Color(1.0, 0.92, 0.62)
+		shell_col = Color(1.0, 0.45, 0.12)
+		tail_col = Color(1.0, 0.28, 0.06)
 	var orb := MeshInstance3D.new()
 	var orb_mesh := SphereMesh.new()
 	orb_mesh.radius = radius
@@ -236,7 +323,7 @@ func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
 	orb_mesh.radial_segments = 10
 	orb_mesh.rings = 6
 	orb.mesh = orb_mesh
-	orb.material_override = _make_emissive(_color, energy * 2.2)
+	orb.material_override = _make_emissive(core_col if _kind == "fireball" else _color, energy * 2.2)
 	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(orb)
 
@@ -247,7 +334,7 @@ func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
 	halo_mesh.radial_segments = 10
 	halo_mesh.rings = 6
 	halo.mesh = halo_mesh
-	halo.material_override = _make_glow(_color)
+	halo.material_override = _make_glow(shell_col)
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(halo)
 
@@ -259,19 +346,37 @@ func _build_orb(radius: float, energy: float, with_tail: bool) -> void:
 		tail_mesh.height = radius * 3.2
 		tail_mesh.radial_segments = 6
 		tail.mesh = tail_mesh
-		tail.material_override = _make_glow(_color)
+		tail.material_override = _make_glow(tail_col)
 		tail.rotation.x = -PI * 0.5
 		tail.position = Vector3(0.0, 0.0, radius * 1.9)
 		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(tail)
 
+	if _kind == "fireball":
+		# Dark smoke core/trail shell for realism.
+		var smoke := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = radius * 0.85
+		sm.height = radius * 1.7
+		sm.radial_segments = 8
+		sm.rings = 5
+		smoke.mesh = sm
+		var smoke_mat := StandardMaterial3D.new()
+		smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smoke_mat.albedo_color = Color(0.15, 0.12, 0.10, 0.35)
+		smoke_mat.roughness = 1.0
+		smoke.material_override = smoke_mat
+		smoke.position = Vector3(0.0, 0.0, radius * 0.4)
+		smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(smoke)
+
 	var light := OmniLight3D.new()
-	light.light_color = _color
+	light.light_color = shell_col
 	light.light_energy = 1.2 * energy
 	light.omni_range = 2.6 * energy
 	light.shadow_enabled = false
 	add_child(light)
-	_add_bloom(radius * 5.5, _color, 0.50)
+	_add_bloom(radius * 5.5, shell_col, 0.50)
 
 func _build_ice_lance(direction: Vector3) -> void:
 	var shaft := MeshInstance3D.new()
@@ -351,14 +456,84 @@ func _build_wisp() -> void:
 	add_child(light)
 	_add_bloom(0.6, _color, 0.50)
 
+static var _proj_style_tex := {}
+
+func _proj_style() -> String:
+	var s := str(_options.get("vfx_style", ""))
+	if s != "":
+		return s
+	match _kind:
+		"fireball": return "fire"
+		"ice_lance": return "ice"
+		"bolt": return "lightning"
+		"wave": return "wind"
+		"arrow", "rain_arrow": return "nature"
+		"dagger": return "shadow"
+		_: return "arcane"
+
+static func _proj_style_texture(style: String) -> Texture2D:
+	if _proj_style_tex.has(style):
+		return _proj_style_tex[style]
+	var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 700 + style.hash()
+	for y in 96:
+		for x in 96:
+			var fx := float(x) / 95.0
+			var fy := float(y) / 95.0
+			var cx := fx - 0.5
+			var cy := fy - 0.5
+			var d := sqrt(cx * cx + cy * cy)
+			var ang := atan2(cy, cx)
+			var a := 0.35 + 0.15 * rng.randf()
+			match style:
+				"fire":
+					var flames := maxf(sin(fx * 20.0 + fy * 3.0), 0.0) * (1.0 - fy)
+					a = clampf(0.25 + flames * 0.8 + smoothstep(0.7, 0.98, absf(sin((fx + fy * 0.4) * 24.0))) * 0.35, 0.1, 1.0)
+				"ice":
+					var facets := absf(sin(fx * 24.0)) * absf(sin((fy + fx * 0.35) * 22.0))
+					a = clampf(0.25 + smoothstep(0.55, 0.95, facets) * 0.9, 0.1, 1.0)
+				"lightning":
+					var bolt := 1.0 - smoothstep(0.0, 0.07, absf(cx + sin(fy * 24.0) * 0.09))
+					a = clampf(0.12 + bolt * 0.9, 0.05, 1.0)
+				"poison":
+					var blot := smoothstep(0.35, 0.75, 0.5 + 0.5 * sin(fx * 14.0) * cos(fy * 13.0))
+					a = clampf(0.2 + blot * 0.75, 0.08, 1.0)
+				"holy":
+					var rings := 1.0 - smoothstep(0.02, 0.08, absf(sin(d * 30.0)))
+					a = clampf(0.2 + rings * 0.55 + (1.0 - smoothstep(0.2, 0.55, d)) * 0.25, 0.08, 1.0)
+				"shadow":
+					var smoke := 0.5 + 0.5 * sin(fx * 10.0 + sin(fy * 12.0) * 1.4)
+					a = clampf(0.15 + smoke * 0.45, 0.05, 0.85)
+				"stone":
+					var cracks := smoothstep(0.7, 0.98, absf(sin(fx * 18.0 + fy * 5.0)) * absf(sin(fy * 17.0 - fx * 3.0)))
+					a = clampf(0.28 + cracks * 0.6, 0.1, 1.0)
+				"wind":
+					var streaks := 1.0 - smoothstep(0.0, 0.12, absf(sin((fy * 22.0) + sin(fx * 10.0) * 1.2)))
+					a = clampf(0.12 + streaks * 0.7, 0.05, 0.95)
+				"nature":
+					var veins := 1.0 - smoothstep(0.0, 0.08, absf(sin(fy * 20.0 + sin(fx * 8.0))))
+					a = clampf(0.2 + veins * 0.45 + 0.2 * sin(fx * 18.0), 0.08, 1.0)
+				_:
+					var arcane := 0.5 + 0.5 * sin(fx * 20.0) * cos(fy * 20.0)
+					a = clampf(0.2 + arcane * 0.45, 0.08, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
+	var tex := ImageTexture.create_from_image(img)
+	_proj_style_tex[style] = tex
+	return tex
+
 func _make_emissive(color: Color, energy: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
-	material.roughness = 0.25
-	if energy > 0.0:
-		material.emission_enabled = true
-		material.emission = color
-		material.emission_energy_multiplier = energy
+	material.roughness = 0.35
+	material.metallic = 0.1
+	var tex := _proj_style_texture(_proj_style())
+	material.albedo_texture = tex
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = maxf(energy, 0.15)
+	material.emission_texture = tex
+	material.uv1_scale = Vector3(1.6, 1.6, 1.6)
 	return material
 
 func _make_glow(color: Color) -> StandardMaterial3D:
@@ -369,7 +544,11 @@ func _make_glow(color: Color) -> StandardMaterial3D:
 	material.albedo_color = Color(color.r, color.g, color.b, 0.6)
 	material.emission_enabled = true
 	material.emission = color
-	material.emission_energy_multiplier = 0.6
+	material.emission_energy_multiplier = 0.8
+	var tex := _proj_style_texture(_proj_style())
+	material.albedo_texture = tex
+	material.emission_texture = tex
+	material.uv1_scale = Vector3(1.6, 1.6, 1.6)
 	return material
 
 ## Soft camera-facing bloom attached to a projectile. The additive halo is what
@@ -418,10 +597,13 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	if _kind == "wisp" and _target != null and is_instance_valid(_target):
+	# Gentle homing for the mage's arcane bolt and spirit wisps: enough to feel
+	# like a guided mini missile without taking away the player's aim.
+	if _turn_rate > 0.0 and _target != null and is_instance_valid(_target):
 		var goal := _target.global_position + Vector3(0.0, 0.85, 0.0)
 		var desired := (goal - global_position).normalized() * _velocity.length()
 		_velocity = _velocity.lerp(desired, clampf(_turn_rate * delta, 0.0, 1.0))
+		_face(_velocity)
 
 	var falling := _kind == "arrow" or _kind == "rain_arrow" or _kind == "dagger"
 	if falling:

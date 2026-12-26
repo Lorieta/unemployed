@@ -55,6 +55,7 @@ static func build(parent: Node3D, spec: Dictionary, mats: Dictionary) -> Diction
 		"scorpion": _build_scorpion(ctx)
 		"harpy": _build_harpy(ctx)
 		"sprite": _build_sprite(ctx)
+		"colossus": _build_colossus(ctx)
 		_: _build_moth(ctx)
 	return {
 		"legs": ctx["legs"], "arms": ctx["arms"], "wings": ctx["wings"],
@@ -2549,3 +2550,160 @@ static func _build_sprite(ctx: Dictionary) -> void:
 	light.omni_range = 5.5
 	body.add_child(light)
 
+
+# ---------------------------------------------------------------------------
+# Sigil Sanctuary colossal guardians: a winged, horned titan-dragon built to
+# tower over every other creature in the world. Palette and style come from the
+# realm's colossal bestiary spec; proportions scale with the spec height.
+# ---------------------------------------------------------------------------
+static func _build_colossus(ctx: Dictionary) -> void:
+	var parent: Node3D = ctx["parent"]
+	var c: Color = ctx["c"]
+	var c2: Color = ctx["c2"]
+	var a: Color = ctx["a"]
+	var d: Color = ctx["d"]
+	var mt: Color = ctx["mt"]
+	var style: String = ctx["style"]
+	var h := float((ctx["spec"] as Dictionary).get("height", 6.8))
+	var w := h * 0.17
+	var div := _pivot(parent, Vector3(0.0, h * 0.5, 0.0), "Body")
+	var s := RpgForms.Sculpt.new()
+	# Massive barrel torso, narrow waist and high shoulder ridge.
+	s.loft([
+		[-h * 0.12, w * 0.62, w * 0.56, 0.0, 0.03],
+		[-h * 0.02, w * 0.88, w * 0.72, 0.0, 0.01],
+		[h * 0.1, w * 1.06, w * 0.82, 0.0, 0.0],
+		[h * 0.24, w * 1.12, w * 0.84, 0.0, -0.01],
+		[h * 0.34, w * 0.84, w * 0.66, 0.0, 0.0],
+		[h * 0.4, w * 0.44, w * 0.4, 0.0, 0.02],
+	], 14, c, true, true, 0.0, c2)
+	# Pale plated chest with a ribcage of glowing cracks.
+	s.loft([
+		[h * 0.02, w * 0.44, w * 0.2, 0.0, -w * 0.68],
+		[h * 0.16, w * 0.56, w * 0.22, 0.0, -w * 0.78],
+		[h * 0.3, w * 0.44, w * 0.18, 0.0, -w * 0.66],
+	], 12, c2.darkened(0.06), true, true)
+	for k in 4:
+		var ry := h * 0.04 + float(k) * h * 0.07
+		for side in [-1.0, 1.0]:
+			s.gem(Vector3(side * w * (0.16 + 0.05 * float(k)), ry, -w * (0.88 - 0.02 * float(k))), w * 0.09, w * 0.035, w * 0.05, a.darkened(0.05 * float(k)), 4, a.lightened(0.3))
+	# Shoulder pauldrons with great forward spikes.
+	for side in [-1.0, 1.0]:
+		s.loft([
+			[h * 0.24, w * 0.34, w * 0.36, side * w * 0.78, 0.0],
+			[h * 0.32, w * 0.44, w * 0.44, side * w * 0.86, -w * 0.02],
+			[h * 0.38, w * 0.3, w * 0.3, side * w * 0.82, -w * 0.02],
+		], 10, c2.darkened(0.14), true, true, 0.0, a.darkened(0.25))
+		s.spike(Vector3(side * w * 1.0, h * 0.34, 0.0), Vector3(side * 0.9, 0.6, -0.1), h * 0.2, w * 0.14, 5, d.lightened(0.14), Vector3.ZERO, a.lightened(0.2))
+		s.spike(Vector3(side * w * 0.98, h * 0.3, 0.02), Vector3(side * 0.8, 0.2, 0.5), h * 0.16, w * 0.1, 5, d.lightened(0.1), Vector3.ZERO, a)
+	# Spine ridge running down the back.
+	for k in 6:
+		var sz := h * 0.07 * (float(k) - 1.5)
+		var sy := h * 0.34 - absf(float(k) - 2.5) * h * 0.035
+		s.spike(Vector3(0.0, sy, w * 0.66 + sz * 0.2), Vector3(0.0, 0.75, 0.66), h * (0.1 + 0.035 * float(k % 3)), w * 0.11, 5, a.darkened(0.3), Vector3(0.0, 0.0, 0.06), a.lightened(0.35))
+	# A realm-flavoured core in the sternum.
+	s.gem(Vector3(0.0, h * 0.17, -w * 0.92), w * 0.22, w * 0.3, w * 0.16, a, 8, a.lightened(0.55), 0.06)
+	# Extra infernal vents for the Cinder Wastes and freezing plates for frost.
+	if style == "inferno" or style == "cinder":
+		for k in 3:
+			s.flame(Vector3(0.0, h * (0.27 + 0.05 * float(k)), w * 0.7), w * 0.36, w * 0.22, a, a.lightened(0.5), 2, Vector3(0.0, 0.0, w * 0.1))
+	elif style == "frost" or style == "tide":
+		for k in 4:
+			s.spike(Vector3((float(k) - 1.5) * w * 0.34, h * 0.36, w * 0.2), Vector3((float(k) - 1.5) * 0.2, 1.0, 0.25), h * 0.14, w * 0.08, 6, a.darkened(0.25), Vector3.ZERO, a.lightened(0.45))
+	_commit(div, s, ctx["m"]["body"])
+
+	# Head: broad horned dragon-titan skull with a heavy underbite.
+	var head := _pivot(div, Vector3(0.0, h * 0.46, -w * 0.1), "Head")
+	var hs := RpgForms.Sculpt.new()
+	hs.loft([
+		[-w * 0.12, w * 0.44, w * 0.4, 0.0, w * 0.16],
+		[0.0, w * 0.56, w * 0.52, 0.0, w * 0.06],
+		[w * 0.16, w * 0.58, w * 0.5, 0.0, 0.0],
+		[w * 0.32, w * 0.44, w * 0.42, 0.0, w * 0.06],
+		[w * 0.4, w * 0.24, w * 0.22, 0.0, w * 0.12],
+	], 14, c, true, true, 0.0, c2)
+	# Jutting snout and lower jaw.
+	hs.loft([
+		[w * 0.14, w * 0.4, w * 0.22, 0.0, -w * 0.4],
+		[w * 0.2, w * 0.36, w * 0.2, 0.0, -w * 0.64],
+		[w * 0.16, w * 0.24, w * 0.14, 0.0, -w * 0.84],
+	], 12, c2.darkened(0.08), true, true)
+	hs.loft([
+		[w * 0.0, w * 0.34, w * 0.16, 0.0, -w * 0.36],
+		[w * 0.06, w * 0.3, w * 0.14, 0.0, -w * 0.62],
+		[w * 0.12, w * 0.18, w * 0.09, 0.0, -w * 0.78],
+	], 10, c.darkened(0.12), true, true)
+	# Rows of fangs.
+	for k in 5:
+		var fz := -w * (0.34 + 0.1 * float(k))
+		for side in [-1.0, 1.0]:
+			hs.spike(Vector3(side * w * (0.2 - 0.025 * float(k)), w * 0.12, fz), Vector3(0.0, -1.0, -0.12), w * (0.24 - 0.025 * float(k % 2)), w * 0.045, 5, Color(0.95, 0.93, 0.86), Vector3.ZERO, a.lightened(0.2))
+			hs.spike(Vector3(side * w * (0.18 - 0.022 * float(k)), w * 0.0, fz), Vector3(0.0, 1.0, -0.1), w * 0.18, w * 0.038, 5, Color(0.92, 0.9, 0.84))
+	# Swept-back crown horns and side mandibles.
+	for side in [-1.0, 1.0]:
+		hs.tube([
+			Vector3(side * w * 0.42, w * 0.34, w * 0.06),
+			Vector3(side * w * 0.8, w * 0.62, w * 0.34),
+			Vector3(side * w * 1.02, w * 0.86, w * 0.72),
+			Vector3(side * w * 0.9, w * 0.92, w * 1.12),
+		], [w * 0.17, w * 0.14, w * 0.1, w * 0.035], 7, d.lightened(0.14), true, true, a.lightened(0.35))
+		hs.spike(Vector3(side * w * 0.56, w * 0.26, w * 0.0), Vector3(side * 0.8, 0.5, -0.35), w * 0.6, w * 0.09, 6, d.lightened(0.18), Vector3(side * 0.1, -0.3, 0.0), a.lightened(0.25))
+		hs.spike(Vector3(side * w * 0.34, w * 0.05, -w * 0.28), Vector3(side * 0.6, -0.35, -0.8), w * 0.42, w * 0.08, 5, d.lightened(0.12), Vector3(0.0, -0.1, 0.0), a)
+		# Cheek fins
+		hs.spike(Vector3(side * w * 0.5, w * 0.16, w * 0.2), Vector3(side * 0.85, 0.2, 0.6), w * 0.5, w * 0.08, 5, c2.darkened(0.12), Vector3.ZERO, a.darkened(0.1))
+	_commit(head, hs, ctx["m"]["body"])
+	_eyes(ctx, head, Vector3(0.0, w * 0.3, -w * 0.38), w * 0.36, w * 0.14, w * 0.085, 0.32, false)
+	# A third burning eye on the brow.
+	var hr := RpgForms.Sculpt.new()
+	hr.gem(Vector3(0.0, w * 0.44, -w * 0.42), w * 0.11, w * 0.16, w * 0.07, Color.WHITE, 6)
+	_glow(ctx, hr, true)
+	_crown(ctx, head, Vector3(0.0, w * 0.42, w * 0.12), w * 0.5, w * 0.78, mt.darkened(0.1), 5, true, false)
+
+	# Arms: long, clawed and ready to sweep.
+	for side in [-1.0, 1.0]:
+		var arm := _arm(ctx, div, Vector3(side * w * 1.04, h * 0.25, 0.0), h * 0.3, w * 0.15, c2.lerp(c, 0.3), c2.darkened(0.06), side, 0.3, w * 0.2)
+		var as_ := RpgForms.Sculpt.new()
+		for k in 3:
+			as_.spike(Vector3((float(k) - 1.0) * w * 0.18, -h * 0.3 - w * 0.16, -w * 0.14), Vector3((float(k) - 1.0) * 0.3, -0.75, -0.6), w * 0.54, w * 0.075, 5, Color(0.93, 0.9, 0.82), Vector3.ZERO, a.lightened(0.25))
+		as_.gem(Vector3(0.0, -h * 0.16, -w * 0.15), w * 0.12, w * 0.18, w * 0.08, a.darkened(0.1), 6, a.lightened(0.3))
+		_commit(arm, as_, ctx["m"]["body"])
+		# Huge torn wings, two ragged layers.
+		_wing(ctx, div, Vector3(side * w * 0.9, h * 0.3, w * 0.32), h * 0.92, h * 0.62, c, c2, side, 0.16, 2, false)
+		# Thick clawed legs.
+		_leg(ctx, div, Vector3(side * w * 0.56, -h * 0.04, 0.02 * w), h * 0.46, w * 0.17, c.darkened(0.06), c2.darkened(0.14), side, 0.0 if side < 0.0 else PI, 0.0, true)
+		# Hip spikes
+		var hip := RpgForms.Sculpt.new()
+		hip.spike(Vector3(side * w * 0.72, -h * 0.06, w * 0.2), Vector3(side * 0.7, -0.1, 0.7), w * 0.5, w * 0.1, 5, c.darkened(0.14), Vector3.ZERO, a.darkened(0.15))
+		_commit(div, hip, ctx["m"]["body"])
+
+	# Tail: a heavy, spiked whip ending in a glowing barbed head.
+	var tail := _pivot(div, Vector3(0.0, -h * 0.08, w * 0.78), "Tail")
+	var ts := RpgForms.Sculpt.new()
+	ts.tube([
+		Vector3.ZERO,
+		Vector3(w * 0.24, -h * 0.06, w * 0.5),
+		Vector3(-w * 0.2, -h * 0.11, w * 1.02),
+		Vector3(w * 0.3, -h * 0.09, w * 1.5),
+		Vector3(w * 0.06, h * 0.06, w * 1.9),
+	], [w * 0.26, w * 0.22, w * 0.17, w * 0.12, w * 0.07], 8, c, true, true, c2)
+	for k in 4:
+		var u := float(k) / 3.0
+		ts.spike(Vector3(w * (0.2 - 0.3 * u), -h * (0.05 + 0.06 * u), w * (0.4 + 0.45 * float(k))), Vector3(0.0, 0.8, 0.4), w * 0.42, w * 0.085, 5, a.darkened(0.25), Vector3.ZERO, a.lightened(0.35))
+	ts.gem(Vector3(w * 0.06, h * 0.08, w * 1.94), w * 0.2, w * 0.34, w * 0.2, a.darkened(0.1), 6, a.lightened(0.45), 0.06)
+	_commit(tail, ts, ctx["m"]["body"])
+	ctx["tail"] = tail
+
+	# Glow: heart, eyes reflection, orbiting shards and a big light.
+	var g := RpgForms.Sculpt.new()
+	g.gem(Vector3(0.0, h * 0.17, -w * 0.98), w * 0.14, w * 0.22, w * 0.1, Color.WHITE, 8)
+	g.gem(Vector3(0.0, h * 0.46, -w * 0.34), w * 0.08, w * 0.12, w * 0.08, Color.WHITE, 6)
+	for k in 5:
+		var ang := TAU * float(k) / 5.0
+		g.gem(Vector3(cos(ang) * w * 1.6, h * 0.36 + 0.2 * sin(float(k) * 2.1), 0.4 * sin(ang) + w * 0.2), w * 0.1, w * 0.18, w * 0.1, Color.WHITE, 5)
+	_glow(ctx, g, true)
+	var light := OmniLight3D.new()
+	light.light_color = a
+	light.light_energy = 2.2
+	light.omni_range = 14.0
+	light.position = Vector3(0.0, h * 0.2, -w * 0.6)
+	div.add_child(light)

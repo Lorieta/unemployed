@@ -53,9 +53,9 @@ func _initialize() -> void:
 	if reader.has_save_file():
 		failures += 1; print("FAIL clear_save left a file")
 
-	# Level curve: level 1 -> 650, level 2 -> 1150, level 5 -> 2650.
+	# Level curve: early levels stay brisk (86 at lv1) and climb smoothly.
 	var hud = load("res://scenes/hud/hud.gd").new()
-	for pair in [[1, 650.0], [2, 1150.0], [5, 2650.0]]:
+	for pair in [[1, 86.0], [2, 129.0], [5, 330.0]]:
 		var need: float = hud.xp_needed_for_level(pair[0])
 		if absf(need - pair[1]) > 0.01:
 			failures += 1; print("FAIL xp curve level ", pair[0], ": ", need)

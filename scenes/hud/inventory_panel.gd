@@ -73,6 +73,16 @@ const ITEM_DEFINITIONS := {
 	"ring": {"icon": ICON_RING, "name": "Band of the Wanderer", "description": "Wear it for a permanent +2 attack power on this journey."},
 	"gold": {"icon": ICON_COIN, "name": "Coin Purse", "description": "A worn purse holding 50 coins. Click to add them to your gold."},
 	"shield": {"icon": ICON_SHIELD, "name": "Travel Shield", "description": "Click to take up the oaken shield in your free hand."},
+	"sigil_hearthmere": {"icon": ICON_GEM, "name": "Sigil of Hearthmere", "description": "Torn from the Briar Colossus's soul. Opens the waygate to the Golden Furrows."},
+	"sigil_furrows": {"icon": ICON_GEM, "name": "Sigil of the Furrows", "description": "The Harvest Colossus's soul, bound in amber light. Opens the waygate to Tideglass."},
+	"sigil_tideglass": {"icon": ICON_GEM, "name": "Sigil of Tideglass", "description": "The Tide Colossus's soul, cold as deep water. Opens the waygate to the Whisperwood."},
+	"sigil_whisperwood": {"icon": ICON_GEM, "name": "Sigil of the Whisperwood", "description": "The Root Colossus's soul, green and listening. Opens the waygate to Greyspire."},
+	"sigil_greyspire": {"icon": ICON_GEM, "name": "Sigil of Greyspire", "description": "The Watch Colossus's soul, pale as a dead standard. Opens the waygate to the Frostspine."},
+	"sigil_frostspine": {"icon": ICON_GEM, "name": "Sigil of the Frostspine", "description": "The Frost Colossus's soul, blazing with blue ice. Opens the waygate to the Cinder Wastes."},
+	"sigil_cinder": {"icon": ICON_GEM, "name": "Sigil of the Cinder Wastes", "description": "The Inferno Colossus's soul, molten and never cooling. Opens the waygate to the Barrows."},
+	"sigil_barrows": {"icon": ICON_GEM, "name": "Sigil of the Barrows", "description": "The Barrow Colossus's soul, grave-blue and restless. Opens the waygate to Skyhold."},
+	"sigil_skyhold": {"icon": ICON_GEM, "name": "Sigil of Skyhold", "description": "The Storm Colossus's soul, crackling in a glassy hush. Opens the waygate to the Crown."},
+	"sigil_crown": {"icon": ICON_GEM, "name": "Sigil of the Crown", "description": "The Crown Colossus's soul. The last Sigil; the Hollow Throne is silent."},
 }
 
 var _equipment := [

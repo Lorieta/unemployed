@@ -82,6 +82,8 @@ var _attack_total := 0.5
 var _attack_flags := {}
 var _special_cooldown := 0.0
 var _pounce_target := Vector3.ZERO
+var _colossus_style := ""
+var _colossus_combo := 0
 var _walk_phase := 0.0
 var _legs: Array[Node3D] = []
 var _arm_pivots: Array[Node3D] = []
@@ -183,8 +185,28 @@ func _build_visual() -> void:
 			_build_hollow_acolyte()
 		"cinder_colossus":
 			_build_cinder_colossus()
+		"inferno_colossus":
+			_build_realm_colossus("inferno")
 		"ashen_sovereign":
 			_build_ashen_sovereign()
+		"briar_colossus":
+			_build_realm_colossus("briar")
+		"harvest_colossus":
+			_build_realm_colossus("harvest")
+		"tide_colossus":
+			_build_realm_colossus("tide")
+		"root_colossus":
+			_build_realm_colossus("root")
+		"watch_colossus":
+			_build_realm_colossus("watch")
+		"frost_colossus":
+			_build_realm_colossus("frost")
+		"barrow_colossus":
+			_build_realm_colossus("barrow")
+		"storm_colossus":
+			_build_realm_colossus("storm")
+		"crown_colossus":
+			_build_realm_colossus("crown")
 		_:
 			_build_mossling()
 
@@ -2017,6 +2039,348 @@ func _build_cinder_colossus() -> void:
 	light.position = Vector3(0.0, 2.0, -0.9)
 	_visual.add_child(light)
 
+
+func _build_realm_colossus(style: String) -> void:
+	# Unique colossal silhouette per realm (not just 4 reused forms).
+	_colossus_style = style
+	_colossus_combo = 0
+	var base := Color(0.35, 0.3, 0.28)
+	var mid := Color(0.45, 0.4, 0.36)
+	var light := Color(0.62, 0.58, 0.52)
+	var glow := Color(0.9, 0.75, 0.4)
+	var glow_hot := Color(1.0, 0.92, 0.7)
+	match style:
+		"inferno":
+			base = Color(0.18, 0.12, 0.12)
+			mid = Color(0.34, 0.2, 0.16)
+			light = Color(0.62, 0.36, 0.24)
+			glow = Color(1.0, 0.52, 0.16)
+			glow_hot = Color(1.0, 0.82, 0.38)
+		"briar":
+			base = Color(0.16, 0.24, 0.13)
+			mid = Color(0.28, 0.42, 0.2)
+			light = Color(0.48, 0.66, 0.32)
+			glow = Color(0.62, 1.0, 0.42)
+			glow_hot = Color(0.86, 1.0, 0.62)
+		"harvest":
+			base = Color(0.34, 0.24, 0.1)
+			mid = Color(0.6, 0.44, 0.18)
+			light = Color(0.9, 0.74, 0.34)
+			glow = Color(1.0, 0.84, 0.28)
+			glow_hot = Color(1.0, 0.96, 0.7)
+		"tide":
+			base = Color(0.08, 0.22, 0.32)
+			mid = Color(0.14, 0.4, 0.56)
+			light = Color(0.42, 0.76, 0.9)
+			glow = Color(0.45, 0.92, 1.0)
+			glow_hot = Color(0.82, 0.98, 1.0)
+		"root":
+			base = Color(0.2, 0.18, 0.12)
+			mid = Color(0.34, 0.3, 0.18)
+			light = Color(0.58, 0.52, 0.3)
+			glow = Color(0.55, 1.0, 0.55)
+			glow_hot = Color(0.82, 1.0, 0.72)
+		"watch":
+			base = Color(0.24, 0.26, 0.3)
+			mid = Color(0.42, 0.46, 0.54)
+			light = Color(0.74, 0.8, 0.9)
+			glow = Color(0.72, 0.88, 1.0)
+			glow_hot = Color(0.92, 0.98, 1.0)
+		"frost":
+			base = Color(0.2, 0.32, 0.44)
+			mid = Color(0.4, 0.62, 0.78)
+			light = Color(0.8, 0.92, 1.0)
+			glow = Color(0.62, 0.94, 1.0)
+			glow_hot = Color(0.92, 0.99, 1.0)
+		"barrow":
+			base = Color(0.18, 0.2, 0.18)
+			mid = Color(0.32, 0.36, 0.3)
+			light = Color(0.62, 0.7, 0.6)
+			glow = Color(0.56, 1.0, 0.78)
+			glow_hot = Color(0.86, 1.0, 0.92)
+		"storm":
+			base = Color(0.18, 0.22, 0.34)
+			mid = Color(0.32, 0.42, 0.64)
+			light = Color(0.7, 0.8, 0.98)
+			glow = Color(0.82, 0.92, 1.0)
+			glow_hot = Color(1.0, 1.0, 0.82)
+		"crown":
+			base = Color(0.14, 0.1, 0.22)
+			mid = Color(0.3, 0.18, 0.42)
+			light = Color(0.68, 0.48, 0.82)
+			glow = Color(0.9, 0.58, 1.0)
+			glow_hot = Color(1.0, 0.8, 1.0)
+
+	_height = 3.8
+	_radius = 1.05
+	var mat := _body_mat(0.28, 0.86, 0.12)
+	var glow_mat := _emit_mat(glow, 1.35)
+	var s := RpgForms.Sculpt.new()
+
+	match style:
+		"briar":
+			# Thorned beetle colossus (bug).
+			_height = 3.1
+			s.loft([[0.45, 0.95, 0.75, 0.0, 0.0],[0.95, 1.35, 1.0, 0.0, 0.0],[1.45, 1.55, 1.15, 0.0, -0.02],[1.95, 1.35, 1.0, 0.0, -0.02],[2.3, 0.9, 0.72, 0.0, 0.04]], 10, base, true, true, 0.0, mid)
+			for i in 4:
+				var by := 0.9 + float(i) * 0.38
+				var w := 0.95 - float(i) * 0.1
+				_plate(s, Vector3(0.0, by, -0.78), PackedVector2Array([Vector2(-w, -0.16), Vector2(w, -0.16), Vector2(w * 0.7, 0.2), Vector2(0.0, 0.28), Vector2(-w * 0.7, 0.2)]), 0.12, light if i % 2 == 0 else mid, 0.05, base)
+			for side in [-1, 1]:
+				s.tube([Vector3(0.22 * side, 1.75, -1.05), Vector3(0.55 * side, 1.65, -1.55), Vector3(0.25 * side, 1.55, -1.95)], [0.16, 0.12, 0.06], 5, light, true, true, glow_hot.darkened(0.2))
+				for i in 3:
+					var z := -0.55 + float(i) * 0.55
+					var y0 := 1.2 - float(i) * 0.15
+					s.tube([Vector3(0.75 * side, y0, z), Vector3(1.35 * side, y0 - 0.45, z + 0.1), Vector3(1.45 * side, 0.05, z - 0.1)], [0.12, 0.08, 0.05], 5, mid, true, true, base)
+			for i in 5:
+				s.spike(Vector3(0.0, 1.1 + float(i) * 0.22, 0.55 - float(i) * 0.05), Vector3(0.0, 0.7, 1.0), 0.38, 0.08, 4, light, Vector3(0.0, 0.08, 0.12), glow)
+			s.tube([Vector3(0.0, 1.35, 1.0), Vector3(0.0, 1.65, 1.6), Vector3(0.0, 1.9, 2.1)], [0.38, 0.24, 0.08], 6, mid, true, true, glow)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.18, 1.95, -1.28), 0.07, 0.06, 0.05, Color.WHITE, 6)
+			gs.gem(Vector3(-0.18, 1.95, -1.28), 0.07, 0.06, 0.05, Color.WHITE, 6)
+			gs.gem(Vector3(0.0, 1.25, -0.95), 0.14, 0.18, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		"harvest":
+			# Scythe-mantis harvest colossus (bug).
+			_height = 3.4
+			s.loft([[0.5, 0.72, 0.58, 0.0, 0.05],[1.1, 0.98, 0.72, 0.0, 0.02],[1.8, 1.0, 0.74, 0.0, -0.02],[2.4, 0.72, 0.56, 0.0, 0.02]], 9, base, true, true, 0.0, mid)
+			s.loft([[2.35, 0.34, 0.3, 0.0, -0.55],[2.75, 0.44, 0.36, 0.0, -0.95],[2.65, 0.28, 0.24, 0.0, -1.3]], 7, mid, true, true, 0.0, light)
+			for side in [-1, 1]:
+				s.tube([Vector3(0.28 * side, 2.2, -0.8), Vector3(0.95 * side, 2.55, -1.2), Vector3(1.35 * side, 2.1, -1.75), Vector3(0.9 * side, 1.75, -1.45)], [0.12, 0.1, 0.08, 0.05], 5, light, true, true, glow_hot)
+				s.tube([Vector3(0.35 * side, 1.75, -0.55), Vector3(0.75 * side, 1.35, -0.95), Vector3(0.45 * side, 1.1, -1.35)], [0.1, 0.08, 0.05], 5, mid, true, true, light)
+				for i in 3:
+					var z := -0.35 + float(i) * 0.5
+					s.tube([Vector3(0.55 * side, 1.15 - float(i) * 0.1, z), Vector3(1.15 * side, 0.55, z + 0.08), Vector3(1.25 * side, 0.05, z - 0.08)], [0.1, 0.07, 0.04], 5, mid, true, true, base)
+			for i in 3:
+				for side in [-1, 1]:
+					s.spike(Vector3(0.35 * side, 2.1 - float(i) * 0.35, 0.35 + float(i) * 0.2), Vector3(0.9 * side, 0.8, 0.6), 0.55, 0.1, 4, light, Vector3(0.1 * side, 0.1, 0.1), glow)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.12, 2.7, -1.18), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(-0.12, 2.7, -1.18), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			_commit(_visual, gs, glow_mat, false)
+
+		"tide":
+			# Tide leviathan serpent.
+			_height = 3.2
+			s.tube([Vector3(0.0, 0.35, 1.8), Vector3(0.45, 0.55, 1.0), Vector3(-0.35, 0.9, 0.2), Vector3(0.35, 1.35, -0.55), Vector3(-0.15, 1.95, -1.15), Vector3(0.0, 2.55, -1.7)], [0.55, 0.52, 0.48, 0.42, 0.32, 0.2], 9, base, true, true, mid)
+			for i in 8:
+				var t := float(i) / 7.0
+				var by := 0.45 + t * 2.0
+				var bz := 1.5 - t * 3.1
+				_plate(s, Vector3(0.0, by, bz - 0.42), PackedVector2Array([Vector2(-0.28, -0.1), Vector2(0.28, -0.1), Vector2(0.18, 0.12), Vector2(0.0, 0.16), Vector2(-0.18, 0.12)]), 0.08, light, 0.03, mid)
+			for i in 7:
+				var t := float(i) / 6.0
+				var y := 0.8 + t * 1.8
+				var z := 1.0 - t * 2.7
+				s.spike(Vector3(0.0, y, z + 0.25), Vector3(0.0, 0.9, 0.6), 0.52 - t * 0.03, 0.1, 4, light, Vector3(0.0, 0.12, 0.1), glow_hot.darkened(0.1))
+				for side in [-1, 1]:
+					s.spike(Vector3(0.28 * side, y - 0.1, z), Vector3(1.0 * side, 0.1, 0.1), 0.45 - t * 0.03, 0.08, 4, mid, Vector3(0.12 * side, 0.0, 0.0), light)
+			s.loft([[2.45, 0.42, 0.36, 0.0, -1.6],[2.65, 0.58, 0.48, 0.0, -2.0],[2.62, 0.44, 0.38, 0.0, -2.45],[2.55, 0.2, 0.2, 0.0, -2.85]], 8, base, true, true, 0.0, mid)
+			for side in [-1, 1]:
+				s.spike(Vector3(0.16 * side, 2.45, -2.45), Vector3(0.0, -1.0, -0.3), 0.26, 0.05, 4, Color(0.95, 0.96, 0.98), Vector3(0.0, -0.1, -0.05), glow_hot)
+			s.spike(Vector3(0.0, 0.35, 1.8), Vector3(0.0, -0.1, 1.0), 0.8, 0.18, 5, light, Vector3(0.0, 0.0, 0.2), glow)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.14, 2.7, -2.35), 0.06, 0.05, 0.05, Color.WHITE, 5)
+			gs.gem(Vector3(-0.14, 2.7, -2.35), 0.06, 0.05, 0.05, Color.WHITE, 5)
+			_commit(_visual, gs, glow_mat, false)
+
+		"root":
+			# Ancient root wyrm dragon.
+			_height = 3.9
+			s.loft([[0.9, 0.9, 0.72, 0.0, 0.1],[1.5, 1.15, 0.9, 0.0, 0.06],[2.1, 1.25, 0.95, 0.0, 0.0],[2.6, 1.0, 0.8, 0.0, -0.04],[3.0, 0.7, 0.56, 0.0, 0.02]], 10, base, true, true, 0.0, mid)
+			for i in 6:
+				s.spike(Vector3(0.0, 1.0 + float(i) * 0.3, 0.62 - float(i) * 0.02), Vector3(0.0, 0.6, 1.0), 0.5, 0.12, 5, light, Vector3(0.0, 0.08, 0.12), glow_hot.darkened(0.2))
+			for side in [-1, 1]:
+				s.tube([Vector3(0.3 * side, 2.7, -0.7), Vector3(0.8 * side, 3.3, -0.9), Vector3(1.15 * side, 3.7, -0.6), Vector3(0.95 * side, 3.95, -0.2)], [0.12, 0.09, 0.06, 0.04], 5, mid, true, true, light)
+				s.tube([Vector3(0.25 * side, 2.75, -0.75), Vector3(0.55 * side, 3.15, -1.15), Vector3(0.35 * side, 3.5, -1.35)], [0.08, 0.06, 0.035], 4, light, true, true, glow)
+				s.tube([Vector3(0.6 * side, 1.2, 0.1), Vector3(0.78 * side, 0.55, 0.2), Vector3(0.72 * side, 0.05, -0.05)], [0.3, 0.2, 0.14], 6, mid, true, true, base)
+				s.tube([Vector3(0.62 * side, 1.15, 0.75), Vector3(0.82 * side, 0.55, 0.95), Vector3(0.76 * side, 0.05, 0.72)], [0.26, 0.18, 0.12], 6, mid, true, true, base)
+			s.tube([Vector3(0.0, 1.2, 0.75), Vector3(0.35, 0.9, 1.4), Vector3(-0.25, 1.1, 2.1), Vector3(0.1, 1.55, 2.8)], [0.42, 0.3, 0.2, 0.1], 7, mid, true, true, light)
+			s.tube([Vector3(0.0, 2.45, -0.25), Vector3(0.0, 2.9, -0.85), Vector3(0.0, 3.05, -1.5)], [0.42, 0.3, 0.2], 7, mid, true, true, light)
+			s.loft([[2.95, 0.34, 0.3, 0.0, -1.35],[3.05, 0.42, 0.36, 0.0, -1.75],[3.0, 0.28, 0.24, 0.0, -2.15]], 7, base, true, true, 0.0, mid)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.12, 3.05, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(-0.12, 3.05, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 2.0, -0.78), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		"watch":
+			# Stone watch-drake (armored dragon).
+			_height = 3.8
+			s.loft([[1.0, 0.95, 0.8, 0.0, 0.08],[1.55, 1.25, 1.0, 0.0, 0.04],[2.1, 1.35, 1.05, 0.0, 0.0],[2.55, 1.1, 0.85, 0.0, -0.04],[2.9, 0.75, 0.6, 0.0, 0.0]], 10, base, true, true, 0.0, mid)
+			for i in 5:
+				var by := 1.2 + float(i) * 0.32
+				_plate(s, Vector3(0.0, by, -0.9), PackedVector2Array([Vector2(-0.62, -0.16), Vector2(0.62, -0.16), Vector2(0.72, 0.1), Vector2(0.0, 0.24), Vector2(-0.72, 0.1)]), 0.14, light if i % 2 == 0 else mid, 0.05, base)
+			for side in [-1, 1]:
+				var wing := Node3D.new()
+				wing.position = Vector3(0.85 * side, 2.45, 0.1)
+				_visual.add_child(wing)
+				var ws := RpgForms.Sculpt.new()
+				ws.tube([Vector3(0.0, 0.0, 0.0), Vector3(0.8 * side, 0.35, 0.2), Vector3(1.5 * side, 0.45, 0.55)], [0.16, 0.11, 0.06], 5, mid, true, true, light)
+				ws.tube([Vector3(0.6 * side, 0.2, 0.2), Vector3(0.95 * side, -0.35, 0.8), Vector3(1.2 * side, -0.7, 1.1)], [0.07, 0.05, 0.03], 4, light)
+				_commit(wing, ws, mat)
+				s.tube([Vector3(0.7 * side, 1.25, 0.1), Vector3(0.85 * side, 0.55, 0.2), Vector3(0.8 * side, 0.05, -0.05)], [0.32, 0.22, 0.15], 6, mid, true, true, base)
+				s.tube([Vector3(0.72 * side, 1.2, 0.8), Vector3(0.9 * side, 0.55, 0.95), Vector3(0.84 * side, 0.05, 0.72)], [0.28, 0.2, 0.14], 6, mid, true, true, base)
+			s.tube([Vector3(0.0, 2.55, -0.2), Vector3(0.0, 2.95, -0.8), Vector3(0.0, 3.0, -1.45)], [0.44, 0.32, 0.22], 7, mid, true, true, light)
+			s.loft([[2.9, 0.38, 0.34, 0.0, -1.35],[3.0, 0.48, 0.4, 0.0, -1.8],[2.95, 0.28, 0.24, 0.0, -2.2]], 7, base, true, true, 0.0, mid)
+			s.spike(Vector3(0.0, 3.18, -1.45), Vector3(0.0, 0.5, -0.2), 0.42, 0.1, 4, light, Vector3(0.0, 0.08, -0.05), glow_hot)
+			s.tube([Vector3(0.0, 1.35, 0.75), Vector3(0.2, 1.2, 1.35), Vector3(-0.1, 1.45, 2.0), Vector3(0.0, 1.85, 2.55)], [0.4, 0.28, 0.18, 0.08], 7, mid, true, true, light)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.14, 2.98, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(-0.14, 2.98, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			_commit(_visual, gs, glow_mat, false)
+
+		"frost":
+			# Frost crystal hydra (2 heads).
+			_height = 3.7
+			s.loft([[0.85, 1.0, 0.82, 0.0, 0.15],[1.4, 1.25, 1.0, 0.0, 0.05],[2.0, 1.2, 0.95, 0.0, -0.02],[2.45, 0.9, 0.72, 0.0, 0.0]], 10, base, true, true, 0.0, mid)
+			for i in 6:
+				s.spike(Vector3(0.0, 1.0 + float(i) * 0.28, 0.55), Vector3(0.0, 0.9, 0.8), 0.42, 0.1, 5, light, Vector3(0.0, 0.12, 0.12), glow_hot.darkened(0.1))
+			for side in [-1, 1]:
+				s.tube([Vector3(0.7 * side, 1.15, 0.2), Vector3(0.95 * side, 0.55, 0.3), Vector3(0.85 * side, 0.05, 0.0)], [0.3, 0.2, 0.14], 6, mid, true, true, base)
+				var xo := 0.45 * float(side)
+				s.tube([Vector3(xo * 0.4, 2.35, -0.3), Vector3(xo * 0.9, 2.9, -0.85), Vector3(xo * 1.0, 3.2, -1.35)], [0.26, 0.18, 0.13], 6, mid, true, true, light)
+				s.loft([[3.12, 0.2, 0.18, xo, -1.25],[3.28, 0.28, 0.24, xo * 1.05, -1.6],[3.18, 0.16, 0.15, xo * 1.1, -1.95]], 6, base, true, true, 0.0, mid)
+				s.spike(Vector3(xo * 1.05, 3.35, -1.45), Vector3(xo * 0.2, 0.8, -0.2), 0.28, 0.06, 4, light, Vector3(0.0, 0.1, 0.0), glow_hot)
+			s.tube([Vector3(0.0, 1.3, 0.8), Vector3(-0.25, 1.1, 1.5), Vector3(0.1, 1.4, 2.2)], [0.4, 0.26, 0.12], 7, mid, true, true, light)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			for side in [-1, 1]:
+				var xo := 0.45 * float(side)
+				gs.gem(Vector3(xo * 1.05 + 0.05, 3.25, -1.75), 0.04, 0.04, 0.03, Color.WHITE, 5)
+				gs.gem(Vector3(xo * 1.05 - 0.05, 3.25, -1.75), 0.04, 0.04, 0.03, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 1.85, -0.88), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		"barrow":
+			# Grave hydra (3 heads, undead).
+			_height = 3.9
+			s.loft([[0.8, 1.0, 0.85, 0.0, 0.2],[1.3, 1.35, 1.05, 0.0, 0.1],[1.9, 1.45, 1.1, 0.0, 0.0],[2.35, 1.15, 0.9, 0.0, -0.05],[2.7, 0.8, 0.65, 0.0, 0.0]], 10, base, true, true, 0.0, mid)
+			for i in 4:
+				var by := 1.1 + float(i) * 0.35
+				_plate(s, Vector3(0.0, by, -0.9 + float(i) * 0.04), PackedVector2Array([Vector2(-0.5, -0.14), Vector2(0.5, -0.14), Vector2(0.35, 0.14), Vector2(0.0, 0.2), Vector2(-0.35, 0.14)]), 0.1, light, 0.04, mid)
+			for side in [-1, 1]:
+				s.tube([Vector3(0.72 * side, 1.2, 0.15), Vector3(0.95 * side, 0.55, 0.25), Vector3(0.86 * side, 0.05, -0.05)], [0.32, 0.22, 0.15], 6, mid, true, true, base)
+				s.tube([Vector3(0.72 * side, 1.15, 0.85), Vector3(0.95 * side, 0.55, 1.0), Vector3(0.86 * side, 0.05, 0.72)], [0.28, 0.2, 0.14], 6, mid, true, true, base)
+			s.tube([Vector3(0.0, 1.35, 0.9), Vector3(0.25, 1.15, 1.55), Vector3(-0.2, 1.35, 2.2), Vector3(0.0, 1.7, 2.8)], [0.42, 0.3, 0.18, 0.08], 7, mid, true, true, light)
+			var head_offsets := [-0.55, 0.0, 0.55]
+			var head_heights := [3.15, 3.55, 3.1]
+			for i in head_offsets.size():
+				var xo: float = head_offsets[i]
+				var hy: float = head_heights[i]
+				s.tube([Vector3(xo * 0.35, 2.45, -0.35), Vector3(xo * 0.7, 2.95, -0.85), Vector3(xo * 0.85, hy, -1.35)], [0.28, 0.2, 0.14], 6, mid, true, true, light)
+				s.loft([[hy - 0.08, 0.2, 0.18, xo * 0.85, -1.25],[hy + 0.05, 0.28, 0.24, xo * 0.9, -1.6],[hy - 0.02, 0.18, 0.16, xo * 0.95, -1.95]], 6, base, true, true, 0.0, mid)
+				s.spike(Vector3(xo * 0.95, hy - 0.02, -1.9), Vector3(xo * 0.1, -0.2, -1.0), 0.22, 0.05, 4, light, Vector3(0.0, -0.05, -0.08), glow_hot)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			for i in head_offsets.size():
+				var xo: float = head_offsets[i]
+				var hy: float = head_heights[i]
+				gs.gem(Vector3(xo * 0.9 + 0.06, hy + 0.02, -1.75), 0.04, 0.04, 0.035, Color.WHITE, 5)
+				gs.gem(Vector3(xo * 0.9 - 0.06, hy + 0.02, -1.75), 0.04, 0.04, 0.035, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 1.9, -0.95), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		"storm":
+			# Storm drake-hydra (2 heads + lightning wings).
+			_height = 4.0
+			s.loft([[0.95, 0.9, 0.75, 0.0, 0.1],[1.5, 1.15, 0.92, 0.0, 0.05],[2.05, 1.25, 1.0, 0.0, 0.0],[2.55, 1.0, 0.8, 0.0, -0.04],[2.95, 0.72, 0.58, 0.0, 0.02]], 10, base, true, true, 0.0, mid)
+			for side in [-1, 1]:
+				var wing := Node3D.new()
+				wing.position = Vector3(0.75 * side, 2.45, 0.15)
+				_visual.add_child(wing)
+				var ws := RpgForms.Sculpt.new()
+				ws.tube([Vector3(0.0, 0.0, 0.0), Vector3(1.0 * side, 0.7, 0.2), Vector3(1.9 * side, 1.0, 0.45), Vector3(2.4 * side, 0.35, 0.85)], [0.16, 0.12, 0.09, 0.05], 5, mid, true, true, light)
+				ws.tube([Vector3(1.1 * side, 0.6, 0.35), Vector3(1.6 * side, -0.1, 1.0), Vector3(2.0 * side, -0.45, 1.45)], [0.07, 0.05, 0.03], 4, light)
+				_commit(wing, ws, mat)
+				s.tube([Vector3(0.65 * side, 1.2, 0.15), Vector3(0.85 * side, 0.55, 0.25), Vector3(0.78 * side, 0.05, -0.02)], [0.3, 0.2, 0.14], 6, mid, true, true, base)
+				var xo := 0.4 * float(side)
+				s.tube([Vector3(xo * 0.4, 2.45, -0.3), Vector3(xo * 0.9, 2.95, -0.9), Vector3(xo * 1.0, 3.35, -1.45)], [0.26, 0.18, 0.13], 6, mid, true, true, light)
+				s.loft([[3.25, 0.2, 0.18, xo, -1.35],[3.4, 0.28, 0.24, xo * 1.05, -1.7],[3.3, 0.16, 0.15, xo * 1.1, -2.05]], 6, base, true, true, 0.0, mid)
+				s.spike(Vector3(xo * 1.05, 3.5, -1.5), Vector3(xo * 0.25, 0.9, -0.2), 0.35, 0.06, 4, glow_hot, Vector3(0.0, 0.12, 0.0), light)
+			s.tube([Vector3(0.0, 1.3, 0.75), Vector3(0.15, 1.15, 1.4), Vector3(-0.1, 1.45, 2.1), Vector3(0.0, 1.9, 2.7)], [0.4, 0.28, 0.18, 0.08], 7, mid, true, true, light)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			for side in [-1, 1]:
+				var xo := 0.4 * float(side)
+				gs.gem(Vector3(xo * 1.05 + 0.05, 3.36, -1.85), 0.04, 0.04, 0.03, Color.WHITE, 5)
+				gs.gem(Vector3(xo * 1.05 - 0.05, 3.36, -1.85), 0.04, 0.04, 0.03, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 2.0, -0.8), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		"crown":
+			# Crowned abyss hydra (4 heads).
+			_height = 4.1
+			s.loft([[0.85, 1.05, 0.9, 0.0, 0.18],[1.35, 1.4, 1.1, 0.0, 0.08],[1.95, 1.5, 1.15, 0.0, 0.0],[2.4, 1.2, 0.92, 0.0, -0.05],[2.8, 0.82, 0.68, 0.0, 0.0]], 10, base, true, true, 0.0, mid)
+			for i in 4:
+				var by := 1.15 + float(i) * 0.34
+				_plate(s, Vector3(0.0, by, -0.92), PackedVector2Array([Vector2(-0.52, -0.14), Vector2(0.52, -0.14), Vector2(0.36, 0.14), Vector2(0.0, 0.22), Vector2(-0.36, 0.14)]), 0.1, light, 0.04, mid)
+			for side in [-1, 1]:
+				s.tube([Vector3(0.75 * side, 1.2, 0.2), Vector3(1.0 * side, 0.55, 0.3), Vector3(0.9 * side, 0.05, 0.0)], [0.32, 0.22, 0.15], 6, mid, true, true, base)
+			s.tube([Vector3(0.0, 1.35, 0.9), Vector3(0.25, 1.15, 1.6), Vector3(-0.2, 1.4, 2.3), Vector3(0.0, 1.8, 2.95)], [0.44, 0.32, 0.2, 0.09], 7, mid, true, true, light)
+			var head_offsets4 := [-0.75, -0.25, 0.25, 0.75]
+			var head_heights4 := [3.0, 3.55, 3.6, 3.05]
+			for i in head_offsets4.size():
+				var xo: float = head_offsets4[i]
+				var hy: float = head_heights4[i]
+				s.tube([Vector3(xo * 0.25, 2.5, -0.35), Vector3(xo * 0.65, 3.0, -0.9), Vector3(xo * 0.85, hy, -1.35)], [0.24, 0.17, 0.12], 6, mid, true, true, light)
+				s.loft([[hy - 0.08, 0.18, 0.16, xo * 0.85, -1.25],[hy + 0.05, 0.26, 0.22, xo * 0.9, -1.58],[hy - 0.02, 0.16, 0.14, xo * 0.95, -1.9]], 6, base, true, true, 0.0, mid)
+				s.spike(Vector3(xo * 0.9, hy + 0.08, -1.4), Vector3(0.0, 0.5, -0.1), 0.2, 0.05, 4, glow_hot, Vector3(0.0, 0.08, 0.0), light)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			for i in head_offsets4.size():
+				var xo: float = head_offsets4[i]
+				var hy: float = head_heights4[i]
+				gs.gem(Vector3(xo * 0.9 + 0.05, hy + 0.0, -1.72), 0.035, 0.035, 0.03, Color.WHITE, 5)
+				gs.gem(Vector3(xo * 0.9 - 0.05, hy + 0.0, -1.72), 0.035, 0.035, 0.03, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 1.95, -0.95), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+		_:
+			# Inferno/default dragon colossus.
+			_height = 3.9
+			s.loft([[0.9, 0.8, 0.68, 0.0, 0.1],[1.4, 1.05, 0.85, 0.0, 0.06],[2.0, 1.2, 0.95, 0.0, 0.0],[2.5, 1.05, 0.82, 0.0, -0.04],[2.9, 0.72, 0.58, 0.0, 0.02]], 10, base, true, true, 0.0, mid)
+			for i in 5:
+				var by := 1.1 + float(i) * 0.34
+				_plate(s, Vector3(0.0, by, -0.78 + float(i) * 0.03), PackedVector2Array([Vector2(-0.46, -0.12), Vector2(0.46, -0.12), Vector2(0.34, 0.12), Vector2(0.0, 0.18), Vector2(-0.34, 0.12)]), 0.1, light, 0.04, mid)
+			for i in 7:
+				var sy := 1.0 + float(i) * 0.28
+				s.spike(Vector3(0.0, sy, 0.62 - float(i) * 0.02), Vector3(0.0, 0.5, 1.0), 0.42 + float(i % 2) * 0.08, 0.12, 5, light, Vector3(0.0, 0.1, 0.12), glow_hot.darkened(0.2))
+			s.tube([Vector3(0.0, 1.25, 0.7), Vector3(0.18, 1.15, 1.3), Vector3(-0.12, 1.35, 1.95), Vector3(0.08, 1.7, 2.55), Vector3(0.0, 2.05, 3.0)], [0.42, 0.32, 0.22, 0.14, 0.06], 7, mid, true, true, light)
+			for side in [-1, 1]:
+				var wing := Node3D.new()
+				wing.position = Vector3(0.7 * side, 2.35, 0.15)
+				_visual.add_child(wing)
+				var ws := RpgForms.Sculpt.new()
+				ws.tube([Vector3(0.0, 0.0, 0.0), Vector3(0.9 * side, 0.55, 0.2), Vector3(1.7 * side, 0.85, 0.45), Vector3(2.2 * side, 0.35, 0.8)], [0.16, 0.12, 0.09, 0.05], 5, mid, true, true, light)
+				_commit(wing, ws, mat)
+				s.tube([Vector3(0.55 * side, 1.2, 0.1), Vector3(0.72 * side, 0.55, 0.2), Vector3(0.68 * side, 0.05, -0.05)], [0.28, 0.2, 0.14], 6, mid, true, true, base)
+				s.tube([Vector3(0.62 * side, 1.15, 0.75), Vector3(0.78 * side, 0.55, 0.95), Vector3(0.74 * side, 0.05, 0.72)], [0.24, 0.17, 0.12], 6, mid, true, true, base)
+			s.tube([Vector3(0.0, 2.45, -0.25), Vector3(0.0, 2.9, -0.8), Vector3(0.0, 3.05, -1.45)], [0.42, 0.3, 0.2], 7, mid, true, true, light)
+			s.loft([[2.95, 0.34, 0.3, 0.0, -1.35],[3.05, 0.42, 0.36, 0.0, -1.75],[3.0, 0.28, 0.24, 0.0, -2.15]], 7, base, true, true, 0.0, mid)
+			s.spike(Vector3(0.18, 3.08, -1.7), Vector3(0.5, 0.2, -1.2), 0.35, 0.07, 4, light, Vector3(0.05, 0.0, -0.1), glow_hot)
+			s.spike(Vector3(-0.18, 3.08, -1.7), Vector3(-0.5, 0.2, -1.2), 0.35, 0.07, 4, light, Vector3(-0.05, 0.0, -0.1), glow_hot)
+			_commit(_visual, s, mat)
+			var gs := RpgForms.Sculpt.new()
+			gs.gem(Vector3(0.12, 3.05, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(-0.12, 3.05, -1.95), 0.05, 0.05, 0.04, Color.WHITE, 5)
+			gs.gem(Vector3(0.0, 2.05, -0.72), 0.16, 0.2, 0.08, Color.WHITE, 6)
+			_commit(_visual, gs, glow_mat, false)
+
+	# Common aura light.
+	var plight := OmniLight3D.new()
+	plight.light_color = glow
+	plight.light_energy = 1.4
+	plight.omni_range = 6.0
+	plight.position = Vector3(0.0, 2.2, -0.6)
+	_visual.add_child(plight)
+
 func _build_ashen_sovereign() -> void:
 	_height = 3.9
 	_radius = 1.0
@@ -2520,6 +2884,9 @@ func _choose_attack() -> String:
 	if _wisp:
 		return "bolt"
 	if boss:
+		# Unique colossus patterns per realm/style.
+		if not _colossus_style.is_empty():
+			return _choose_colossus_attack(distance)
 		if _special_cooldown <= 0.0:
 			if variant == "barrow_king" or variant == "ember_tyrant" or variant == "ashen_sovereign":
 				return "nova" if distance <= 5.5 else "volley"
@@ -2532,6 +2899,91 @@ func _choose_attack() -> String:
 	if _is_wolf() and _special_cooldown <= 0.0 and distance > attack_range * 1.05:
 		return "pounce"
 	return "claw"
+
+func _choose_colossus_attack(distance: float) -> String:
+	# Each realm colossus gets a distinct skill cycle/pattern.
+	_colossus_combo += 1
+	var c := _colossus_combo
+	match _colossus_style:
+		"briar":
+			# Thorned beetle: burrow slam, thorn volley, savage sweep.
+			if _special_cooldown <= 0.0:
+				if distance > 5.0:
+					return "volley" # Thorn Spit Barrage
+				return "slam" if c % 2 == 0 else "nova" # Burrow Quake / Thorn Ring
+			return "sweep" if c % 2 == 0 else "claw"
+		"harvest":
+			# Scythe mantis: blistering dashes and blade flurries.
+			if _special_cooldown <= 0.0 and distance > 4.0:
+				return "pounce" # Reaping Dash
+			if _special_cooldown <= 0.0:
+				return "volley" if c % 2 == 0 else "sweep" # Blade Fan / Scythe Arc
+			return "sweep" if c % 3 == 0 else "claw"
+		"tide":
+			# Leviathan serpent: water jets, crashing body, tail sweep.
+			if _special_cooldown <= 0.0:
+				if distance > 6.0:
+					return "bolt" # Tidal Jet
+				return "slam" if c % 2 == 0 else "volley" # Tidal Crash / Brine Barrage
+			return "sweep"
+		"root":
+			# Root wyrm dragon: quake, root eruption, spore barrage.
+			if _special_cooldown <= 0.0:
+				if distance > 6.5:
+					return "volley" # Spore Barrage
+				return "nova" if c % 2 == 0 else "slam" # Root Eruption / Vine Quake
+			return "sweep" if c % 2 == 0 else "claw"
+		"watch":
+			# Stone watch-drake: crushing slam, shard barrage, wing sweep.
+			if _special_cooldown <= 0.0:
+				return "slam" if distance <= 4.8 else "volley" # Stone Crush / Shard Barrage
+			return "sweep" if c % 2 == 0 else "claw"
+		"frost":
+			# Frost crystal hydra: ice ring, shard volley, frost breath bolt.
+			if _special_cooldown <= 0.0:
+				if distance > 6.0:
+					return "bolt" # Frost Breath
+				return "nova" if c % 2 == 0 else "volley" # Crystal Ring / Ice Shards
+			return "sweep"
+		"barrow":
+			# Grave hydra: grave eruption, soul volley, gnash sweep.
+			if _special_cooldown <= 0.0:
+				return "nova" if distance <= 5.5 else "volley" # Grave Eruption / Soul Barrage
+			return "sweep" if c % 2 == 0 else "claw"
+		"storm":
+			# Storm drake-hydra: lightning bolt, thunder slam, storm barrage.
+			if _special_cooldown <= 0.0:
+				if distance > 7.0:
+					return "bolt" # Lightning Lance
+				return "slam" if c % 2 == 0 else "volley" # Thunder Stomp / Storm Barrage
+			return "sweep"
+		"crown":
+			# Crowned abyss hydra: most varied royal pattern.
+			if _special_cooldown <= 0.0:
+				var pick := c % 3
+				if pick == 0:
+					return "nova" # Abyss Crown Ring
+				elif pick == 1:
+					return "volley" # Void Barrage
+				return "slam" # Royal Crush
+			return "sweep" if c % 2 == 0 else "claw"
+		"inferno":
+			# Magma dragon: magma slam, fire barrage, eruption ring, flame bolt.
+			if _special_cooldown <= 0.0:
+				if distance > 7.0:
+					return "bolt" # Fire Breath Bolt
+				var pick := c % 3
+				if pick == 0:
+					return "slam" # Magma Slam
+				elif pick == 1:
+					return "volley" # Fire Barrage
+				return "nova" # Magma Eruption Ring
+			return "sweep" if c % 2 == 0 else "claw"
+		_:
+			if _special_cooldown <= 0.0:
+				return "slam" if distance <= 4.2 else "volley"
+			return "sweep"
+
 
 func _is_wolf() -> bool:
 	return variant == "briar_wolf" or variant == "ember_hound" or variant == "obsidian_stalker"
@@ -2565,7 +3017,16 @@ func _update_swing(delta: float) -> void:
 		"slam":
 			if p >= 0.2 and _a_once("telegraph"):
 				# A faint ring marks the impact zone while the arms rise.
-				_shock_ring(_slam_spot(), 3.6, Color(1.0, 0.4, 0.18, 0.3))
+				var tcol := Color(1.0, 0.4, 0.18, 0.3)
+				match _colossus_style:
+					"briar": tcol = Color(0.55, 0.9, 0.35, 0.28)
+					"tide": tcol = Color(0.35, 0.75, 1.0, 0.28)
+					"root": tcol = Color(0.6, 0.85, 0.35, 0.28)
+					"watch": tcol = Color(0.95, 0.82, 0.45, 0.28)
+					"storm": tcol = Color(0.75, 0.9, 1.0, 0.28)
+					"crown": tcol = Color(0.95, 0.65, 1.0, 0.28)
+					"inferno": tcol = Color(1.0, 0.45, 0.15, 0.3)
+				_shock_ring(_slam_spot(), 3.6, tcol)
 			if p >= 0.58 and _a_once("hit"):
 				_slam_impact()
 		"volley":
@@ -2579,9 +3040,17 @@ func _update_swing(delta: float) -> void:
 				_pounce_impact()
 		"nova":
 			if p >= 0.15 and _a_once("telegraph"):
-				# Faint rings mark each pillar spot while the King rises.
-				for i in 6:
-					_shock_ring(_nova_spot(i), 1.3, _theme("ring", Color(0.5, 0.85, 1.0, 0.9)) * Color(1.0, 1.0, 1.0, 0.35))
+				# Faint rings mark each pillar spot while the boss rises.
+				var tcol := _theme("ring", Color(0.5, 0.85, 1.0, 0.9))
+				match _colossus_style:
+					"briar": tcol = Color(0.6, 0.95, 0.35, 0.9)
+					"root": tcol = Color(0.55, 0.85, 0.3, 0.9)
+					"frost": tcol = Color(0.7, 0.92, 1.0, 0.9)
+					"barrow": tcol = Color(0.45, 1.0, 0.72, 0.9)
+					"crown": tcol = Color(0.9, 0.55, 1.0, 0.9)
+					"inferno": tcol = Color(1.0, 0.5, 0.16, 0.9)
+				for i in _nova_count():
+					_shock_ring(_nova_spot(i), 1.3, tcol * Color(1.0, 1.0, 1.0, 0.35))
 			if p >= 0.55 and _a_once("erupt"):
 				_nova_erupt()
 	if _swing <= 0.0 and not _dead:
@@ -2635,26 +3104,99 @@ func _slam_spot() -> Vector3:
 
 func _slam_impact() -> void:
 	var spot := _slam_spot()
-	_shock_ring(spot, 3.6, _theme("ring", Color(1.0, 0.45, 0.2, 0.9)))
-	_spawn_dust_burst(3.0)
-	if _player_in_reach(3.2):
-		_strike_player(damage * 1.25)
+	var ring_color := _theme("ring", Color(1.0, 0.45, 0.2, 0.9))
+	var radius := 3.6
+	var hit_radius := 3.2
+	var dmg_mult := 1.25
+	match _colossus_style:
+		"briar":
+			radius = 4.2; hit_radius = 3.8; dmg_mult = 1.35
+			ring_color = Color(0.55, 0.9, 0.35, 0.9) # Burrow Quake
+		"tide":
+			radius = 4.8; hit_radius = 4.0; dmg_mult = 1.2
+			ring_color = Color(0.35, 0.75, 1.0, 0.9) # Tidal Crash
+		"root":
+			radius = 4.0; hit_radius = 3.6; dmg_mult = 1.3
+			ring_color = Color(0.6, 0.85, 0.35, 0.9) # Vine Quake
+		"watch":
+			radius = 3.4; hit_radius = 3.0; dmg_mult = 1.45
+			ring_color = Color(0.95, 0.82, 0.45, 0.9) # Stone Crush
+		"storm":
+			radius = 4.4; hit_radius = 3.8; dmg_mult = 1.3
+			ring_color = Color(0.75, 0.9, 1.0, 0.95) # Thunder Stomp
+		"crown":
+			radius = 4.6; hit_radius = 4.0; dmg_mult = 1.4
+			ring_color = Color(0.95, 0.65, 1.0, 0.95) # Royal Crush
+		"inferno":
+			radius = 4.2; hit_radius = 3.6; dmg_mult = 1.35
+			ring_color = Color(1.0, 0.45, 0.15, 0.95) # Magma Slam
+	_shock_ring(spot, radius, ring_color)
+	_spawn_dust_burst(radius * 0.8)
+	if _colossus_style == "storm" or _colossus_style == "crown":
+		_shock_ring(spot, radius * 0.55, ring_color.lightened(0.2))
+	if _colossus_style == "tide":
+		# water splash rings
+		_shock_ring(spot, radius * 0.35, Color(0.8, 0.95, 1.0, 0.7))
+	if _colossus_style == "briar" or _colossus_style == "root":
+		# thorn/root spikes as dust bursts around ring
+		_spawn_dust_puff(spot + Vector3(1.2, 0.1, 0.0), ring_color)
+		_spawn_dust_puff(spot + Vector3(-1.2, 0.1, 0.0), ring_color)
+		_spawn_dust_puff(spot + Vector3(0.0, 0.1, 1.2), ring_color)
+		_spawn_dust_puff(spot + Vector3(0.0, 0.1, -1.2), ring_color)
+	if _player != null and is_instance_valid(_player):
+		var off := _player.global_position - spot
+		off.y = 0.0
+		if off.length() <= hit_radius:
+			_strike_player(damage * dmg_mult)
 
 ## The Barrow King's nova: grave-fire pillars erupt in a ring around him.
 func _nova_spot(i: int) -> Vector3:
-	var angle := float(i) * TAU / 6.0 + 0.26
-	return global_position + Vector3(cos(angle), 0.0, sin(angle)) * 3.1
+	var count := _nova_count()
+	var radius := _nova_radius()
+	var angle := float(i) * TAU / float(maxi(count, 1)) + 0.26
+	return global_position + Vector3(cos(angle), 0.0, sin(angle)) * radius
+
+func _nova_count() -> int:
+	match _colossus_style:
+		"briar": return 8
+		"root": return 7
+		"frost": return 6
+		"barrow": return 6
+		"crown": return 8
+		"inferno": return 7
+		_: return 6
+
+func _nova_radius() -> float:
+	match _colossus_style:
+		"briar": return 2.8
+		"root": return 3.4
+		"frost": return 3.6
+		"barrow": return 3.1
+		"crown": return 3.8
+		"inferno": return 3.3
+		_: return 3.1
 
 func _nova_erupt() -> void:
 	var color := _theme("ring", Color(0.5, 0.85, 1.0, 0.9))
-	for i in 6:
+	match _colossus_style:
+		"briar": color = Color(0.6, 0.95, 0.35, 0.95)
+		"root": color = Color(0.55, 0.85, 0.3, 0.95)
+		"frost": color = Color(0.7, 0.92, 1.0, 0.95)
+		"barrow": color = Color(0.45, 1.0, 0.72, 0.95)
+		"crown": color = Color(0.9, 0.55, 1.0, 0.95)
+		"inferno": color = Color(1.0, 0.5, 0.16, 0.95)
+	var count := _nova_count()
+	for i in count:
 		var spot := _nova_spot(i)
 		_nova_pillar(spot, color)
 		if _player != null and is_instance_valid(_player):
 			var off := _player.global_position - spot
 			off.y = 0.0
-			if off.length() <= 1.35:
-				_strike_player(damage * 0.8)
+			if off.length() <= 1.45:
+				_strike_player(damage * 0.85)
+	# Style-specific center follow-up.
+	if _colossus_style == "crown" or _colossus_style == "inferno":
+		_shock_ring(global_position + Vector3(0,0.05,0), 2.2, color)
 
 func _nova_pillar(spot: Vector3, color: Color) -> void:
 	var parent := get_parent()
@@ -2830,9 +3372,53 @@ func _spawn_dust_burst(radius: float) -> void:
 ## The Warden hurls three thorn bolts in a loose fan — staggered, so a rolling
 ## hero can slip between them.
 func _thorn_volley() -> void:
-	_spawn_thorn_bolt(0.0, -0.55)
-	_spawn_thorn_bolt(0.22, 0.0)
-	_spawn_thorn_bolt(0.44, 0.55)
+	match _colossus_style:
+		"briar":
+			# Thorn Spit Barrage: wide 5-shot fan.
+			for i in 5:
+				_spawn_thorn_bolt(i * 0.12, lerpf(-1.1, 1.1, float(i) / 4.0))
+		"harvest":
+			# Blade Fan: 3 fast, tight blades.
+			_spawn_thorn_bolt(0.0, -0.35)
+			_spawn_thorn_bolt(0.1, 0.0)
+			_spawn_thorn_bolt(0.2, 0.35)
+		"tide":
+			# Brine Barrage: 4 heavy shots in sequence.
+			for i in 4:
+				_spawn_thorn_bolt(i * 0.18, lerpf(-0.8, 0.8, float(i) / 3.0))
+		"root":
+			# Spore Barrage: 5 arcing spores.
+			for i in 5:
+				_spawn_thorn_bolt(i * 0.14, lerpf(-1.3, 1.3, float(i) / 4.0))
+		"watch":
+			# Shard Barrage: 3 heavy stone shards.
+			_spawn_thorn_bolt(0.0, -0.7)
+			_spawn_thorn_bolt(0.2, 0.0)
+			_spawn_thorn_bolt(0.4, 0.7)
+		"frost":
+			# Ice Shards: 4 piercing shards.
+			for i in 4:
+				_spawn_thorn_bolt(i * 0.13, lerpf(-0.9, 0.9, float(i) / 3.0))
+		"barrow":
+			# Soul Barrage: 5 ghostly bolts.
+			for i in 5:
+				_spawn_thorn_bolt(i * 0.11, lerpf(-1.0, 1.0, float(i) / 4.0))
+		"storm":
+			# Storm Barrage: 4 crackling bolts.
+			for i in 4:
+				_spawn_thorn_bolt(i * 0.1, lerpf(-0.9, 0.9, float(i) / 3.0))
+		"crown":
+			# Void Barrage: 6-shot royal fan.
+			for i in 6:
+				_spawn_thorn_bolt(i * 0.1, lerpf(-1.2, 1.2, float(i) / 5.0))
+		"inferno":
+			# Fire Barrage: 5 fireballs.
+			for i in 5:
+				_spawn_thorn_bolt(i * 0.12, lerpf(-1.0, 1.0, float(i) / 4.0))
+		_:
+			_spawn_thorn_bolt(0.0, -0.55)
+			_spawn_thorn_bolt(0.22, 0.0)
+			_spawn_thorn_bolt(0.44, 0.55)
 
 ## One green thorn, launched after a delay, drilling toward a locked aim point.
 ## Dodgeable: it only bites if the hero is still near that point on arrival.
@@ -2848,12 +3434,35 @@ func _spawn_thorn_bolt(delay: float, fan: float) -> void:
 	var thorn := MeshInstance3D.new()
 	var mesh := PrismMesh.new()
 	mesh.size = Vector3(0.14, 0.42, 0.14)
+	var bolt_color: Color = _theme("bolt", Color(0.55, 0.85, 0.3, 1.0))
+	var bolt_glow: Color = _theme("bolt_glow", Color(0.45, 0.85, 0.28, 1.0))
+	match _colossus_style:
+		"briar":
+			bolt_color = Color(0.45, 0.9, 0.28, 1.0); bolt_glow = Color(0.7, 1.0, 0.4, 1.0); mesh.size = Vector3(0.12, 0.5, 0.12)
+		"harvest":
+			bolt_color = Color(0.95, 0.85, 0.35, 1.0); bolt_glow = Color(1.0, 0.95, 0.6, 1.0); mesh.size = Vector3(0.18, 0.46, 0.08)
+		"tide":
+			bolt_color = Color(0.35, 0.75, 1.0, 1.0); bolt_glow = Color(0.7, 0.92, 1.0, 1.0); mesh.size = Vector3(0.16, 0.36, 0.16)
+		"root":
+			bolt_color = Color(0.55, 0.85, 0.35, 1.0); bolt_glow = Color(0.4, 0.7, 0.2, 1.0); mesh.size = Vector3(0.16, 0.44, 0.16)
+		"watch":
+			bolt_color = Color(0.85, 0.78, 0.55, 1.0); bolt_glow = Color(1.0, 0.9, 0.6, 1.0); mesh.size = Vector3(0.2, 0.34, 0.2)
+		"frost":
+			bolt_color = Color(0.7, 0.92, 1.0, 1.0); bolt_glow = Color(0.9, 0.98, 1.0, 1.0); mesh.size = Vector3(0.1, 0.52, 0.1)
+		"barrow":
+			bolt_color = Color(0.55, 0.95, 0.75, 1.0); bolt_glow = Color(0.4, 1.0, 0.7, 1.0); mesh.size = Vector3(0.14, 0.4, 0.14)
+		"storm":
+			bolt_color = Color(0.75, 0.88, 1.0, 1.0); bolt_glow = Color(0.9, 0.95, 1.0, 1.0); mesh.size = Vector3(0.1, 0.56, 0.1)
+		"crown":
+			bolt_color = Color(0.85, 0.45, 1.0, 1.0); bolt_glow = Color(1.0, 0.7, 1.0, 1.0); mesh.size = Vector3(0.15, 0.42, 0.15)
+		"inferno":
+			bolt_color = Color(1.0, 0.55, 0.18, 1.0); bolt_glow = Color(1.0, 0.82, 0.35, 1.0); mesh.size = Vector3(0.2, 0.34, 0.2)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = _theme("bolt", Color(0.55, 0.85, 0.3, 1.0))
+	material.albedo_color = bolt_color
 	material.emission_enabled = true
-	material.emission = _theme("bolt_glow", Color(0.45, 0.85, 0.28, 1.0))
-	material.emission_energy_multiplier = 1.6
+	material.emission = bolt_glow
+	material.emission_energy_multiplier = 1.8
 	mesh.material = material
 	thorn.mesh = mesh
 	thorn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2862,8 +3471,7 @@ func _spawn_thorn_bolt(delay: float, fan: float) -> void:
 	thorn.look_at(goal, Vector3.UP)
 	thorn.rotate_x(-PI * 0.5)
 	thorn.visible = false
-	var flight := clampf(start.distance_to(goal) / 14.0, 0.35, 0.9)
-	var bolt_color: Color = _theme("bolt", Color(0.55, 0.85, 0.3, 1.0))
+	var flight := clampf(start.distance_to(goal) / (16.0 if _colossus_style == "harvest" or _colossus_style == "storm" else 14.0), 0.32, 0.9)
 	var tween := thorn.create_tween()
 	tween.tween_interval(delay)
 	tween.tween_callback(func() -> void:
@@ -2926,12 +3534,19 @@ func _cast_bolt() -> void:
 	mesh.height = 0.28
 	mesh.radial_segments = 8
 	mesh.rings = 5
+	var bolt_col := _theme("bolt", Color(0.5, 1.0, 0.78, 1.0))
+	var bolt_glow := _theme("bolt_glow", Color(0.4, 1.0, 0.7, 1.0))
+	match _colossus_style:
+		"tide": bolt_col = Color(0.35, 0.78, 1.0, 1.0); bolt_glow = Color(0.7, 0.92, 1.0, 1.0)
+		"frost": bolt_col = Color(0.75, 0.94, 1.0, 1.0); bolt_glow = Color(0.9, 0.98, 1.0, 1.0)
+		"storm": bolt_col = Color(0.8, 0.9, 1.0, 1.0); bolt_glow = Color(0.95, 0.98, 1.0, 1.0)
+		"inferno": bolt_col = Color(1.0, 0.55, 0.18, 1.0); bolt_glow = Color(1.0, 0.85, 0.4, 1.0)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = _theme("bolt", Color(0.5, 1.0, 0.78, 1.0))
+	material.albedo_color = bolt_col
 	material.emission_enabled = true
-	material.emission = _theme("bolt_glow", Color(0.4, 1.0, 0.7, 1.0))
-	material.emission_energy_multiplier = 2.6
+	material.emission = bolt_glow
+	material.emission_energy_multiplier = 2.8
 	mesh.material = material
 	mote.mesh = mesh
 	mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

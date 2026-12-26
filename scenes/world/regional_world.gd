@@ -9,6 +9,8 @@ extends Node3D
 const MONSTER_SCENE := preload("res://scenes/world/creature.tscn")
 const LEGACY_MONSTER_SCENE := preload("res://scenes/world/monster.tscn")
 const TOWNSFOLK_SCENE := preload("res://scenes/world/townsfolk.tscn")
+const REALM_CITY := preload("res://scenes/world/realm_city.gd")
+const SOUL_SCRIPT := preload("res://scenes/world/guardian_soul.gd")
 const POINT_SCRIPT := preload("res://scenes/world/regional_point.gd")
 const PORTAL_SCRIPT := preload("res://scenes/world/region_portal.gd")
 const TERRAIN_SHADER := preload("res://scenes/world/regional_terrain.gdshader")
@@ -29,6 +31,7 @@ const PORTAL_RADIUS := 64.0
 const TOWN_RADIUS := 19.0
 
 var region_id := "hearthmere"
+var sub_location := "city"
 var profile: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _decor_rng := RandomNumberGenerator.new()
@@ -42,11 +45,19 @@ var _sky_cfg: Dictionary = {}
 var _clouds: Array[Dictionary] = []
 var _boss: CharacterBody3D
 var _boss_check := 0.0
+var _sigil_crystal: MeshInstance3D
+var _sigil_light: OmniLight3D
+var _sigil_label: Label3D
+var _sigil_awake := false
+var _sigil_base_y := 0.0
 var _event_timer := 96.0
 var _event_remaining := 0
 var _event_active := false
 var _event_id := ""
 var _landmark_points: Array[Dictionary] = []
+var _city_info: Dictionary = {}
+var _maze_info: Dictionary = {}
+var _soul: StaticBody3D
 
 func _flora_palette() -> Array[Color]:
 	match region_id:
@@ -75,7 +86,12 @@ func _enter_tree() -> void:
 		var data: Dictionary = save.get("active_data")
 		var realms: Dictionary = data.get("realms", {})
 		region_id = str(realms.get("current", "hearthmere"))
-	profile = RegionAtlas.profile(region_id)
+		if not RegionAtlas.is_active_realm(region_id):
+			region_id = "hearthmere"
+		sub_location = str(realms.get("sub", "city"))
+		if not RegionAtlas.is_sub_location(sub_location):
+			sub_location = "city"
+	profile = RegionAtlas.sub_profile(region_id, sub_location)
 	_flora_colors = _flora_palette()
 	var day := int(Time.get_date_dict_from_system().get("day", 1))
 	_rng.seed = int(profile.get("seed", 1)) + day * 1013
@@ -85,10 +101,13 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	_build_land()
 	_build_distant_scenery()
-	_build_settlement()
+	if sub_location == "city":
+		_build_settlement()
 	_build_terrain_details()
-	_build_points_of_interest()
-	_build_dungeons()
+	if sub_location == "field":
+		_build_points_of_interest()
+	if sub_location == "depths":
+		_build_dungeons()
 	_build_portals()
 	_build_region_environment()
 	_build_ecology()
@@ -775,36 +794,25 @@ func _build_land() -> void:
 
 func _build_settlement() -> void:
 	var hub := Node3D.new()
-	hub.name = "Settlement_%s" % str(profile.get("town", "Camp")).replace(" ", "")
+	hub.name = "Kingdom_%s" % str(profile.get("town", "Camp")).replace(" ", "")
 	add_child(hub)
-	var style := str(profile.get("town_style", "timber"))
-	var palette := _town_palette(style)
-	var road := _material(Color(0.42, 0.35, 0.25), SurfaceKit.KIND_EARTH)
-	if style in ["stone", "barrow", "void", "ruin", "aether"]:
-		road = _material(Color(0.30, 0.31, 0.36), SurfaceKit.KIND_MASONRY)
-	if style == "sandstone":
-		road = _material(Color(0.68, 0.53, 0.33), SurfaceKit.KIND_ROCK)
-	if style == "snow":
-		road = _material(Color(0.72, 0.78, 0.82), SurfaceKit.KIND_ROCK)
-	_add_box(hub, Vector3(0, 0.06, 0), Vector3(13, 0.12, 44), road)
-	_add_box(hub, Vector3(0, 0.08, 0), Vector3(44, 12, 0.12), road)
-	var plaza := _material(Color(0.42, 0.4, 0.34), SurfaceKit.KIND_MASONRY)
-	_add_cylinder(hub, Vector3(0, 0.12, 0), 8.0, 0.22, plaza)
-	var fountain := _material(profile.get("accent", Color(0.7, 0.85, 0.9)), SurfaceKit.KIND_CRYSTAL, 0.45)
-	_add_cylinder(hub, Vector3(0, 0.42, 0), 1.9, 0.48, _material(Color(0.31, 0.34, 0.34), SurfaceKit.KIND_MASONRY))
-	_add_cylinder(hub, Vector3(0, 0.74, 0), 1.05, 0.16, fountain)
-	for i in 8:
-		var angle := TAU * float(i) / 8.0 + 0.35
-		var p := Vector3(cos(angle) * 15.5, 0.0, sin(angle) * 15.5)
-		_build_house(hub, p, palette[i % palette.size()], i, style)
-	_build_sign(hub, Vector3(0, 0, 12.5), str(profile.get("town", "Settlement")))
+	_city_info = REALM_CITY.build(self, hub)
+	var accent: Color = profile.get("accent", Color.WHITE)
 	# Waystone at the north of the plaza.
-	_add_point("waystone", "waystone", Vector3(0, 0.0, -11.5), "Waystone of %s" % str(profile.get("name", region_id)), profile.get("accent", Color.WHITE))
-	# Services
-	_add_point("guild_board", "guild", Vector3(-5.5, 0.0, 13.0), "Adventurers' Guild", profile.get("accent", Color.WHITE))
-	_add_point("forge_service", "service", Vector3(-19.0, 0.0, -3.0), "%s Regional Forge" % str(profile.get("town", "Town")), Color(1.0, 0.48, 0.24), "", 1, "forge")
-	_add_point("inn_service", "service", Vector3(19.0, 0.0, -3.0), "%s Wayfarer's Inn" % str(profile.get("town", "Town")), Color(1.0, 0.69, 0.34), "", 1, "inn")
-	_spawn_townsfolk(hub, style)
+	_add_point("waystone", "waystone", _city_anchor("waystone"), "Waystone of %s" % str(profile.get("name", region_id)), accent)
+	# Guild board, forge, inn and market stall anchor the kingdom services.
+	_add_point("guild_board", "guild", _city_anchor("guild_board"), "Adventurers' Guild", accent)
+	_add_point("forge_service", "service", _city_anchor("forge"), "%s Regional Forge" % str(profile.get("town", "Town")), Color(1.0, 0.48, 0.24), "", 1, "", "forge")
+	_add_point("inn_service", "service", _city_anchor("inn"), "%s Wayfarer's Inn" % str(profile.get("town", "Town")), Color(1.0, 0.69, 0.34), "", 1, "", "inn")
+	_add_point("market_stall", "service", _city_anchor("market_stall"), "%s Market Stall" % str(profile.get("town", "Town")), accent, "", 1, "", "shop")
+	_spawn_townsfolk(hub)
+
+func _city_anchor(key: String) -> Vector3:
+	var v: Vector2 = RealmCity.ANCHORS.get(key, Vector2.ZERO)
+	return Vector3(v.x, _ground_y(v.x, v.y), v.y)
+
+func kingdom_info() -> Dictionary:
+	return _city_info
 
 func _town_palette(style: String) -> Array:
 	match style:
@@ -886,23 +894,63 @@ func _build_sign(parent: Node3D, position: Vector3, title: String) -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(label)
 
-func _spawn_townsfolk(parent: Node3D, style: String) -> void:
-	var jobs := ["guildmaster", "merchant", "smith", "healer", "guide", "quartermaster"]
-	var names_pool := ["Elowen", "Bram", "Sera", "Tovin", "Maer", "Ilyra", "Corin", "Ysolde", "Dax", "Neris", "Orin", "Pell"]
-	var seed_v := int(profile.get("seed", 1))
-	for i in jobs.size():
-		var role := str(jobs[i])
+func _spawn_townsfolk(parent: Node3D) -> void:
+	var orders := ["guildmaster", "quartermaster", "merchant", "smith", "healer", "innkeeper", "guide"]
+	var roles := ["guildmaster", "quartermaster", "merchant", "smith", "healer", "innkeeper", "guide"]
+	for i in orders.size():
+		var role := str(roles[i])
+		var p := _city_anchor(role)
 		var npc := TOWNSFOLK_SCENE.instantiate() as StaticBody3D
 		npc.name = "Npc_%s" % role
-		npc.set("npc_id", "region:%s:%s" % [region_id, role])
-		npc.set("display_name", names_pool[(i + seed_v) % names_pool.size()])
+		npc.set("npc_id", "%s:%s" % [role, region_id])
+		npc.set("display_name", RealmLore.role_name(region_id, role))
 		npc.set("role", role)
+		npc.set("wander_radius", 1.0 if role == "guide" else 1.6)
+		npc.set("wander_speed", 0.55)
 		npc.set("robe_color", _flora_colors[i % _flora_colors.size()])
-		var angle := TAU * float(i) / float(jobs.size()) + 0.5
-		var npc_x := cos(angle) * 9.8
-		var npc_z := sin(angle) * 9.8
-		npc.position = Vector3(npc_x, _ground_y(npc_x, npc_z), npc_z)
+		npc.set("trim_color", _town_trim(role))
+		npc.set("accent_color", profile.get("accent", Color(0.62, 0.48, 0.24)).darkened(0.12))
+		npc.set("carries_lantern", role in ["guide", "innkeeper", "healer"])
+		npc.set("has_beard", role in ["guildmaster", "smith", "innkeeper"])
+		npc.set("hat_style", _town_hat(role, i))
+		npc.position = p
 		parent.add_child(npc)
+	var villagers := RealmLore.villagers(region_id)
+	for i in RealmCity.VILLAGER_SPOTS.size():
+		var v2: Vector2 = RealmCity.VILLAGER_SPOTS[i]
+		var vname := str(villagers[i % villagers.size()]) if not villagers.is_empty() else "Townsfolk"
+		var npc_v := TOWNSFOLK_SCENE.instantiate() as StaticBody3D
+		npc_v.name = "Villager_%d" % i
+		npc_v.set("npc_id", "villager:%s:%s" % [region_id, vname])
+		npc_v.set("display_name", vname)
+		npc_v.set("role", "villager")
+		npc_v.set("wander_radius", float(RealmCity.VILLAGER_WANDER[i]))
+		npc_v.set("wander_speed", 0.48)
+		npc_v.set("robe_color", _flora_colors[(i + 1) % _flora_colors.size()])
+		npc_v.set("trim_color", Color(0.6, 0.48, 0.26))
+		npc_v.set("hat_style", ["kerchief", "cap", "hood"][i % 3])
+		npc_v.position = Vector3(v2.x, _ground_y(v2.x, v2.y), v2.y)
+		parent.add_child(npc_v)
+
+func _town_trim(role: String) -> Color:
+	match role:
+		"guildmaster": return Color(0.86, 0.68, 0.28)
+		"quartermaster": return Color(0.64, 0.52, 0.3)
+		"merchant": return Color(0.8, 0.44, 0.3)
+		"smith": return Color(0.42, 0.42, 0.46)
+		"healer": return Color(0.62, 0.82, 0.68)
+		"innkeeper": return Color(0.78, 0.54, 0.28)
+	return Color(0.58, 0.62, 0.72)
+
+func _town_hat(role: String, index: int) -> String:
+	match role:
+		"guildmaster": return "hood"
+		"quartermaster": return "cap"
+		"merchant": return "kerchief"
+		"smith": return "cap"
+		"healer": return "hood"
+		"innkeeper": return "bald"
+	return "cap" if index % 2 == 0 else "hood"
 
 func _ground_cover_style() -> Dictionary:
 	match region_id:
@@ -1096,16 +1144,17 @@ func _build_terrain_details() -> void:
 			add_child(rock)
 		elif i % 2 == 0:
 			_build_plant(pos, i)
-	# Gather nodes spread across the region, one per regional material cycle.
-	var resources: Array = profile.get("materials", ["hearth_herb"])
-	for i in 27:
-		var angle := TAU * float(i) / 27.0 + _rng.randf_range(-0.1, 0.1)
-		var radius := _rng.randf_range(25.0, 61.0)
-		var x := cos(angle) * radius
-		var z := sin(angle) * radius
-		var material_id := str(resources[i % resources.size()])
-		var title := str(WorldLoot.MATERIALS.get(material_id, {}).get("name", material_id.replace("_", " ").capitalize()))
-		_add_point("resource_%02d" % i, "gather", Vector3(x, _height(x, z), z), title, _material_color(material_id), material_id)
+	# Gather nodes spread across the wild sub-locations, one per material cycle.
+	if sub_location in ["field", "depths"]:
+		var resources: Array = profile.get("materials", ["hearth_herb"])
+		for i in 27:
+			var angle := TAU * float(i) / 27.0 + _rng.randf_range(-0.1, 0.1)
+			var radius := _rng.randf_range(25.0, 61.0)
+			var x := cos(angle) * radius
+			var z := sin(angle) * radius
+			var material_id := str(resources[i % resources.size()])
+			var title := str(WorldLoot.MATERIALS.get(material_id, {}).get("name", material_id.replace("_", " ").capitalize()))
+			_add_point("resource_%02d" % i, "gather", Vector3(x, _height(x, z), z), title, _material_color(material_id), material_id)
 
 func _material_color(material_id: String) -> Color:
 	match material_id:
@@ -1276,32 +1325,76 @@ func _build_dungeon_arch(position: Vector3, accent: Color, index: int) -> void:
 
 func _build_portals() -> void:
 	var accent: Color = profile.get("accent", Color.WHITE)
-	for dest in RegionAtlas.routes(region_id):
-		var dest_id := str(dest)
-		var pos := RegionAtlas.gate_position(region_id, dest_id)
+	# Local sub-location waygates exist in every sub-location.
+	for target_sub in RegionAtlas.sub_routes(sub_location):
+		var target_id := str(target_sub)
+		var pos := RegionAtlas.sub_gate_position(sub_location, target_id)
 		pos.y = _height(pos.x, pos.z)
 		var portal := StaticBody3D.new()
 		portal.set_script(PORTAL_SCRIPT)
 		portal.set("region_id", region_id)
-		portal.set("destination", dest_id)
-		portal.set("accent", RegionAtlas.profile(dest_id).get("accent", accent).lerp(accent, 0.25))
+		portal.set("sub_location", sub_location)
+		portal.set("destination", RegionAtlas.destination_key(region_id, target_id))
+		var sub_tint: Color = accent
+		var target_profile: Dictionary = RegionAtlas.sub_profile(region_id, target_id)
+		portal.set("accent", (target_profile.get("accent", accent) as Color).lerp(sub_tint, 0.25))
 		portal.position = pos
-		portal.name = "Waygate_%s" % dest_id
+		portal.name = "SubGate_%s" % target_id
 		add_child(portal)
+	# Realm-to-realm waygates ring the Main City only.
+	if sub_location == "city":
+		for dest in RegionAtlas.routes(region_id):
+			var dest_id := str(dest)
+			var pos := RegionAtlas.gate_position(region_id, dest_id)
+			pos.y = _height(pos.x, pos.z)
+			var portal := StaticBody3D.new()
+			portal.set_script(PORTAL_SCRIPT)
+			portal.set("region_id", region_id)
+			portal.set("sub_location", sub_location)
+			portal.set("destination", dest_id)
+			portal.set("accent", RegionAtlas.profile(dest_id).get("accent", accent).lerp(accent, 0.25))
+			portal.position = pos
+			portal.name = "Waygate_%s" % dest_id
+			add_child(portal)
 
 func _build_ecology() -> void:
 	var monsters: Array = profile.get("monsters", ["mossling"])
 	var level := int(profile.get("level", 1))
-	for i in 24:
-		var territory := mini(floori(float(i) / 8.0), monsters.size() - 1)
-		var sector_center := TAU * float(territory) / float(monsters.size()) + 0.4
-		var angle := sector_center + _rng.randf_range(-0.5, 0.5)
-		var radius := _rng.randf_range(28, 56)
-		var x := cos(angle) * radius
-		var z := sin(angle) * radius
-		var variant := str(monsters[territory])
-		_spawn_monster(variant, Vector3(x, _height(x, z), z), false, i, _monster_name(variant, false, i, level))
-	if not RegionProgression.defeated_elites().has(region_id):
+	if sub_location == "sanctuary":
+		var bpos: Vector2 = profile.get("boss_pos", Vector2(0, -30))
+		# Center the sanctuary arena on the map so the maze/forecourt/gates align.
+		var bp := Vector3(float(bpos.x), 0.0, float(bpos.y))
+		bp.y = _height(bp.x, bp.z)
+		_build_sigil_monument(bp + Vector3(-21.0, 0.0, 0.0))
+		_build_sanctuary_maze(bp, profile.get("accent", Color.WHITE))
+		var cleared := RegionProgression.defeated_bosses().has(region_id)
+		if not cleared:
+			var boss_variant := str(profile.get("colossal", "briar_colossus"))
+			_boss = _spawn_monster(boss_variant, bp, true, 0, str(profile.get("colossal_name", "The Colossal Guardian")))
+			if _boss != null:
+				_boss.set_meta("regional_boss", true)
+				_boss.set_meta("sanctuary_guardian", true)
+				var ridx := maxi(0, RegionAtlas.realm_index(region_id))
+				_boss.set("scale_multiplier", 1.0 + 0.04 * float(ridx))
+				_boss.set("max_health", float(_boss.get("max_health")) * (1.0 + 0.07 * float(ridx)))
+				_boss.set("health", float(_boss.get("max_health")))
+				_boss.set("damage", float(_boss.get("damage")) * (1.0 + 0.035 * float(ridx)))
+			_build_boss_arena(bp)
+		elif not RegionProgression.has_sigil(region_id):
+			_spawn_guardian_soul(bp)
+		return
+	if sub_location in ["field", "depths"]:
+		var mob_count := 24 if sub_location == "field" else 18
+		for i in mob_count:
+			var territory := mini(floori(float(i) / 8.0), monsters.size() - 1)
+			var sector_center := TAU * float(territory) / float(monsters.size()) + 0.4
+			var angle := sector_center + _rng.randf_range(-0.5, 0.5)
+			var radius := _rng.randf_range(28, 56)
+			var x := cos(angle) * radius
+			var z := sin(angle) * radius
+			var variant := str(monsters[territory])
+			_spawn_monster(variant, Vector3(x, _height(x, z), z), false, i, _monster_name(variant, false, i, level))
+	if sub_location == "depths" and not RegionProgression.defeated_elites().has(region_id):
 		var elite_variant := str(profile.get("elite", "briar_warden"))
 		var elite_pos := Vector3(-54, _height(-54, 42), 42)
 		var elite := _spawn_monster(elite_variant, elite_pos, false, 91, str(profile.get("elite_name", "Regional Elite")))
@@ -1311,18 +1404,386 @@ func _build_ecology() -> void:
 			elite.set("health", float(elite.get("max_health")))
 			elite.set("damage", float(elite.get("damage")) * 1.35)
 			elite.set("scale_multiplier", 1.35)
-	if not RegionProgression.defeated_bosses().has(region_id):
-		var boss_variant := str(profile.get("boss", "briar_warden"))
-		var bp := Vector3(float(profile.get("boss_pos", Vector2(0, -66)).x), 0.0, float(profile.get("boss_pos", Vector2(0, -66)).y))
-		bp.y = _height(bp.x, bp.z)
-		_boss = _spawn_monster(boss_variant, bp, true, 0, str(profile.get("boss_name", "Regional Boss")))
-		if _boss != null:
-			_boss.set_meta("regional_boss", true)
-		var arena := _material(profile.get("accent", Color.WHITE), SurfaceKit.KIND_CRYSTAL, 0.25, {"emission": profile.get("accent", Color.WHITE), "emission_energy": 0.3, "rim": 0.4})
-		_add_cylinder(self, bp + Vector3(0, 0.06, 0), 13.0, 0.14, _material(profile.get("ground", Color(0.3, 0.35, 0.3)).darkened(0.22), SurfaceKit.KIND_MASONRY))
-		for k in 6:
-			var a := TAU * float(k) / 6.0
-			_add_box(self, bp + Vector3(cos(a) * 12.0, 1.6, sin(a) * 12.0), Vector3(0.7, 3.2, 0.7), arena)
+
+func _build_boss_arena(bp: Vector3) -> void:
+	var arena := _material(profile.get("accent", Color.WHITE), SurfaceKit.KIND_CRYSTAL, 0.25, {"emission": profile.get("accent", Color.WHITE), "emission_energy": 0.3, "rim": 0.4})
+	_add_cylinder(self, bp + Vector3(0, 0.06, 0), 13.0, 0.14, _material(profile.get("ground", Color(0.3, 0.35, 0.3)).darkened(0.22), SurfaceKit.KIND_MASONRY))
+	for k in 8:
+		var a := TAU * float(k) / 8.0
+		_add_box(self, bp + Vector3(cos(a) * 12.0, 1.7, sin(a) * 12.0), Vector3(0.7, 3.4, 0.7), arena)
+		if k % 2 == 0:
+			_add_box(self, bp + Vector3(cos(a) * 12.0, 3.6, sin(a) * 12.0), Vector3(1.0, 0.5, 1.0), arena)
+
+const MAZE_COLS := 7
+const MAZE_ROWS := 5
+const MAZE_CELL := 5.2
+# Origin chosen so the maze exit (row 2 centre) lines up with the guardian arena
+# on a central map axis (z ~= -30) instead of hugging the north map edge.
+const MAZE_ORIGIN := Vector2(13.0, -43.0)
+const MAZE_WALL_H := 5.2
+const MAZE_WALL_T := 0.62
+
+func _maze_link(links: Dictionary, a: Vector2i, b: Vector2i) -> void:
+	if not links.has(a):
+		links[a] = []
+	if not links.has(b):
+		links[b] = []
+	var la: Array = links[a]
+	var lb: Array = links[b]
+	if not la.has(b):
+		la.append(b)
+	if not lb.has(a):
+		lb.append(a)
+
+func _maze_linked(links: Dictionary, a: Vector2i, b: Vector2i) -> bool:
+	if not links.has(a):
+		return false
+	var la: Array = links[a]
+	return la.has(b)
+
+func _maze_route_cells(links: Dictionary, start: Vector2i, goal: Vector2i) -> Array:
+	var prev := {start: start}
+	var queue: Array[Vector2i] = [start]
+	var head := 0
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		if cur == goal:
+			break
+		var raw_neighbors: Variant = links.get(cur, [])
+		if raw_neighbors is Array:
+			for raw in raw_neighbors:
+				var nxt: Vector2i = raw
+				if not prev.has(nxt):
+					prev[nxt] = cur
+					queue.append(nxt)
+	if not prev.has(goal):
+		return []
+	var out: Array = []
+	var node: Vector2i = goal
+	while node != start:
+		out.push_front(node)
+		node = prev[node]
+	out.push_front(start)
+	return out
+
+func _maze_cell_center(cell: Vector2i) -> Vector3:
+	var x := MAZE_ORIGIN.x + (float(cell.x) + 0.5) * MAZE_CELL
+	var z := MAZE_ORIGIN.y + (float(cell.y) + 0.5) * MAZE_CELL
+	return Vector3(x, _height(x, z), z)
+
+## A wall follows the local ground height so no gap opens under it, and carries
+## its own box collider. `size` is already the full wall segment footprint.
+func _maze_wall(collider: StaticBody3D, position: Vector3, size: Vector3, stone: Material, cap: Material, glow: Material, index: int) -> void:
+	var gy := _height(position.x, position.z)
+	var base_y := gy - 0.5
+	var height := MAZE_WALL_H + 0.5
+	var center_y := base_y + height * 0.5
+	_add_box(self, Vector3(position.x, center_y, position.z), Vector3(size.x, height, size.z), stone)
+	var cap_y := base_y + height + 0.1
+	_add_box(self, Vector3(position.x, cap_y, position.z), Vector3(size.x + 0.14, 0.26, size.z + 0.14), cap)
+	if index % 3 == 0:
+		_add_sphere(self, Vector3(position.x, cap_y + 0.42, position.z), 0.16, glow)
+	if index % 9 == 0:
+		var light := OmniLight3D.new()
+		light.position = Vector3(position.x, cap_y + 0.75, position.z)
+		light.light_color = profile.get("accent", Color.WHITE)
+		light.light_energy = 0.9
+		light.omni_range = 8.5
+		add_child(light)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(size.x, height, size.z)
+	cs.shape = box
+	cs.position = Vector3(position.x, center_y, position.z)
+	collider.add_child(cs)
+
+func _build_sanctuary_maze(bp: Vector3, accent: Color) -> void:
+	var cols := MAZE_COLS
+	var rows := MAZE_ROWS
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7919 + maxi(0, RegionAtlas.realm_index(region_id)) * 977
+	var links := {}
+	var visited := {}
+	var start := Vector2i(cols - 1, 2)
+	var goal := Vector2i(0, 2)
+	var stack: Array[Vector2i] = [start]
+	visited[start] = true
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while not stack.is_empty():
+		var cur: Vector2i = stack[stack.size() - 1]
+		var options: Array[Vector2i] = []
+		for d in dirs:
+			var nxt: Vector2i = cur + d
+			if nxt.x < 0 or nxt.x >= cols or nxt.y < 0 or nxt.y >= rows:
+				continue
+			if visited.has(nxt):
+				continue
+			options.append(nxt)
+		if options.is_empty():
+			stack.pop_back()
+			continue
+		var pick: Vector2i = options[rng.randi_range(0, options.size() - 1)]
+		visited[pick] = true
+		_maze_link(links, cur, pick)
+		stack.append(pick)
+	# A handful of extra openings turn the perfect maze into a looping labyrinth
+	# while leaving dead ends and wrong turns in place.
+	var extras: Array[Vector2i] = [Vector2i(1, 1), Vector2i(3, 2), Vector2i(5, 1), Vector2i(2, 3)]
+	for cell in extras:
+		if cell.x + 1 < cols and not _maze_linked(links, cell, cell + Vector2i(1, 0)):
+			_maze_link(links, cell, cell + Vector2i(1, 0))
+		if cell.y + 1 < rows and not _maze_linked(links, cell, cell + Vector2i(0, 1)):
+			_maze_link(links, cell, cell + Vector2i(0, 1))
+
+	var wall_col: Color = profile.get("ground", Color(0.3, 0.32, 0.34)).darkened(0.22)
+	var stone := _material(wall_col.lerp(Color(0.22, 0.22, 0.26), 0.45), SurfaceKit.KIND_MASONRY, 0.0, {"detail": 1.15, "bump": 0.5})
+	var cap := _material(accent.darkened(0.42), SurfaceKit.KIND_MASONRY, 0.0, {"detail": 0.9})
+	var glow := _material(accent, SurfaceKit.KIND_CRYSTAL, 1.3)
+	var floor_a := _material(wall_col.lightened(0.12), SurfaceKit.KIND_MASONRY, 0.0, {"detail": 1.0, "bump": 0.35})
+	var floor_b := _material(wall_col.darkened(0.1), SurfaceKit.KIND_MASONRY, 0.0, {"detail": 1.0, "bump": 0.35})
+	var maze_root := Node3D.new()
+	maze_root.name = "SanctuaryMaze"
+	add_child(maze_root)
+	var collider := StaticBody3D.new()
+	collider.name = "SanctuaryMazeColliders"
+	add_child(collider)
+	var wall_count := 0
+	# Paving tile per maze cell, laid over the terrain.
+	for r in rows:
+		for c in cols:
+			var center := _maze_cell_center(Vector2i(c, r))
+			_add_box(maze_root, Vector3(center.x, center.y + 0.045, center.z), Vector3(MAZE_CELL - 0.22, 0.07, MAZE_CELL - 0.22), floor_a if (c + r) % 2 == 0 else floor_b)
+	# Horizontal wall runs: north edge, each row boundary where two cells do
+	# not connect, and the south edge.
+	for r in rows + 1:
+		var z := MAZE_ORIGIN.y + float(r) * MAZE_CELL
+		for c in cols:
+			if r > 0 and r < rows and _maze_linked(links, Vector2i(c, r - 1), Vector2i(c, r)):
+				continue
+			var x := MAZE_ORIGIN.x + (float(c) + 0.5) * MAZE_CELL
+			_maze_wall(collider, Vector3(x, 0.0, z), Vector3(MAZE_CELL + MAZE_WALL_T, 0.0, MAZE_WALL_T), stone, cap, glow, wall_count)
+			wall_count += 1
+	# Vertical wall runs. The west side of cell (0,2) opens into the guardian's
+	# arena; the east side of cell (cols-1,2) opens to the forecourt.
+	for c in cols + 1:
+		var x := MAZE_ORIGIN.x + float(c) * MAZE_CELL
+		for r in rows:
+			if c == 0 and r == 2:
+				continue
+			if c == cols and r == 2:
+				continue
+			if c > 0 and c < cols and _maze_linked(links, Vector2i(c - 1, r), Vector2i(c, r)):
+				continue
+			var z := MAZE_ORIGIN.y + (float(r) + 0.5) * MAZE_CELL
+			_maze_wall(collider, Vector3(x, 0.0, z), Vector3(MAZE_WALL_T, 0.0, MAZE_CELL + MAZE_WALL_T), stone, cap, glow, wall_count)
+			wall_count += 1
+
+	# Forecourt paving between the maze mouth and the two sanctuary waygates.
+	for ix in 6:
+		for iz in 13:
+			var fx := 50.4 + float(ix) * 2.1
+			var fz := -34.5 + float(iz) * 2.1
+			var fy := _height(fx, fz)
+			_add_box(maze_root, Vector3(fx, fy + 0.035, fz), Vector3(2.06, 0.06, 2.06), floor_b if (ix + iz) % 2 == 0 else floor_a)
+
+	# Monumental gatehouse framing the maze mouth.
+	var arch_gy := _height(50.4, -30.0)
+	for side in [-1.0, 1.0]:
+		var pz: float = -30.0 + float(side) * 3.55
+		var py := _height(50.4, pz)
+		_add_box(maze_root, Vector3(50.4, py + 3.1, pz), Vector3(1.05, 6.6, 1.05), stone)
+		_add_box(maze_root, Vector3(50.4, py + 6.6, pz), Vector3(1.35, 0.42, 1.35), cap)
+		_add_sphere(maze_root, Vector3(50.4, py + 7.1, pz), 0.34, glow)
+		# Real collider for each gatehouse pillar (the visual above sits on
+		# maze_root, so the pillar blocks movement as well as sight).
+		var pillar_col := CollisionShape3D.new()
+		var pillar_box := BoxShape3D.new()
+		pillar_box.size = Vector3(1.05, 6.6, 1.05)
+		pillar_col.shape = pillar_box
+		pillar_col.position = Vector3(50.4, py + 3.1, pz)
+		collider.add_child(pillar_col)
+	_add_box(maze_root, Vector3(50.4, arch_gy + 6.55, -30.0), Vector3(1.25, 0.95, 8.6), stone)
+	_add_box(maze_root, Vector3(50.4, arch_gy + 7.08, -30.0), Vector3(1.45, 0.22, 8.8), cap)
+	var portal_light := OmniLight3D.new()
+	portal_light.position = Vector3(50.8, arch_gy + 5.0, -30.0)
+	portal_light.light_color = accent
+	portal_light.light_energy = 2.1
+	portal_light.omni_range = 15.0
+	add_child(portal_light)
+	var label := Label3D.new()
+	label.text = "SIGIL SANCTUARY"
+	label.font_size = 66
+	label.pixel_size = 0.0095
+	label.position = Vector3(50.4, arch_gy + 8.35, -30.0)
+	label.modulate = accent.lightened(0.38)
+	label.outline_size = 12
+	label.outline_modulate = Color(0.02, 0.02, 0.03, 0.95)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(label)
+
+	# Corner obelisks and forecourt braziers. No colliders: they sit off the
+	# walking lanes.
+	for cx in [11.6, 50.9]:
+		for cz in [-44.5, -15.5]:
+			var cy := _height(cx, cz)
+			var obelisk := _add_box(maze_root, Vector3(cx, cy + 2.1, cz), Vector3(0.95, 4.2, 0.95), stone)
+			obelisk.rotation.y = PI * 0.25
+			_add_sphere(maze_root, Vector3(cx, cy + 4.55, cz), 0.26, glow)
+	for b in [Vector3(52.6, 0.0, -27.1), Vector3(52.6, 0.0, -32.9), Vector3(56.4, 0.0, -22.5), Vector3(56.4, 0.0, -13.4)]:
+		var by := _height(b.x, b.z)
+		_add_cylinder(maze_root, Vector3(b.x, by + 0.55, b.z), 0.34, 1.1, cap)
+		_add_sphere(maze_root, Vector3(b.x, by + 1.45, b.z), 0.3, glow)
+		var bl := OmniLight3D.new()
+		bl.position = Vector3(b.x, by + 1.8, b.z)
+		bl.light_color = accent
+		bl.light_energy = 1.15
+		bl.omni_range = 10.0
+		add_child(bl)
+
+	var route_cells := _maze_route_cells(links, start, goal)
+	var route_points: Array = []
+	for raw_cell in route_cells:
+		var rc: Vector2i = raw_cell
+		route_points.append(_maze_cell_center(rc))
+	var entrance_x := MAZE_ORIGIN.x + float(cols) * MAZE_CELL
+	var entrance_z := MAZE_ORIGIN.y + 2.5 * MAZE_CELL
+	var exit_x := MAZE_ORIGIN.x
+	_maze_info = {
+		"cols": cols, "rows": rows, "cell": MAZE_CELL, "origin": MAZE_ORIGIN,
+		"entrance_cell": start, "exit_cell": goal,
+		"entrance": Vector3(entrance_x, _height(entrance_x, entrance_z), entrance_z),
+		"exit": Vector3(exit_x, _height(exit_x, entrance_z), entrance_z),
+		"arena": bp,
+		"route_cells": route_cells,
+		"route": route_points,
+		"links": links,
+		"walls": wall_count,
+	}
+
+func sanctuary_maze_info() -> Dictionary:
+	return _maze_info
+
+func _spawn_guardian_soul(center: Vector3) -> StaticBody3D:
+	if _soul != null and is_instance_valid(_soul):
+		return _soul
+	var soul := StaticBody3D.new()
+	soul.set_script(SOUL_SCRIPT)
+	soul.name = "GuardianSoul"
+	soul.set("region_id", region_id)
+	soul.set("accent", profile.get("accent", Color.WHITE))
+	soul.set("colossal_name", str(profile.get("colossal_name", "The Colossus")))
+	soul.position = Vector3(center.x, _height(center.x, center.z), center.z)
+	add_child(soul)
+	_soul = soul
+	return soul
+
+## Called by the HUD when the sanctuary's colossal guardian falls. Wakes the
+## Sigil monument and leaves the guardian's soul in the arena to be touched.
+func on_guardian_fallen(source_region := "") -> void:
+	if not source_region.is_empty() and source_region != region_id:
+		return
+	awaken_sigil(region_id)
+	if sub_location == "sanctuary":
+		_boss = null
+		var bpos: Vector2 = profile.get("boss_pos", Vector2(0, -30))
+		_spawn_guardian_soul(Vector3(float(bpos.x), 0.0, float(bpos.y)))
+
+func _build_sigil_monument(center := Vector3(-21.0, 0.0, -30.0)) -> void:
+	var accent: Color = profile.get("accent", Color.WHITE)
+	center.y = _height(center.x, center.z)
+	var stone := _material(Color(0.30, 0.31, 0.34), SurfaceKit.KIND_MASONRY, 0.0, {"detail": 1.1, "bump": 0.5})
+	var glow := _material(accent, SurfaceKit.KIND_CRYSTAL, 1.8)
+	_add_cylinder(self, center + Vector3(0, 0.25, 0), 6.4, 0.5, stone)
+	_add_cylinder(self, center + Vector3(0, 0.6, 0), 4.2, 0.25, _material(accent.darkened(0.28), SurfaceKit.KIND_CRYSTAL, 0.9))
+	for k in 4:
+		var a := TAU * float(k) / 4.0 + PI * 0.25
+		var p := center + Vector3(cos(a) * 5.0, 0.5, sin(a) * 5.0)
+		_add_box(self, p + Vector3(0, 2.2, 0), Vector3(0.85, 4.4, 0.85), stone)
+		_add_box(self, p + Vector3(0, 4.65, 0), Vector3(1.15, 0.45, 1.15), glow)
+	var sigil := MeshInstance3D.new()
+	var prism := PrismMesh.new()
+	prism.size = Vector3(1.5, 5.2, 0.5)
+	sigil.mesh = prism
+	sigil.material_override = glow
+	sigil.position = center + Vector3(0, 3.2, 0)
+	add_child(sigil)
+	var light := OmniLight3D.new()
+	light.position = center + Vector3(0, 3.6, 0)
+	light.light_color = accent
+	light.light_energy = 2.4
+	light.omni_range = 22.0
+	add_child(light)
+	var label := Label3D.new()
+	label.text = "SIGIL OF %s" % str(profile.get("base_name", profile.get("name", region_id))).to_upper()
+	label.font_size = 44
+	label.pixel_size = 0.009
+	label.position = center + Vector3(0, 7.4, 0)
+	label.modulate = accent.lightened(0.35)
+	label.outline_size = 10
+	label.outline_modulate = Color(0.02, 0.02, 0.03, 0.95)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(label)
+	_sigil_crystal = sigil
+	_sigil_light = light
+	_sigil_label = label
+	_sigil_base_y = sigil.position.y
+	# A guardian already defeated in an earlier visit leaves its Sigil burning.
+	_sigil_awake = RegionProgression.defeated_bosses().has(region_id)
+	_apply_sigil_visuals()
+
+func _apply_sigil_visuals() -> void:
+	var accent: Color = profile.get("accent", Color.WHITE)
+	var base := str(profile.get("base_name", profile.get("name", region_id))).to_upper()
+	if _sigil_light != null:
+		_sigil_light.light_energy = 6.0 if _sigil_awake else 2.0
+		_sigil_light.omni_range = 34.0 if _sigil_awake else 22.0
+		_sigil_light.light_color = accent.lightened(0.25) if _sigil_awake else accent
+	if _sigil_crystal != null:
+		_sigil_crystal.scale = Vector3.ONE * (1.25 if _sigil_awake else 1.0)
+	if _sigil_label != null:
+		_sigil_label.text = ("SIGIL OF %s  ·  AWAKENED" % base) if _sigil_awake else ("SIGIL OF %s" % base)
+		_sigil_label.modulate = (accent.lightened(0.55) if _sigil_awake else accent.lightened(0.35))
+
+## Wakes the realm's Sigil monument when its guardian falls: brighter light,
+## a larger burning crystal and a ring of rising sparks over the arena. Safe
+## to call more than once; the first call is the one that plays the burst.
+func awaken_sigil(source_region := "") -> void:
+	if not source_region.is_empty() and source_region != region_id:
+		return
+	var first_wake := not _sigil_awake
+	_sigil_awake = true
+	_apply_sigil_visuals()
+	if not first_wake or _sigil_crystal == null:
+		return
+	var accent: Color = profile.get("accent", Color(1.0, 0.82, 0.42))
+	var center := _sigil_crystal.position
+	VFXKit.explosion(self, center, accent.lightened(0.2), 2.8, {"dust_color": Color(0.42, 0.36, 0.3)})
+	VFXKit.embers(self, center, accent.lightened(0.25), {
+		"amount": 36, "radius": 3.2, "lifetime": 2.2, "scale": 1.1,
+		"speed_min": 1.0, "speed_max": 4.0, "gravity": Vector3(0.0, 1.6, 0.0), "turbulence": 1.4,
+	})
+
+func is_sigil_awake() -> bool:
+	return _sigil_awake
+
+func _xp_needed_for_level(level: int) -> float:
+	var n := float(maxi(1, level))
+	return 55.0 + n * 25.0 + n * n * 6.0
+
+func _realm_xp_mult() -> float:
+	# Match XP to the realm's own leveling curve so each realm gives
+	# meaningful progression (not ~100+ kills per level at high realms).
+	var region_level := maxi(1, int(profile.get("level", 1)))
+	var target_per_kill := _xp_needed_for_level(region_level) / 12.0
+	# Baseline normal-mob XP in bestiary is ~35-55; normalize against 45.
+	return maxf(1.0, target_per_kill / 45.0)
+
+func _realm_gold_mult() -> float:
+	var band := RegionAtlas.realm_band(region_id)
+	var tier := float(band.x) / 10.0
+	# Gold scales too, but more gently than XP.
+	return 1.0 + tier * 0.45 + tier * tier * 0.08
 
 func _monster_name(variant: String, is_boss: bool, index: int, level: int) -> String:
 	var spec: Dictionary = Bestiary.def(variant)
@@ -1343,6 +1804,8 @@ func _spawn_monster(variant: String, position: Vector3, is_boss: bool, index: in
 		monster.set("boss", is_boss)
 		monster.set("dormant", is_boss)
 		var vary := 1.0 if is_boss else 1.0 + float(index % 4) * 0.10
+		var xp_mult := _realm_xp_mult()
+		var gold_mult := _realm_gold_mult()
 		monster.set("max_health", float(best["health"]) * vary)
 		monster.set("health", float(monster.get("max_health")))
 		monster.set("damage", float(best["damage"]) * vary)
@@ -1350,8 +1813,8 @@ func _spawn_monster(variant: String, position: Vector3, is_boss: bool, index: in
 		monster.set("attack_range", float(best["range"]))
 		monster.set("attack_interval", float(best["interval"]))
 		monster.set("aggro_range", float(best["aggro"]))
-		monster.set("xp_reward", float(best["xp"]) * vary)
-		monster.set("gold_reward", int(round(float(best["gold"]) * vary)))
+		monster.set("xp_reward", float(best["xp"]) * vary * xp_mult)
+		monster.set("gold_reward", int(round(float(best["gold"]) * vary * gold_mult)))
 		monster.set("boss_respawns", false)
 		monster.position = position
 		monster.rotation.y = _rng.randf_range(-PI, PI)
@@ -1369,8 +1832,10 @@ func _spawn_monster(variant: String, position: Vector3, is_boss: bool, index: in
 	monster.set("health", float(monster.get("max_health")))
 	monster.set("damage", (30.0 if is_boss else 9.0 + float(level) * 2.0) * scale)
 	monster.set("move_speed", (2.3 + float(level) * 0.07) if not is_boss else 1.9)
-	monster.set("xp_reward", 280.0 + float(level) * 75.0 if is_boss else 34.0 + float(level) * 13.0)
-	monster.set("gold_reward", 120 + level * 14 if is_boss else 6 + level * 3)
+	var xp_mult := _realm_xp_mult()
+	var gold_mult := _realm_gold_mult()
+	monster.set("xp_reward", (280.0 + float(level) * 75.0 if is_boss else 34.0 + float(level) * 13.0) * xp_mult)
+	monster.set("gold_reward", int(round(float(120 + level * 14 if is_boss else 6 + level * 3) * gold_mult)))
 	monster.set("boss_respawns", false)
 	monster.position = position
 	monster.rotation.y = _rng.randf_range(-PI, PI)
@@ -1387,17 +1852,34 @@ func _apply_spawn() -> void:
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	if player == null:
 		return
-	var from_region := RegionProgression.arrival_from()
-	var spawn := Vector3(0.0, 0.0, 12.0)
-	if not from_region.is_empty():
-		var gate := RegionAtlas.gate_position(region_id, from_region)
-		spawn = Vector3(gate.x, 0.0, gate.z) * 0.88
+	var from_key: String = str(RegionProgression.arrival_source_key())
+	var spawn := Vector3(0.0, 0.0, 14.5)
+	var arrived := false
+	if not from_key.is_empty():
+		var src := RegionAtlas.parse_destination(from_key, region_id)
+		var s_region := str(src.get("region", ""))
+		var s_sub := str(src.get("sub", "city"))
+		var gate := Vector3.ZERO
+		if s_region == region_id:
+			gate = RegionAtlas.sub_gate_position(sub_location, s_sub)
+		else:
+			gate = RegionAtlas.gate_position(region_id, s_region)
+		spawn = gate * 0.88
 		spawn.y = _height(spawn.x, spawn.z) + 0.15
+		arrived = true
+	elif sub_location != "city":
+		# No travel record (fresh load in the wild): arrive beside the gate
+		# that leads back toward the town side of the realm.
+		var first_sub := "field"
+		if sub_location == "sanctuary":
+			first_sub = "field"
+		var gate2 := RegionAtlas.sub_gate_position(sub_location, first_sub) * 0.88
+		spawn = Vector3(gate2.x, _height(gate2.x, gate2.z) + 0.15, gate2.z)
 	else:
 		spawn.y = 0.15
 	player.global_position = spawn
 	player.velocity = Vector3.ZERO
-	var facing := atan2(-spawn.x, -spawn.z) if not from_region.is_empty() else PI
+	var facing := atan2(-spawn.x, -spawn.z) if arrived else PI
 	player.rotation.y = facing
 	if "_spawn_position" in player:
 		player.set("_spawn_position", spawn)
@@ -1409,7 +1891,7 @@ func _apply_spawn() -> void:
 		camera.look_at(player.global_position + Vector3(0, 1.0, 0), Vector3.UP)
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("show_toast"):
-		hud.call("show_toast", "%s  ·  %s" % [str(profile.get("name", region_id)), str(profile.get("subtitle", ""))], 4.2)
+		hud.call("show_toast", "%s  ·  %s" % [str(profile.get("subtitle", profile.get("name", region_id))), str(profile.get("name", region_id)) if sub_location == "city" else str(RegionAtlas.SUB_NAMES.get(sub_location, ""))], 4.2)
 
 func _add_point(id: String, kind: String, position: Vector3, title: String, color: Color, mat_id := "", required_level := 1, dungeon_id := "", requires := "", service_id := "") -> void:
 	if kind in ["treasure", "landmark"] and RegionProgression.has_discovery(region_id, id):
@@ -1459,10 +1941,24 @@ func _add_cylinder(parent: Node3D, position: Vector3, radius: float, height: flo
 	parent.add_child(node)
 	return node
 
+func _add_sphere(parent: Node3D, position: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 16
+	mesh.rings = 8
+	node.mesh = mesh
+	node.material_override = material
+	node.position = position
+	parent.add_child(node)
+	return node
+
 ## HUD zone banner reads what the hero is standing near.
 func zone_info_at(position: Vector3) -> Dictionary:
-	if Vector2(position.x, position.z).length() < 22.0:
-		return {"title": str(profile.get("town", "Town")).to_upper(), "subtitle": "%s  ·  Regional Sanctuary" % str(profile.get("name", region_id))}
+	var sub_label := str(RegionAtlas.SUB_NAMES.get(sub_location, ""))
+	if sub_location == "city" and Vector2(position.x, position.z).length() < 22.0:
+		return {"title": str(profile.get("town", "Town")).to_upper(), "subtitle": "%s  ·  %s  ·  %s" % [str(RegionAtlas.profile(region_id).get("name", region_id)), sub_label, "Safe Haven"]}
 	var env_node := get_node_or_null("RegionEnvironment")
 	if env_node != null and env_node.has_method("zone_info_at"):
 		var env_info: Dictionary = env_node.call("zone_info_at", position)
@@ -1477,16 +1973,16 @@ func zone_info_at(position: Vector3) -> Dictionary:
 			best = d
 			best_title = str(lm.get("title", ""))
 	if not best_title.is_empty():
-		return {"title": best_title.to_upper(), "subtitle": str(profile.get("name", region_id))}
+		return {"title": best_title.to_upper(), "subtitle": "%s  ·  %s" % [str(RegionAtlas.profile(region_id).get("name", region_id)), "Normal Field"]}
 	var env: Dictionary = profile.get("environment", {})
 	var env_mechanic := str(env.get("mechanic", ""))
 	var r := Vector2(position.x, position.z).length()
 	if r > 56.0:
-		return {"title": "THE WAYGATE RING", "subtitle": "%s  ·  %s" % [str(profile.get("name", region_id)), env_mechanic] if not env_mechanic.is_empty() else str(profile.get("name", region_id))}
-	var sub := str(profile.get("subtitle", ""))
+		return {"title": "THE WAYGATE RING", "subtitle": "%s  ·  %s  ·  %s" % [str(profile.get("base_name", profile.get("name", region_id))), sub_label, env_mechanic] if not env_mechanic.is_empty() else str(RegionAtlas.profile(region_id).get("name", region_id))}
+	var sub := "%s  ·  %s" % [str(RegionAtlas.profile(region_id).get("name", region_id)), sub_label]
 	if not env_mechanic.is_empty():
-		sub = "%s  ·  %s" % [sub, env_mechanic]
-	return {"title": str(profile.get("name", region_id)).to_upper(), "subtitle": sub}
+		sub += "  ·  " + env_mechanic
+	return {"title": str(profile.get("town", profile.get("base_name", profile.get("name", region_id)))).to_upper() if sub_location == "city" else str(RegionAtlas.profile(region_id).get("name", region_id)).to_upper(), "subtitle": sub}
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -1498,6 +1994,13 @@ func _process(delta: float) -> void:
 		if is_instance_valid(node):
 			node.rotation.z = sin(_time * 0.62 + float(entry.get("phase", 0.0))) * float(entry.get("amp", 0.02))
 	_boss_check -= delta
+	if _sigil_crystal != null and is_instance_valid(_sigil_crystal):
+		if _sigil_awake:
+			_sigil_crystal.rotation.y += delta * 0.9
+			_sigil_crystal.position.y = _sigil_base_y + sin(_time * 1.8) * 0.28
+		else:
+			_sigil_crystal.rotation.y += delta * 0.18
+			_sigil_crystal.position.y = _sigil_base_y + sin(_time * 1.1) * 0.06
 	if _boss_check <= 0.0:
 		_boss_check = 1.0
 		if _boss != null and is_instance_valid(_boss) and bool(_boss.get("dormant")) and not bool(_boss.call("is_defeated")):
@@ -1505,8 +2008,9 @@ func _process(delta: float) -> void:
 				_boss.call("awaken")
 				var hud := get_tree().get_first_node_in_group("hud")
 				if hud != null and hud.has_method("show_toast"):
-					hud.call("show_toast", "%s awakens at the far arena!" % str(profile.get("boss_name", "The regional boss")), 5.0)
-	if not _event_active:
+					var boss_title := str(profile.get("colossal_name", "The Colossal Guardian")) if sub_location == "sanctuary" else str(profile.get("boss_name", "The regional boss"))
+					hud.call("show_toast", "%s awakens at the far arena!" % boss_title, 5.0)
+	if not _event_active and sub_location in ["field", "depths"]:
 		_event_timer -= delta
 		if _event_timer <= 0.0:
 			_begin_rift_surge()
@@ -1540,8 +2044,10 @@ func _begin_rift_surge() -> void:
 			monster.set("attack_range", float(best["range"]))
 			monster.set("attack_interval", float(best["interval"]))
 			monster.set("aggro_range", maxf(float(best["aggro"]), 22.0))
-			monster.set("xp_reward", float(best["xp"]) * 1.5)
-			monster.set("gold_reward", int(round(float(best["gold"]) * 1.5)))
+			var xp_mult := _realm_xp_mult()
+			var gold_mult := _realm_gold_mult()
+			monster.set("xp_reward", float(best["xp"]) * 1.5 * xp_mult)
+			monster.set("gold_reward", int(round(float(best["gold"]) * 1.5 * gold_mult)))
 		else:
 			monster = LEGACY_MONSTER_SCENE.instantiate() as CharacterBody3D
 			monster.set("variant", kind)
@@ -1549,8 +2055,10 @@ func _begin_rift_surge() -> void:
 			monster.set("max_health", (95.0 + float(level) * 18.0) * 1.35)
 			monster.set("health", float(monster.get("max_health")))
 			monster.set("damage", (11.0 + float(level) * 2.4) * 1.3)
-			monster.set("xp_reward", 52.0 + float(level) * 20.0)
-			monster.set("gold_reward", 12 + level * 4)
+			var xp_mult := _realm_xp_mult()
+			var gold_mult := _realm_gold_mult()
+			monster.set("xp_reward", (52.0 + float(level) * 20.0) * xp_mult)
+			monster.set("gold_reward", int(round(float(12 + level * 4) * gold_mult)))
 		monster.set("boss_respawns", false)
 		monster.position = spawn_position
 		add_child(monster)
@@ -1577,5 +2085,5 @@ func _on_rift_monster_defeated(_monster: Node, source_event: String) -> void:
 		if hud.has_method("grant_dungeon_loot"):
 			hud.call("grant_dungeon_loot", [{"id": material, "amount": 3}], 0, "Rift surge")
 		if hud.has_method("grant_realm_boon"):
-			hud.call("grant_realm_boon", "Rift surge secured", 80 + int(profile.get("level", 1)) * 20, 110.0 + float(profile.get("level", 1)) * 26.0, 0.1)
+			hud.call("grant_realm_boon", "Rift surge secured", 80 + int(profile.get("level", 1)) * 20, 0.0, 0.1, false)
 	_event_timer = 170.0

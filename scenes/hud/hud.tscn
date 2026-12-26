@@ -382,18 +382,30 @@ anchor_right = 1.0
 offset_left = -326.0
 offset_top = 318.0
 offset_right = -26.0
-offset_bottom = 516.0
+offset_bottom = 512.0
 grow_horizontal = 0
 script = ExtResource("2_ornate")
 fill_color = Color(0.05, 0.04, 0.03, 0.88)
 border_color = Color(0.74, 0.6, 0.32, 0.95)
 
+[node name="QuestTag" type="Label" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 7.0
+offset_right = 282.0
+offset_bottom = 19.0
+theme_override_colors/font_color = Color(0.74, 0.6, 0.32, 0.95)
+theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 8
+text = "MAIN QUEST  ·  SIGIL PILGRIMAGE"
+
 [node name="QuestTitle" type="Label" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 12.0
+offset_top = 20.0
 offset_right = 282.0
-offset_bottom = 34.0
+offset_bottom = 40.0
 theme_override_colors/font_color = Color(0.92, 0.82, 0.6, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.95)
 theme_override_constants/outline_size = 4
@@ -403,74 +415,119 @@ text = "A QUIET ERRAND"
 [node name="QuestChapter" type="Label" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 34.0
+offset_top = 40.0
 offset_right = 282.0
-offset_bottom = 48.0
+offset_bottom = 52.0
 theme_override_colors/font_color = Color(0.55, 0.51, 0.43, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 8
 text = "CHAPTER I  ·  THE OLD WELL"
 
+[node name="QuestProgress" type="Control" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 57.0
+offset_right = 282.0
+offset_bottom = 63.0
+mouse_filter = 2
+script = ExtResource("3_bar")
+fill_color = Color(0.78, 0.6, 0.26, 1)
+show_ticks = false
+show_ghost = false
+
 [node name="QuestDivider" type="ColorRect" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 56.0
+offset_top = 68.0
 offset_right = 282.0
-offset_bottom = 57.0
+offset_bottom = 69.0
 mouse_filter = 2
 color = Color(0.84, 0.7, 0.4, 0.32)
 
 [node name="Objective1" type="Label" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 66.0
+offset_top = 75.0
 offset_right = 282.0
-offset_bottom = 96.0
+offset_bottom = 93.0
 theme_override_colors/font_color = Color(0.82, 0.78, 0.68, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "·  Seek the Wayfarer by the old well"
 autowrap_mode = 3
 
 [node name="Objective2" type="Label" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 98.0
+offset_top = 93.0
 offset_right = 282.0
-offset_bottom = 128.0
+offset_bottom = 111.0
 theme_override_colors/font_color = Color(0.84, 0.7, 0.4, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "·  Strike the practice dummies    0 / 3"
-autowrap_mode = 3
-
-[node name="Objective3" type="Label" parent="Root/QuestPanel"]
-layout_mode = 0
-offset_left = 18.0
-offset_top = 130.0
-offset_right = 282.0
-offset_bottom = 160.0
-theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
-theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 11
-text = "·  Return to the Wayfarer"
 autowrap_mode = 3
 
 [node name="Reward" type="Label" parent="Root/QuestPanel"]
 layout_mode = 0
 offset_left = 18.0
-offset_top = 168.0
-offset_right = 296.0
-offset_bottom = 184.0
+offset_top = 112.0
+offset_right = 282.0
+offset_bottom = 124.0
 theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
 theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 8
 text = "REWARD      120 GOLD"
+
+[node name="QuestDivider2" type="ColorRect" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 128.0
+offset_right = 282.0
+offset_bottom = 129.0
+mouse_filter = 2
+color = Color(0.84, 0.7, 0.4, 0.2)
+
+[node name="SideTag" type="Label" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 133.0
+offset_right = 282.0
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0.58, 0.7, 0.8, 0.95)
+theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 8
+text = "SIDE QUEST  ·  TOMAS'S HUNT"
+
+[node name="Objective3" type="Label" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 146.0
+offset_right = 282.0
+offset_bottom = 172.0
+theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 10
+text = "·  Tomas has work for a hunter by the gate"
+autowrap_mode = 3
+
+[node name="SideReward" type="Label" parent="Root/QuestPanel"]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 174.0
+offset_right = 282.0
+offset_bottom = 186.0
+theme_override_colors/font_color = Color(0.63, 0.58, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.024, 0.018, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 8
+text = "REWARD      90 GOLD  ·  220 XP"
 
 [node name="Quickbar" type="Control" parent="Root"]
 layout_mode = 1

@@ -8,10 +8,37 @@ extends RefCounted
 const MAP_SIZE := 176.0
 const WORLD_SEED := 7041
 
+## Ten realms, each spanning one ten-level band (0–10, 10–20 … 90–100).
+## Every realm has four sub-locations: Main City, Normal Field, Deep Field &
+## Dungeons, and the Sigil Sanctuary. The two legacy profiles (vault, sunscar)
+## remain in PROFILES for old saves and bestiary data but are not part of the
+## active realm order.
 const REGION_ORDER := [
-	"hearthmere", "furrows", "tideglass", "whisperwood", "greyspire", "cinder",
-	"vault", "barrows", "frostspine", "sunscar", "skyhold", "crown",
+	"hearthmere", "furrows", "tideglass", "whisperwood", "greyspire",
+	"frostspine", "cinder", "barrows", "skyhold", "crown",
 ]
+
+const REALM_BANDS := [
+	Vector2i(0, 10), Vector2i(10, 20), Vector2i(20, 30), Vector2i(30, 40),
+	Vector2i(40, 50), Vector2i(50, 60), Vector2i(60, 70), Vector2i(70, 80),
+	Vector2i(80, 90), Vector2i(90, 100),
+]
+
+const SUBLOCATIONS := ["city", "field", "depths", "sanctuary"]
+const SUB_NAMES := {
+	"city": "Main City",
+	"field": "Normal Field",
+	"depths": "Deep Field & Dungeons",
+	"sanctuary": "Sigil Sanctuary",
+}
+
+## Symmetric sub-location routes inside a realm.
+const SUB_ROUTES := {
+	"city": ["field"],
+	"field": ["city", "depths", "sanctuary"],
+	"depths": ["field", "sanctuary"],
+	"sanctuary": ["field", "depths"],
+}
 
 const PROFILES := {
 	"hearthmere": {
@@ -23,7 +50,7 @@ const PROFILES := {
 		"town": "Hearthmere", "town_style": "timber",
 		"monsters": ["wick_moth", "bramblehog", "hollow_scarecrow"],
 		"elite": "lantern_revenant", "elite_name": "The Lantern Revenant",
-		"boss": "briar_warden", "boss_name": "The Briar Warden", "boss_pos": Vector2(0, -66),
+		"boss": "briar_warden", "boss_name": "The Briar Warden", "boss_pos": Vector2(0, -30),
 		"materials": ["hearth_herb", "plains_grain", "sheep_wool"],
 		"dungeon": "The Under-Reach",
 		"dungeons": [
@@ -52,7 +79,7 @@ const PROFILES := {
 		"town": "Millcross", "town_style": "farm",
 		"monsters": ["golden_shrike", "harvest_effigy", "granary_gnawer"],
 		"elite": "threshing_reaper", "elite_name": "The Threshing Reaper",
-		"boss": "harvest_tyrant", "boss_name": "The Harvest Tyrant", "boss_pos": Vector2(0, -66),
+		"boss": "harvest_tyrant", "boss_name": "The Harvest Tyrant", "boss_pos": Vector2(0, -30),
 		"materials": ["plains_grain", "sheep_wool", "windmill_iron", "apple_honey"],
 		"dungeon": "The Sunken Granary",
 		"dungeons": [
@@ -81,7 +108,7 @@ const PROFILES := {
 		"town": "Saltmere", "town_style": "coastal",
 		"monsters": ["saltglass_crab", "moon_tide_jelly", "tideglass_siren"],
 		"elite": "wreckers_gale", "elite_name": "The Wrecker's Gale",
-		"boss": "moon_tide_wraith", "boss_name": "The Moon-Tide Wraith", "boss_pos": Vector2(0, -66),
+		"boss": "moon_tide_wraith", "boss_name": "The Moon-Tide Wraith", "boss_pos": Vector2(0, -30),
 		"materials": ["tide_pearl", "salt_crystal", "kelp_silk"],
 		"dungeon": "The Drowned Bell Caves",
 		"dungeons": [
@@ -110,7 +137,7 @@ const PROFILES := {
 		"town": "Mosslight Hamlet", "town_style": "moss",
 		"monsters": ["foxglove_trickster", "lantern_owl", "mossback_tortoise"],
 		"elite": "rootbound_knight", "elite_name": "The Rootbound Knight",
-		"boss": "elder_briar", "boss_name": "The Elder Briar", "boss_pos": Vector2(0, -66),
+		"boss": "elder_briar", "boss_name": "The Elder Briar", "boss_pos": Vector2(0, -30),
 		"materials": ["whisper_spore", "fae_dew", "elder_bark"],
 		"dungeon": "The Moss-Crowned Vault",
 		"dungeons": [
@@ -139,7 +166,7 @@ const PROFILES := {
 		"town": "Northwatch", "town_style": "stone",
 		"monsters": ["causeway_raven", "causeway_sentry", "tattered_banner"],
 		"elite": "oathless_captain", "elite_name": "The Oathless Captain",
-		"boss": "dead_king", "boss_name": "The Keep's Dead King", "boss_pos": Vector2(0, -66),
+		"boss": "dead_king", "boss_name": "The Keep's Dead King", "boss_pos": Vector2(0, -30),
 		"materials": ["keep_steel", "banner_cloth", "crypt_mortar"],
 		"dungeon": "The King's Road Catacombs",
 		"dungeons": [
@@ -168,7 +195,7 @@ const PROFILES := {
 		"town": "Ashen Rest", "town_style": "basalt",
 		"monsters": ["cinderhound", "ash_imp", "slag_beetle"],
 		"elite": "cinder_colossus", "elite_name": "The Cinder Colossus",
-		"boss": "ember_tyrant", "boss_name": "The Ember Tyrant", "boss_pos": Vector2(0, -66),
+		"boss": "ember_tyrant", "boss_name": "The Ember Tyrant", "boss_pos": Vector2(0, -30),
 		"materials": ["cinder_slag", "ember_bloom", "obsidian_shard"],
 		"dungeon": "The Furnace Below",
 		"dungeons": [
@@ -197,7 +224,7 @@ const PROFILES := {
 		"town": "Rootward Camp", "town_style": "ruin",
 		"monsters": ["reliquary_golem", "drowned_acolyte", "root_crawler"],
 		"elite": "rootbound_acolyte", "elite_name": "The Rootbound Acolyte",
-		"boss": "rimebound_reliquary", "boss_name": "The Rimebound Reliquary", "boss_pos": Vector2(0, -66),
+		"boss": "rimebound_reliquary", "boss_name": "The Rimebound Reliquary", "boss_pos": Vector2(0, -30),
 		"materials": ["root_copper", "reliquary_shard", "drowned_amber"],
 		"dungeon": "The Drowned Reliquary",
 		"dungeons": [
@@ -226,7 +253,7 @@ const PROFILES := {
 		"town": "Lantern's End", "town_style": "barrow",
 		"monsters": ["cairn_wight", "grave_moth", "moor_hound"],
 		"elite": "cairn_champion", "elite_name": "The Cairn Champion",
-		"boss": "barrow_king", "boss_name": "The Barrow King", "boss_pos": Vector2(0, -66),
+		"boss": "barrow_king", "boss_name": "The Barrow King", "boss_pos": Vector2(0, -30),
 		"materials": ["grave_silver", "cairn_bone", "frost_moss"],
 		"dungeon": "The Nine Kings' Tomb",
 		"dungeons": [
@@ -255,7 +282,7 @@ const PROFILES := {
 		"town": "Coldharbor", "town_style": "snow",
 		"monsters": ["snowback_yeti", "rime_wisp", "glacier_wolf"],
 		"elite": "glacier_wraith", "elite_name": "The Glacier Wraith",
-		"boss": "blueglass_leviathan", "boss_name": "The Blueglass Leviathan", "boss_pos": Vector2(0, -66),
+		"boss": "blueglass_leviathan", "boss_name": "The Blueglass Leviathan", "boss_pos": Vector2(0, -30),
 		"materials": ["frost_shard", "snow_lotus", "mammoth_ivory"],
 		"dungeon": "The Blueglass Glacier",
 		"dungeons": [
@@ -284,7 +311,7 @@ const PROFILES := {
 		"town": "Suncleft", "town_style": "sandstone",
 		"monsters": ["glass_scarab", "dune_asp", "mirage_djinn"],
 		"elite": "dune_tyrant", "elite_name": "The Dune Tyrant",
-		"boss": "glass_pharaoh", "boss_name": "The Glass Pharaoh", "boss_pos": Vector2(0, -66),
+		"boss": "glass_pharaoh", "boss_name": "The Glass Pharaoh", "boss_pos": Vector2(0, -30),
 		"materials": ["sun_glass", "desert_spice", "amber_resin"],
 		"dungeon": "The Buried Sun Temple",
 		"dungeons": [
@@ -313,7 +340,7 @@ const PROFILES := {
 		"town": "Cloudrest", "town_style": "aether",
 		"monsters": ["storm_harpy", "aether_serpent", "cloud_sprite"],
 		"elite": "storm_acolyte", "elite_name": "The Storm Acolyte",
-		"boss": "stormward_colossus", "boss_name": "The Stormward Colossus", "boss_pos": Vector2(0, -66),
+		"boss": "stormward_colossus", "boss_name": "The Stormward Colossus", "boss_pos": Vector2(0, -30),
 		"materials": ["sky_feather", "cloud_crystal", "aether_dust"],
 		"dungeon": "The Stormglass Observatory",
 		"dungeons": [
@@ -342,7 +369,7 @@ const PROFILES := {
 		"town": "The Last Vigil", "town_style": "void",
 		"monsters": ["null_stalker", "hollow_herald", "obsidian_sentinel"],
 		"elite": "crown_herald", "elite_name": "The Crown Herald",
-		"boss": "ashen_sovereign", "boss_name": "The Ashen Sovereign", "boss_pos": Vector2(0, -66),
+		"boss": "ashen_sovereign", "boss_name": "The Ashen Sovereign", "boss_pos": Vector2(0, -30),
 		"materials": ["void_obsidian", "crown_ash", "sovereign_tear"],
 		"dungeon": "The Sovereign's Labyrinth",
 		"dungeons": [
@@ -364,24 +391,44 @@ const PROFILES := {
 	},
 }
 
-## Symmetric route graph. Every physical waygate leads to its listed neighbour.
+## Each realm's Sigil Sanctuary is guarded by its own colossal guardian: a
+## new, realm-themed boss variant (dungeon bosses keep their old variants).
+const COLOSSALS := {
+	"hearthmere": {"variant": "briar_colossus", "name": "The Briar Colossus", "style": "briar"},
+	"furrows": {"variant": "harvest_colossus", "name": "The Harvest Colossus", "style": "harvest"},
+	"tideglass": {"variant": "tide_colossus", "name": "The Tide Colossus", "style": "tide"},
+	"whisperwood": {"variant": "root_colossus", "name": "The Root Colossus", "style": "root"},
+	"greyspire": {"variant": "watch_colossus", "name": "The Watch Colossus", "style": "watch"},
+	"frostspine": {"variant": "frost_colossus", "name": "The Frost Colossus", "style": "frost"},
+	"cinder": {"variant": "inferno_colossus", "name": "The Inferno Colossus", "style": "inferno"},
+	"barrows": {"variant": "barrow_colossus", "name": "The Barrow Colossus", "style": "barrow"},
+	"skyhold": {"variant": "storm_colossus", "name": "The Storm Colossus", "style": "storm"},
+	"crown": {"variant": "crown_colossus", "name": "The Crown Colossus", "style": "crown"},
+}
+
+## Symmetric route graph among the ten realms. Every physical waygate in a
+## Main City leads to its listed neighbour's Main City.
 const ROUTES := {
 	"hearthmere": ["furrows", "whisperwood", "tideglass"],
 	"furrows": ["hearthmere", "greyspire", "cinder"],
-	"tideglass": ["hearthmere", "sunscar"],
-	"whisperwood": ["hearthmere", "vault", "cinder"],
-	"greyspire": ["furrows", "barrows", "vault", "frostspine"],
-	"cinder": ["furrows", "whisperwood", "barrows", "sunscar"],
-	"vault": ["whisperwood", "greyspire", "crown", "skyhold"],
-	"barrows": ["greyspire", "cinder", "crown", "frostspine"],
+	"tideglass": ["hearthmere", "cinder"],
+	"whisperwood": ["hearthmere", "greyspire", "cinder"],
+	"greyspire": ["furrows", "whisperwood", "barrows", "frostspine"],
 	"frostspine": ["greyspire", "barrows", "skyhold"],
-	"sunscar": ["cinder", "tideglass", "skyhold"],
-	"skyhold": ["vault", "crown", "frostspine", "sunscar"],
-	"crown": ["vault", "barrows", "skyhold"],
+	"cinder": ["furrows", "tideglass", "whisperwood", "barrows"],
+	"barrows": ["greyspire", "cinder", "frostspine", "skyhold", "crown"],
+	"skyhold": ["barrows", "frostspine", "crown"],
+	"crown": ["skyhold", "barrows"],
 }
 
 static func profile(region_id: String) -> Dictionary:
-	return PROFILES.get(region_id, PROFILES["hearthmere"])
+	var base: Dictionary = (PROFILES.get(region_id, PROFILES["hearthmere"]) as Dictionary).duplicate(true)
+	if not base.has("colossal") and COLOSSALS.has(region_id):
+		var col: Dictionary = COLOSSALS[region_id]
+		base["colossal"] = str(col.get("variant", ""))
+		base["colossal_name"] = str(col.get("name", "The Colossal Guardian"))
+		base["colossal_style"] = str(col.get("style", ""))
+	return base
 
 static func routes(region_id: String) -> Array:
 	return ROUTES.get(region_id, [])
@@ -412,9 +459,140 @@ static func gate_position(region_id: String, destination: String) -> Vector3:
 	var angle := TAU * float(index) / maxf(float(neighbors.size()), 1.0) - PI * 0.5
 	return Vector3(cos(angle) * 76.0, 0.0, sin(angle) * 76.0)
 
-static func gate_position_for_destination(destination: String) -> Vector3:
-	# An arrival gate sits where the destination would place a portal back to
-	# the region we came from, just inside the rim.
-	var neighbors: Array = routes(destination)
-	var index := neighbors.find(destination)
-	return Vector3(0.0, 0.0, 0.0)
+static func realm_index(region_id: String) -> int:
+	return REGION_ORDER.find(region_id)
+
+static func is_active_realm(region_id: String) -> bool:
+	return REGION_ORDER.has(region_id)
+
+## Level band (low, high) for a realm, e.g. hearthmere → (0, 10).
+static func realm_band(region_id: String) -> Vector2i:
+	var idx := REGION_ORDER.find(region_id)
+	if idx < 0:
+		return Vector2i(0, 10)
+	return REALM_BANDS[clampi(idx, 0, REALM_BANDS.size() - 1)]
+
+static func level_range_text(region_id: String) -> String:
+	var band := realm_band(region_id)
+	return "Lv %d–%d" % [band.x, band.y]
+
+static func is_sub_location(sub: String) -> bool:
+	return SUBLOCATIONS.has(sub)
+
+static func sub_routes(sub: String) -> Array:
+	return SUB_ROUTES.get(sub, [])
+
+static func sub_display_name(region_id: String, sub: String) -> String:
+	var base := profile(region_id)
+	var realm_name := str(base.get("base_name", base.get("name", region_id)))
+	match sub:
+		"city":
+			return "%s · %s" % [str(base.get("town", realm_name)), "Main City of " + realm_name]
+		"field":
+			return "%s · %s" % [realm_name, "Normal Field"]
+		"depths":
+			return "%s · %s" % [realm_name, "Deep Field & Dungeons"]
+		"sanctuary":
+			return "%s · %s" % [realm_name, "Sigil Sanctuary"]
+	return realm_name
+
+## Returns a profile copy tuned for a realm's sub-location: same realm
+## identity and monsters, with a distinct sky/fog/ground mood and subtitle.
+static func sub_profile(region_id: String, sub: String) -> Dictionary:
+	var base: Dictionary = profile(region_id).duplicate(true)
+	var s := sub if SUBLOCATIONS.has(sub) else "city"
+	var realm_name := str(base.get("name", region_id))
+	base["sub"] = s
+	base["sub_name"] = str(SUB_NAMES[s])
+	base["base_name"] = realm_name
+	var env: Dictionary = base.get("environment", {}).duplicate(true)
+	var env_name := str(env.get("name", realm_name))
+	var accent: Color = base.get("accent", Color.WHITE)
+	var sky: Color = base.get("sky", Color(0.35, 0.52, 0.78))
+	var fog: Color = base.get("fog", Color(0.7, 0.72, 0.7))
+	var ground: Color = base.get("ground", Color(0.3, 0.35, 0.3))
+	match s:
+		"city":
+			base["subtitle"] = "%s · %s · Safe Haven" % [str(base.get("town", "Settlement")), "Main City"]
+			base["sky"] = sky.lerp(Color(0.42, 0.36, 0.3), 0.18).lightened(0.04)
+			base["fog"] = fog.lerp(accent, 0.08)
+			env["summary"] = "The safe heart of %s: guild board, forge, wayfarer's inn, waystone and the sub-location gates. %s" % [realm_name, str(env.get("summary", ""))]
+		"field":
+			base["subtitle"] = "%s · Normal Field" % realm_name
+			env["name"] = "%s Field" % env_name
+			env["summary"] = "Wild country beyond the town walls: roaming packs, gathering nodes, landmarks and concealed caches. %s" % str(env.get("summary", ""))
+		"depths":
+			base["subtitle"] = "%s · Deep Field & Dungeons" % realm_name
+			base["sky"] = sky.darkened(0.5).lerp(accent.darkened(0.72), 0.25)
+			base["fog"] = fog.darkened(0.45).lerp(accent.darkened(0.6), 0.2)
+			base["ground"] = ground.darkened(0.28).lerp(accent.darkened(0.65), 0.12)
+			env["name"] = "The Deep %s" % env_name
+			env["mechanic"] = "%s Depths" % str(env.get("mechanic", "Deep Currents"))
+			env["summary"] = "A shadowed frontier of the realm: the regional elite prowls here beside both dungeon gates. %s" % str(env.get("summary", ""))
+		"sanctuary":
+			base["subtitle"] = "%s · Sigil Sanctuary" % realm_name
+			base["sky"] = sky.darkened(0.62).lerp(accent.darkened(0.55), 0.32)
+			base["fog"] = fog.darkened(0.55).lerp(accent.darkened(0.35), 0.35)
+			base["ground"] = ground.darkened(0.4).lerp(accent.darkened(0.6), 0.2)
+			env["name"] = "%s Sigil Grounds" % env_name
+			env["mechanic"] = "%s Sigil" % str(env.get("mechanic", "Guardian Sigil"))
+			env["summary"] = "The core of the realm: the colossal guardian holds the arena before the realm's Elder Sigil. %s" % str(env.get("summary", ""))
+	base["environment"] = env
+	return base
+
+## Sub-location gate positions around the rim; symmetric per location so the
+## return gate always sits where arrivals expect it.
+static func sub_gate_position(sub: String, target_sub: String) -> Vector3:
+	# The Sigil Sanctuary has its own forecourt east of the maze: the field
+	# gate stands directly east of the maze mouth, the dungeon gate south-east
+	# of the forecourt steps. Placed on the central sanctuary axis (z = -30).
+	if sub == "sanctuary":
+		match target_sub:
+			"field": return Vector3(58.0, 0.0, -30.0)
+			"depths": return Vector3(58.0, 0.0, -18.0)
+		return Vector3(58.0, 0.0, -30.0)
+	var neighbors: Array = SUB_ROUTES.get(sub, [])
+	var index := neighbors.find(target_sub)
+	if index < 0:
+		return Vector3(0.0, 0.0, -64.0)
+	var count := maxf(float(neighbors.size()), 1.0)
+	var phase := -PI * 0.5
+	match sub:
+		"field": phase = PI * 0.5
+		"depths": phase = PI * 0.25
+		"sanctuary": phase = -PI * 0.25
+	var angle := TAU * float(index) / count + phase
+	return Vector3(cos(angle) * 64.0, 0.0, sin(angle) * 64.0)
+
+## Parses either "hearthmere" (realm → city), "hearthmere:field", or a bare
+## sub-location name resolved against `context_region`.
+static func parse_destination(destination: String, context_region := "") -> Dictionary:
+	var text := destination.strip_edges()
+	if text.contains(":"):
+		var parts := text.split(":", true, 1)
+		var reg := str(parts[0])
+		var sub := str(parts[1]) if parts.size() > 1 else "city"
+		if not is_active_realm(reg):
+			reg = context_region if is_active_realm(context_region) else "hearthmere"
+		if not is_sub_location(sub):
+			sub = "city"
+		return {"region": reg, "sub": sub, "key": destination_key(reg, sub)}
+	if is_active_realm(text):
+		return {"region": text, "sub": "city", "key": destination_key(text, "city")}
+	if is_sub_location(text):
+		var reg2 := context_region if is_active_realm(context_region) else "hearthmere"
+		return {"region": reg2, "sub": text, "key": destination_key(reg2, text)}
+	return {"region": "", "sub": "", "key": destination}
+
+static func destination_key(region_id: String, sub: String) -> String:
+	return region_id if sub == "city" or sub.is_empty() else "%s:%s" % [region_id, sub]
+
+static func destination_label(destination: String, context_region := "") -> String:
+	var parsed := parse_destination(destination, context_region)
+	var reg := str(parsed.get("region", ""))
+	if reg.is_empty():
+		return destination
+	var sub := str(parsed.get("sub", "city"))
+	if sub == "city":
+		return str(profile(reg).get("name", reg))
+	return sub_display_name(reg, sub)

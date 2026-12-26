@@ -81,7 +81,7 @@ func interact(_player: Node) -> void:
 			RegionProgression.gather(region_id, material, 2)
 			var hud := get_tree().get_first_node_in_group("hud")
 			if hud != null and hud.has_method("grant_realm_boon"):
-				hud.call("grant_realm_boon", display_title, 60 + int(RegionAtlas.profile(region_id).get("level", 1)) * 18, 95.0, 0.08)
+				hud.call("grant_realm_boon", display_title, 60 + int(RegionAtlas.profile(region_id).get("level", 1)) * 18, 0.0, 0.08, false)
 			_toast("You uncover %s and its regional cache of %s." % [display_title, str(REGIONAL_LOOT.MATERIALS.get(material, {}).get("name", material))])
 			queue_free()
 		"waystone":
@@ -89,24 +89,35 @@ func interact(_player: Node) -> void:
 			RegionProgression.record_exploration(region_id, point_id)
 			var hud := get_tree().get_first_node_in_group("hud")
 			if hud != null and hud.has_method("grant_realm_boon"):
-				hud.call("grant_realm_boon", "Waystone of %s" % str(RegionAtlas.profile(region_id).get("name", region_id)), 25 if first else 0, 80.0 if first else 0.0, 0.30)
+				hud.call("grant_realm_boon", "Waystone of %s" % str(RegionAtlas.profile(region_id).get("name", region_id)), 25 if first else 0, 0.0, 0.30, false)
 			if first:
 				_toast("The waystone wakes. The regional boss can now be roused once the elite and dungeon are dealt with.")
 		"service":
-			if "forge" in display_title.to_lower() or service_id == "forge":
-				RegionProgression.open_forge(region_id)
-			elif "guild" in display_title.to_lower() or service_id == "guild":
-				RegionProgression.open_contract_board(region_id)
-			else:
-				var hud := get_tree().get_first_node_in_group("hud")
-				if hud != null and hud.has_method("grant_realm_boon"):
-					hud.call("grant_realm_boon", display_title, 0, 0.0, 0.18)
+			var hud := get_tree().get_first_node_in_group("hud")
+			match service_id:
+				"forge", "smith":
+					RegionProgression.open_forge(region_id)
+				"guild":
+					RegionProgression.open_contract_board(region_id)
+				"inn":
+					if hud != null and hud.has_method("_realm_rest"):
+						hud.call("_realm_rest", region_id)
+				"shop":
+					if hud != null and hud.has_method("open_realm_shop"):
+						hud.call("open_realm_shop", region_id)
+				_:
+					if "forge" in display_title.to_lower():
+						RegionProgression.open_forge(region_id)
+					elif "guild" in display_title.to_lower():
+						RegionProgression.open_contract_board(region_id)
+					elif hud != null and hud.has_method("grant_realm_boon"):
+						hud.call("grant_realm_boon", display_title, 0, 0.0, 0.18, false)
 		_:
 			if not RegionProgression.has_discovery(region_id, point_id):
 				RegionProgression.record_exploration(region_id, point_id)
 				var hud := get_tree().get_first_node_in_group("hud")
 				if hud != null and hud.has_method("grant_realm_boon"):
-					hud.call("grant_realm_boon", display_title, reward_gold, 75.0, 0.03)
+					hud.call("grant_realm_boon", display_title, reward_gold, 0.0, 0.03, false)
 				_toast("Discovered %s." % display_title)
 			queue_free()
 
