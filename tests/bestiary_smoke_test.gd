@@ -1,9 +1,10 @@
 extends Node
 
-## Bestiary smoke test: every one of the 60 region creatures is instantiated
-## through creature.tscn, its rig is built, and every attack preset in its
-## kit is played out against a dummy target so planning, timelines, effect
-## ticks and all pose animations are exercised headlessly.
+## Bestiary smoke test: every one of the 70 region creatures (including the ten
+## Sigil Sanctuary colossals) is instantiated through creature.tscn, its rig is
+## built, and every attack preset in its kit is played out against a dummy
+## target so planning, timelines, effect ticks and all pose animations are
+## exercised headlessly.
 
 const CREATURE := preload("res://scenes/world/creature.tscn")
 
@@ -24,8 +25,8 @@ func _fail(msg: String) -> void:
 
 func _run() -> void:
 	var ids: Array = Bestiary.all_ids()
-	if ids.size() != 60:
-		_fail("expected 60 creatures, got %d" % ids.size())
+	if ids.size() != 70:
+		_fail("expected 70 creatures, got %d" % ids.size())
 	var regions := {}
 	for id in ids:
 		var spec: Dictionary = Bestiary.def(String(id))
@@ -50,8 +51,8 @@ func _run() -> void:
 	if regions.size() != 12:
 		_fail("expected 12 regions, got %d (%s)" % [regions.size(), str(regions)])
 	for r in regions.keys():
-		if int(regions[r]) != 5:
-			_fail("region %s has %d creatures" % [r, regions[r]])
+		if int(regions[r]) != 5 and int(regions[r]) != 6:
+			_fail("region %s has %d creatures (expected 5, or 6 with a colossal guardian)" % [r, regions[r]])
 
 	var stage := Node3D.new()
 	stage.name = "Stage"

@@ -567,7 +567,7 @@ func _spawn_arrival_vfx(realm: Dictionary, accent: Color) -> void:
 func claim_boon(boon: RealmBoon) -> bool:
 	_resolve_refs()
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("grant_realm_boon"):
-		return bool(_hud.call("grant_realm_boon", boon.title, boon.gold_reward, boon.xp_reward, boon.heal_fraction))
+		return bool(_hud.call("grant_realm_boon", boon.title, boon.gold_reward, 0.0, boon.heal_fraction, false))
 	print("[RealmBoon] %s claimed (no HUD attached)" % boon.title)
 	return true
 

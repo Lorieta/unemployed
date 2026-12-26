@@ -103,11 +103,12 @@ const GRIP_PROFILES := {
 		"carry": Vector3(0.06, 0.99, -0.12),
 		"run": Vector3(0.04, 0.98, -0.18),
 		"attack": [
+			# Ranged cast: gather, present the staff and orb forward, release.
 			[0.0, Vector3(0.06, 0.99, -0.12)],
-			[0.3, Vector3(0.08, 0.58, 0.81)],
-			[0.55, Vector3(0.04, 0.3, 0.95)],
-			[0.66, Vector3(0.0, 0.16, -0.99)],
-			[0.8, Vector3(0.04, 0.72, -0.69)],
+			[0.22, Vector3(0.06, 0.86, 0.48)],
+			[0.44, Vector3(0.04, 0.72, -0.68)],
+			[0.58, Vector3(0.02, 0.62, -0.78)],
+			[0.78, Vector3(0.04, 0.86, -0.50)],
 			[1.0, Vector3(0.06, 0.99, -0.12)],
 		],
 	},
@@ -763,17 +764,18 @@ const ATTACK_BODY := {
 		"foot_roll": [[0.0, 0.0], [1.0, 0.0]],
 	},
 	"staff": {
+		# Composed ranged-cast stance: a small brace and forward lean, not a leap.
 		"lead": "right",
-		"lead_hip": [[0.0, 0.0], [0.30, -0.10], [0.60, 0.24], [0.78, 0.12], [1.0, 0.0]],
-		"back_hip": [[0.0, 0.0], [0.30, 0.08], [0.60, -0.18], [0.78, -0.10], [1.0, 0.0]],
-		"lead_knee": [[0.0, 0.0], [0.30, -0.16], [0.60, -0.32], [0.78, -0.18], [1.0, 0.0]],
-		"back_knee": [[0.0, 0.0], [0.30, -0.14], [0.60, -0.24], [0.78, -0.14], [1.0, 0.0]],
-		"stance": [[0.0, 0.0], [0.30, 0.05], [0.60, 0.13], [0.82, 0.03], [1.0, 0.0]],
-		"lunge": [[0.0, 0.0], [0.32, 0.02], [0.60, -0.09], [0.78, -0.03], [1.0, 0.0]],
-		"lift": [[0.0, 0.0], [0.36, 0.02], [0.56, 0.04], [0.66, -0.05], [0.82, 0.0], [1.0, 0.0]],
-		"body_yaw": [[0.0, 0.0], [0.30, -0.08], [0.62, 0.10], [0.80, 0.04], [1.0, 0.0]],
-		"body_roll": [[0.0, 0.0], [0.30, 0.03], [0.62, -0.05], [0.80, -0.02], [1.0, 0.0]],
-		"body_pitch": [[0.0, 0.0], [0.30, -0.05], [0.60, 0.10], [0.80, 0.03], [1.0, 0.0]],
+		"lead_hip": [[0.0, 0.0], [0.30, -0.04], [0.56, 0.10], [0.78, 0.05], [1.0, 0.0]],
+		"back_hip": [[0.0, 0.0], [0.30, 0.04], [0.56, -0.08], [0.78, -0.04], [1.0, 0.0]],
+		"lead_knee": [[0.0, 0.0], [0.30, -0.06], [0.56, -0.12], [0.78, -0.07], [1.0, 0.0]],
+		"back_knee": [[0.0, 0.0], [0.30, -0.05], [0.56, -0.10], [0.78, -0.06], [1.0, 0.0]],
+		"stance": [[0.0, 0.0], [0.30, 0.02], [0.56, 0.05], [0.82, 0.02], [1.0, 0.0]],
+		"lunge": [[0.0, 0.0], [0.32, 0.0], [0.56, -0.03], [0.78, -0.01], [1.0, 0.0]],
+		"lift": [[0.0, 0.0], [1.0, 0.0]],
+		"body_yaw": [[0.0, 0.0], [0.30, -0.04], [0.56, 0.05], [0.80, 0.02], [1.0, 0.0]],
+		"body_roll": [[0.0, 0.0], [0.30, 0.01], [0.56, -0.02], [0.80, -0.01], [1.0, 0.0]],
+		"body_pitch": [[0.0, 0.0], [0.30, -0.02], [0.56, 0.04], [0.80, 0.02], [1.0, 0.0]],
 		"foot_roll": [[0.0, 0.0], [1.0, 0.0]],
 	},
 	"dagger": {
@@ -1089,11 +1091,20 @@ func set_camera_yaw(yaw: float) -> void:
 		if input.length_squared() < 0.001:
 			rotation.y = _camera_yaw
 
-func _ready() -> void:
+## Recompute the gait/grounding constants after HeroLook swaps to or from the
+## shorter chibi leg pivots, so the soles always meet the ground exactly.
+func refresh_leg_metrics() -> void:
+	if _left_knee == null or _left_foot == null:
+		return
 	_upper_leg_length = absf(_left_knee.position.y)
 	_lower_leg_length = absf(_left_foot.position.y)
-	var foot_mesh: MeshInstance3D = _left_foot.get_node("FootMesh")
+	var foot_mesh := _left_foot.get_node_or_null("FootMesh") as MeshInstance3D
+	if foot_mesh == null:
+		return
 	_foot_drop = absf(foot_mesh.position.y) + foot_mesh.get_aabb().size.y * 0.5
+
+func _ready() -> void:
+	refresh_leg_metrics()
 	_spawn_position = global_position
 	_spawn_rotation = rotation.y
 	_last_yaw = rotation.y
@@ -1519,6 +1530,27 @@ func perform_skill(skill_id: String) -> bool:
 	_event_flags.clear()
 	_face_aim_point()
 	var effect := str(data.get("effect", ""))
+	# Procedural SFX by skill/material style.
+	var sfx_style := _fx_style_key()
+	match sfx_style:
+		"fire":
+			_play_sfx("fire", -7.0, randf_range(0.92, 1.08))
+		"lightning":
+			_play_sfx("lightning", -6.0, randf_range(0.95, 1.05))
+		"ice":
+			_play_sfx("ice", -8.0, randf_range(0.95, 1.1))
+		"wind":
+			_play_sfx("wind", -9.0, randf_range(0.95, 1.1))
+		"holy":
+			_play_sfx("heal", -9.0, randf_range(0.98, 1.04))
+		"poison":
+			_play_sfx("poison", -9.0, randf_range(0.95, 1.05))
+		"stone":
+			_play_sfx("impact", -8.0, randf_range(0.8, 0.95))
+		"shadow":
+			_play_sfx("wind", -10.0, randf_range(0.7, 0.85))
+		_:
+			_play_sfx("arcane", -9.0, randf_range(0.96, 1.06))
 	match effect:
 		"dash":
 			_dash_direction = _aim_direction()
@@ -1622,7 +1654,7 @@ func _trigger_skill_event(t: float) -> void:
 				var radius := float(_skill_data.get("radius", 3.4))
 				var damage := float(_skill_data.get("damage", 40.0))
 				_melee_strike(radius, damage, -0.25)
-				_spawn_shockwave(Color(0.62, 0.9, 0.98, 0.92), radius, 0.62)
+				_spawn_shockwave(_skill_color(Color(0.62, 0.9, 0.98, 0.92)), radius, 0.62)
 				_spawn_ground_rays(global_position, radius, Color(0.62, 0.9, 0.98), 8, 0.26, 0.5, 0.6)
 				_spawn_light_pillar(global_position, 0.7, 5.0, Color(0.68, 0.92, 1.0), 0.45, 0.0, 0.6)
 		"projectile":
@@ -1655,7 +1687,7 @@ func _trigger_skill_event(t: float) -> void:
 				if t >= first + gap * float(i) and _once("skill_whirl_%d" % i):
 					_melee_strike(radius, damage, -1.0)
 					_spawn_arc_slash(_skill_color(), radius, 0.42, 360.0)
-					_spawn_shockwave(Color(0.95, 0.88, 0.62, 0.8), radius, 0.45)
+					_spawn_shockwave(_skill_color(Color(0.95, 0.88, 0.62, 0.8)), radius, 0.45)
 		"dash_strike", "shadow_dash":
 			# The dash carries the cut: the strike lands mid-lunge.
 			var hit_time := float(_skill_data.get("hit_time", 0.28))
@@ -1726,18 +1758,19 @@ func _trigger_skill_event(t: float) -> void:
 				var radius := float(_skill_data.get("radius", 2.8))
 				var delay := float(_skill_data.get("delay", 0.38))
 				_spawn_ground_mark(point, radius, delay + 0.15)
-				_spawn_cast_rune_at(point, rotation.y, Color(0.8, 0.88, 1.0, 1.0), 0.95, delay + 0.22)
+				_spawn_cast_rune_at(point, rotation.y, _skill_color(Color(0.8, 0.88, 1.0, 1.0)), 0.95, delay + 0.22)
+				var lightning_color := _skill_color(Color(0.8, 0.88, 1.0, 1.0))
 				get_tree().create_timer(delay).timeout.connect(func() -> void:
 					if is_inside_tree():
-						_lightning_strike(point, damage, radius)
+						_lightning_strike(point, damage, radius, lightning_color)
 				)
 		"arcane":
 			var hit_time := float(_skill_data.get("hit_time", 0.40))
 			if t >= hit_time and _once("skill_arcane"):
 				var radius := float(_skill_data.get("radius", 3.6))
 				_melee_strike(radius, float(_skill_data.get("damage", 40.0)), -1.0)
-				_spawn_shockwave(Color(0.72, 0.5, 0.98, 0.9), radius, 0.6)
-				_spawn_arc_slash(Color(0.76, 0.56, 1.0, 0.9), 1.8, 0.36, 360.0)
+				_spawn_shockwave(_skill_color(Color(0.72, 0.5, 0.98, 0.9)), radius, 0.6)
+				_spawn_arc_slash(_skill_color(Color(0.76, 0.56, 1.0, 0.9)), 1.8, 0.36, 360.0)
 		"fan":
 			if t >= float(_skill_data.get("release_time", 0.28)) and _once("skill_fan"):
 				var count := maxi(1, int(_skill_data.get("count", 5)))
@@ -1746,7 +1779,7 @@ func _trigger_skill_event(t: float) -> void:
 				for i in count:
 					var fan := (float(i) - float(count - 1) * 0.5) * spread
 					_fire_projectile("dagger", damage, _aim_direction().rotated(Vector3.UP, fan), {}, Color(0.85, 0.88, 0.95, 1.0))
-				_spawn_arc_slash(Color(0.88, 0.90, 0.98, 0.9), 1.25, 0.24, 90.0)
+				_spawn_arc_slash(_skill_color(Color(0.88, 0.90, 0.98, 0.9)), 1.25, 0.24, 90.0)
 		"poison":
 			var hit_time := float(_skill_data.get("hit_time", 0.24))
 			if t >= hit_time and _once("skill_poison_hit"):
@@ -1757,8 +1790,8 @@ func _trigger_skill_event(t: float) -> void:
 					float(_skill_data.get("poison_damage", 8.0)),
 					float(_skill_data.get("poison_duration", 6.0))
 				)
-				_spawn_arc_slash(Color(0.45, 0.85, 0.4, 0.9), float(_skill_data.get("reach", 2.6)) * 0.85, 0.26, 120.0)
-				_spawn_shockwave(Color(0.4, 0.85, 0.35, 0.6), float(_skill_data.get("reach", 2.6)) * 0.6, 0.3)
+				_spawn_arc_slash(_skill_color(Color(0.45, 0.85, 0.4, 0.9)), float(_skill_data.get("reach", 2.6)) * 0.85, 0.26, 120.0)
+				_spawn_shockwave(_skill_color(Color(0.4, 0.85, 0.35, 0.6)), float(_skill_data.get("reach", 2.6)) * 0.6, 0.3)
 		"foxfire_bolt":
 			if t >= float(_skill_data.get("release_time", 0.34)) and _once("skill_foxbolt"):
 				_fire_projectile("wisp", float(_skill_data.get("damage", 36.0)), Vector3.ZERO, {}, Color(1.0, 0.62, 0.3, 1.0))
@@ -2061,10 +2094,10 @@ func _start_attack() -> bool:
 	if not _has_aim:
 		_face_nearest_target(float(data["range"]))
 	var trail_color: Color = data["trail_color"]
-	if trail_color.a > 0.01:
+	if trail_color.a > 0.01 and equipped_weapon != "staff":
 		_blade_trail.begin(trail_color, _attack_duration * 0.9)
 	if equipped_weapon == "staff":
-		_spawn_cast_rune(Color(0.55, 0.95, 0.88, 1.0), 1.15, _attack_duration + 0.3)
+		_spawn_cast_rune(_skill_color(Color(0.74, 0.52, 0.98, 1.0)), 0.72, _attack_duration + 0.2)
 	attack_started.emit(equipped_weapon)
 	return true
 
@@ -2122,9 +2155,9 @@ func _trigger_attack_event(t: float) -> void:
 				var min_dot := 0.34 if finisher else (0.18 if _combo_index == 1 else 0.12)
 				_melee_strike(reach, damage, min_dot)
 				# A visible crescent at the impact beat sells the sword's arc.
-				_spawn_arc_slash(Color(1.0, 0.80, 0.42, 0.85), reach * 0.82, 0.26, 150.0 if finisher else 110.0)
+				_spawn_arc_slash(_skill_color(Color(1.0, 0.80, 0.42, 0.85)), reach * 0.82, 0.26, 150.0 if finisher else 110.0)
 				if finisher:
-					_spawn_shockwave(Color(1.0, 0.84, 0.46, 0.9), 3.0, 0.5)
+					_spawn_shockwave(_skill_color(Color(1.0, 0.84, 0.46, 0.9)), 3.0, 0.5)
 					_spawn_ward_ring(Color(1.0, 0.9, 0.62, 0.85), 0.42)
 		"dagger":
 			if t >= 0.2 and _once("dagger_hit_1"):
@@ -2135,13 +2168,20 @@ func _trigger_attack_event(t: float) -> void:
 				_melee_strike(2.8, 14.0, 0.3)
 				_spawn_speed_lines()
 		"staff":
-			if t >= 0.56 and _once("staff_slam"):
-				var radius := 3.6 if finisher else 2.8
-				var damage := 36.0 if finisher else 24.0
-				_melee_strike(3.1, damage, -0.2)
-				_spawn_shockwave(Color(0.55, 0.96, 0.88, 0.9), radius, 0.6 if finisher else 0.45)
+			# Normal/M1 attack launches a long-range, gently homing arcane bolt
+			# from the mage's glowing orb hand; the combo finisher fires a spread.
+			if t >= 0.50 and _once("staff_bolt"):
+				var bolt_color := Color(0.76, 0.54, 0.98, 1.0)
+				var damage := 28.0 if _combo_index == 0 else (32.0 if _combo_index == 1 else 38.0)
+				var direction := _aim_direction_3d(1.05, 0.95)
+				var homing := {"homing": 5.5}
 				if finisher:
-					_spawn_ward_ring(Color(0.55, 0.96, 0.88, 0.8), 0.5)
+					_fire_projectile("bolt", damage + 6.0, direction, homing, bolt_color)
+					_fire_projectile("bolt", 20.0, direction.rotated(Vector3.UP, 0.13), homing, Color(0.90, 0.72, 1.0, 1.0))
+					_fire_projectile("bolt", 20.0, direction.rotated(Vector3.UP, -0.13), homing, Color(0.90, 0.72, 1.0, 1.0))
+					_spawn_ward_ring(bolt_color, 0.42)
+				else:
+					_fire_projectile("bolt", damage, direction, homing, bolt_color)
 		"bow":
 			if t >= 0.56 and _once("bow_release"):
 				if finisher:
@@ -2349,107 +2389,124 @@ func _spawn_furrow(length: float, width: float) -> void:
 
 ## Lightning Strike: a white pillar cracks down on the marked ground, flashes,
 ## and hammers everything near it.
-func _lightning_strike(point: Vector3, damage: float, radius: float) -> void:
+func _lightning_strike(point: Vector3, damage: float, radius: float, tint := Color(0.80, 0.90, 1.0, 1.0)) -> void:
 	var parent := get_parent()
 	if parent == null:
 		return
 	var dealt := (damage + _weapon_power + _buff_power) * offhand_damage_multiplier("spell")
-	var pillar := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.16
-	mesh.bottom_radius = 0.42
-	mesh.height = 14.0
-	mesh.radial_segments = 7
-	pillar.mesh = mesh
-	var material := _fx_material(Color(0.80, 0.90, 1.0), 1.0, 0.9)
-	pillar.material_override = material
-	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(pillar)
-	var strike_point := point
-	strike_point.y = 7.0
-	pillar.global_position = strike_point
+	var root := Node3D.new()
+	parent.add_child(root)
+	root.global_position = point
 
-	# A hot inner channel and a ground bloom make the bolt feel like it is
-	# actually striking the earth; branch bolts crackle around the trunk.
-	var core := MeshInstance3D.new()
-	var core_mesh := CylinderMesh.new()
-	core_mesh.top_radius = 0.05
-	core_mesh.bottom_radius = 0.15
-	core_mesh.height = 14.0
-	core_mesh.radial_segments = 6
-	core.mesh = core_mesh
-	var core_material := _fx_material(Color(1.0, 1.0, 1.0), 1.6, 0.95)
-	core.material_override = core_material
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(core)
-	core.global_position = strike_point
+	# Ground scorch mark (realistic impact).
+	var scorch := MeshInstance3D.new()
+	var scorch_mesh := CylinderMesh.new()
+	scorch_mesh.top_radius = radius * 0.55
+	scorch_mesh.bottom_radius = radius * 0.7
+	scorch_mesh.height = 0.04
+	scorch_mesh.radial_segments = 14
+	scorch.mesh = scorch_mesh
+	var scorch_mat := StandardMaterial3D.new()
+	scorch_mat.albedo_color = Color(0.07, 0.07, 0.09, 0.9)
+	scorch_mat.roughness = 1.0
+	scorch.material_override = scorch_mat
+	scorch.position = Vector3(0, 0.02, 0)
+	root.add_child(scorch)
 
-	var ground := MeshInstance3D.new()
-	var ground_mesh := QuadMesh.new()
-	ground_mesh.size = Vector2(radius * 1.6, radius * 1.6)
-	ground.mesh = ground_mesh
-	var ground_material := _fx_material(Color(0.85, 0.92, 1.0), 0.35, 0.35)
-	ground_material.albedo_texture = _fx_glow_texture()
-	ground.material_override = ground_material
-	ground.rotation.x = -PI * 0.5
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(ground)
-	ground.global_position = point + Vector3(0.0, 0.03, 0.0)
+	# Jagged main bolt + branches.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var segments := 9
+	var prev := Vector3(rng.randf_range(-0.35, 0.35), 14.0, rng.randf_range(-0.35, 0.35))
+	for i in range(1, segments + 1):
+		var t := float(i) / float(segments)
+		var next := Vector3(rng.randf_range(-0.35, 0.35) * (1.0 - t * 0.6), lerpf(14.0, 0.0, t), rng.randf_range(-0.35, 0.35) * (1.0 - t * 0.6))
+		if i == segments:
+			next = Vector3.ZERO
+		var mid := (prev + next) * 0.5
+		var seg_len := prev.distance_to(next)
+		var bolt := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.06
+		bm.bottom_radius = 0.1
+		bm.height = maxf(seg_len, 0.05)
+		bm.radial_segments = 5
+		bolt.mesh = bm
+		bolt.material_override = _fx_material(tint, 2.4, 0.95)
+		bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bolt.position = mid
+		bolt.look_at(root.global_position + next, Vector3.UP)
+		bolt.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		root.add_child(bolt)
 
-	var bolt_material := _fx_material(Color(0.92, 0.96, 1.0), 1.2, 0.9)
-	var bolt_mesh := BoxMesh.new()
-	bolt_mesh.size = Vector3(0.035, 0.75, 0.035)
-	for i in 4:
-		var branch := Node3D.new()
-		branch.position = Vector3(randf_range(-0.5, 0.5), randf_range(1.0, 2.0), randf_range(-0.5, 0.5))
-		branch.rotation = Vector3(randf_range(-0.35, 0.35), randf_range(0.0, TAU), randf_range(-0.35, 0.35))
-		# Parent the branch to the pillar so it fades and frees with the trunk.
-		pillar.add_child(branch)
-		branch.global_position = point + branch.position
-		for j in 4:
-			var link := MeshInstance3D.new()
-			link.mesh = bolt_mesh
-			link.material_override = bolt_material
-			link.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			link.position = Vector3(randf_range(-0.12, 0.12), 0.32 + float(j) * 0.62, randf_range(-0.12, 0.12))
-			link.rotation = Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
-			branch.add_child(link)
+		var core := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.018
+		cm.bottom_radius = 0.035
+		cm.height = maxf(seg_len, 0.05)
+		cm.radial_segments = 4
+		core.mesh = cm
+		core.material_override = _fx_material(Color(1.0, 1.0, 1.0), 3.2, 1.0)
+		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		core.position = mid
+		core.look_at(root.global_position + next, Vector3.UP)
+		core.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		root.add_child(core)
 
-	var flash := OmniLight3D.new()
-	flash.light_color = Color(0.9, 0.94, 1.0)
-	flash.light_energy = 3.8
-	flash.omni_range = radius + 3.0
-	flash.shadow_enabled = false
-	flash.position = point + Vector3(0.0, 1.6, 0.0)
-	parent.add_child(flash)
-	var tween := pillar.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(material, "albedo_color:a", 0.0, 0.34)
-	tween.tween_property(core_material, "albedo_color:a", 0.0, 0.26)
-	tween.tween_property(bolt_material, "albedo_color:a", 0.0, 0.30)
-	tween.tween_property(ground_material, "albedo_color:a", 0.0, 0.40)
-	tween.tween_property(flash, "light_energy", 0.0, 0.34)
-	tween.tween_property(pillar, "scale:x", 0.0, 0.34)
-	tween.tween_property(pillar, "scale:z", 0.0, 0.34)
-	tween.chain().tween_callback(pillar.queue_free)
-	tween.chain().tween_callback(core.queue_free)
-	tween.chain().tween_callback(ground.queue_free)
-	tween.chain().tween_callback(flash.queue_free)
-	_spawn_shockwave(Color(0.92, 0.95, 1.0, 0.85), radius, 0.5)
-	for candidate in _hostiles():
-		if not is_instance_valid(candidate) or not candidate is Node3D:
-			continue
-		if candidate.has_method("is_defeated") and bool(candidate.call("is_defeated")):
-			continue
-		if (candidate as Node3D).global_position.distance_to(point) > radius + 0.4:
-			continue
-		if not candidate.has_method("take_damage"):
-			continue
-		(candidate as Node3D).take_damage(dealt, point + Vector3(0.0, 1.0, 0.0))
-		enemy_hit.emit(candidate, dealt)
+		if i % 2 == 0 and i < segments - 1:
+			var bdir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.3, 0.1), rng.randf_range(-1.0, 1.0)).normalized()
+			var bend := next + bdir * rng.randf_range(0.7, 1.6)
+			var bmid := (next + bend) * 0.5
+			var blen := next.distance_to(bend)
+			var br := MeshInstance3D.new()
+			var brm := CylinderMesh.new()
+			brm.top_radius = 0.012
+			brm.bottom_radius = 0.035
+			brm.height = maxf(blen, 0.05)
+			brm.radial_segments = 4
+			br.mesh = brm
+			br.material_override = _fx_material(tint.lightened(0.25), 1.8, 0.75)
+			br.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			br.position = bmid
+			br.look_at(root.global_position + bend, Vector3.UP)
+			br.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+			root.add_child(br)
+		prev = next
 
-## Rain of Arrows: pick a landing spot on the marked ground and loft a shaft
-## high enough that its fall carries it there.
+	# Impact flash / glow.
+	var flash := _fx_glow_quad(radius * 1.8, tint.lightened(0.35), 0.85, 2.0)
+	flash.rotation.x = -PI * 0.5
+	flash.position = Vector3(0, 0.05, 0)
+	root.add_child(flash)
+	var flash2 := _fx_glow_quad(radius * 0.8, Color(1, 1, 1), 0.95, 2.5)
+	flash2.rotation.x = -PI * 0.5
+	flash2.position = Vector3(0, 0.06, 0)
+	root.add_child(flash2)
+
+	var light := OmniLight3D.new()
+	light.light_color = tint.lightened(0.25)
+	light.light_energy = 4.5
+	light.omni_range = radius * 3.0
+	light.position = Vector3(0, 1.6, 0)
+	light.shadow_enabled = false
+	root.add_child(light)
+
+	if VFXKit.enabled():
+		VFXKit.impact(get_parent(), point, tint, 1.1, {"dust": true, "embers": false, "sparks": true, "big": false})
+		VFXKit.dust(get_parent(), point + Vector3(0, 0.1, 0), Color(0.28, 0.28, 0.32, 0.7), {"amount": 10, "radius": radius * 0.5, "lifetime": 0.7, "spread": 0.8})
+
+	_play_sfx("lightning", -4.0, randf_range(0.95, 1.08))
+
+	var tween := root.create_tween()
+	tween.tween_interval(0.16)
+	tween.tween_callback(func():
+		light.light_energy = 0.8
+	)
+	tween.tween_interval(0.28)
+	tween.tween_callback(root.queue_free)
+
+	_area_strike(point, radius, dealt, "spell")
+
 func _rain_direction() -> Vector3:
 	var radius := float(_skill_data.get("radius", 3.2))
 	var offset := Vector3(randf_range(-radius, radius) * 0.8, 0.0, randf_range(-radius, radius) * 0.8)
@@ -2571,26 +2628,262 @@ func _spawn_shockwave_at(center: Vector3, color: Color, radius: float, duration:
 # Skill visual effects
 # ---------------------------------------------------------------------------
 
+func _skill_shape_key() -> String:
+	# Per-skill shape signatures (second-pass VFX identity). Falls back by effect/school.
+	if not _skill_active:
+		return "circle"
+	var sid := str(_skill_data.get("id", ""))
+	match sid:
+		"windstep", "dash_strike", "shadowstep", "shadow_dash", "fox_dash", "hawks_dive":
+			return "arrow"
+		"bulwark", "aegis", "rampart_bash", "fox_ward":
+			return "shield"
+		"vanguard_arc", "whirlwind_slash", "sunforged_crescent", "sword_wave":
+			return "crescent"
+		"earth_splitter", "spirit_slam":
+			return "cross"
+		"skewer_lunge", "piercing_arrow", "ice_lance", "trueshot":
+			return "diamond"
+		"sovereign_verdict", "arcane_cataclysm", "coup_de_grace", "nine_tail_requiem":
+			return "star"
+		"rain_of_arrows", "starfall", "multishot", "ricochet_shot", "explosive_arrow", "hamstring_shot":
+			return "hex"
+		"fireball", "cinder_wall", "foxfire_bolt", "foxfire":
+			return "flame"
+		"lightning_strike", "chain_tempest":
+			return "bolt"
+		"arcane_explosion", "rime_nova", "spirit_orbs":
+			return "nova"
+		"mend", "spirit_mend", "soul_lantern", "fox_recall":
+			return "halo"
+		"poison_blade", "venom_mist", "thistle_flurry", "eviscerate":
+			return "thorn"
+		"smoke_veil", "illusion_clone", "kitsune_hex", "thousand_shadows":
+			return "spiral"
+		"twin_strike", "fan_of_knives", "steady_aim":
+			return "tri"
+	var effect := str(_skill_data.get("effect", ""))
+	match effect:
+		"dash", "dash_strike", "aoe_dash":
+			return "arrow"
+		"block", "invulnerable":
+			return "shield"
+		"heal", "hot":
+			return "halo"
+		"lightning":
+			return "bolt"
+		"fireball", "aoe_dot":
+			return "flame"
+		"poison", "poison_aoe":
+			return "thorn"
+	return "circle"
+
 ## The color a skill should wear: its school's hue when it has one, otherwise
 ## the trail color of whatever is in hand.
 func _skill_color(fallback := Color(0.9, 0.85, 0.6, 1.0)) -> Color:
 	# A talent may carry its own signature hue (rime blue, venom green, hex
 	# violet); otherwise it borrows the school's colour.
-	if _skill_data.has("color"):
+	if _skill_active and _skill_data.has("color"):
 		var own: Variant = _skill_data.get("color")
 		if own is Color and (own as Color).a > 0.01:
 			return own as Color
-	var school: Dictionary = SKILL_LIBRARY.school(str(_skill_data.get("school", "")))
-	if school.has("color"):
-		var color: Color = school["color"]
-		if color.a > 0.01:
-			return color
+	if _skill_active:
+		var school: Dictionary = SKILL_LIBRARY.school(str(_skill_data.get("school", "")))
+		if school.has("color"):
+			var scolor: Color = school["color"]
+			if scolor.a > 0.01:
+				return scolor
 	var weapon := get_weapon_data()
 	if weapon.has("trail_color"):
 		var trail: Color = weapon["trail_color"]
 		if trail.a > 0.01:
 			return trail
 	return fallback
+
+var _fx_noise_tex: Texture2D
+var _fx_rune_tex: Texture2D
+
+var _fx_style_tex := {}
+
+func _fx_style_key() -> String:
+	if not _skill_active:
+		return "arcane"
+	var sid := str(_skill_data.get("id", ""))
+	var effect := str(_skill_data.get("effect", ""))
+	var school := str(_skill_data.get("school", ""))
+	if sid.find("fire") != -1 or sid.find("cinder") != -1 or sid.find("sun") != -1 or effect in ["fireball", "aoe_dot"]:
+		return "fire"
+	if sid.find("ice") != -1 or sid.find("rime") != -1 or sid.find("frost") != -1 or sid.find("freeze") != -1:
+		return "ice"
+	if sid.find("lightning") != -1 or sid.find("storm") != -1 or sid.find("tempest") != -1 or sid.find("thunder") != -1 or effect == "lightning":
+		return "lightning"
+	if sid.find("poison") != -1 or sid.find("venom") != -1 or sid.find("toxic") != -1 or effect in ["poison", "poison_aoe"]:
+		return "poison"
+	if sid.find("heal") != -1 or sid.find("mend") != -1 or sid.find("ward") != -1 or sid.find("aegis") != -1 or effect in ["heal", "hot", "block", "invulnerable"]:
+		return "holy"
+	if sid.find("shadow") != -1 or sid.find("smoke") != -1 or sid.find("hex") != -1 or sid.find("illusion") != -1:
+		return "shadow"
+	if sid.find("earth") != -1 or sid.find("stone") != -1 or sid.find("rampart") != -1 or sid.find("bulwark") != -1:
+		return "stone"
+	if sid.find("wind") != -1 or sid.find("gale") != -1 or sid.find("dash") != -1 or sid.find("step") != -1:
+		return "wind"
+	if sid.find("arrow") != -1 or sid.find("shot") != -1 or sid.find("rain") != -1 or sid.find("starfall") != -1 or school == "bow":
+		return "nature"
+	if school == "dagger":
+		return "shadow"
+	if school == "staff":
+		return "arcane"
+	return "arcane"
+
+func _fx_noise_texture() -> Texture2D:
+	# Backward-compatible default texture.
+	return _fx_style_texture("arcane")
+
+func _fx_rune_texture() -> Texture2D:
+	if _fx_rune_tex != null:
+		return _fx_rune_tex
+	_fx_rune_tex = _fx_style_texture("rune")
+	return _fx_rune_tex
+
+func _fx_style_texture(style: String) -> Texture2D:
+	if _fx_style_tex.has(style):
+		return _fx_style_tex[style]
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1000 + style.hash()
+	for y in 128:
+		for x in 128:
+			var fx := float(x) / 127.0
+			var fy := float(y) / 127.0
+			var cx := fx - 0.5
+			var cy := fy - 0.5
+			var d := sqrt(cx * cx + cy * cy)
+			var ang := atan2(cy, cx)
+			var n := 0.45 + 0.35 * sin(fx * 18.0 + sin(fy * 7.0)) * cos(fy * 16.0)
+			n += 0.1 * rng.randf()
+			var a := clampf(n, 0.15, 1.0)
+			match style:
+				"fire":
+					var flames := maxf(sin(fx * 22.0 + n * 2.0), 0.0) * (1.0 - fy)
+					var cracks := smoothstep(0.72, 0.98, absf(sin((fx + fy * 0.4) * 28.0)))
+					a = clampf(0.25 + flames * 0.8 + cracks * 0.35, 0.1, 1.0)
+				"ice":
+					var facets := absf(sin(fx * 26.0)) * absf(sin((fy + fx * 0.35) * 24.0))
+					var crystal := smoothstep(0.55, 0.95, facets)
+					a = clampf(0.25 + crystal * 0.9 + (1.0 - d) * 0.15, 0.1, 1.0)
+				"lightning":
+					var bolt := 1.0 - smoothstep(0.0, 0.06, absf(cx + sin(fy * 28.0) * 0.08))
+					var bolt2 := 1.0 - smoothstep(0.0, 0.04, absf(cx * 0.6 + sin(fy * 42.0 + 0.8) * 0.05))
+					a = clampf(0.12 + bolt * 0.9 + bolt2 * 0.6 + n * 0.1, 0.05, 1.0)
+				"poison":
+					var blot := smoothstep(0.35, 0.75, 0.5 + 0.5 * sin(fx * 14.0) * cos(fy * 13.0) + 0.2 * sin((fx + fy) * 9.0))
+					var bubbles := 1.0 - smoothstep(0.02, 0.12, absf(sin(fx * 30.0) * sin(fy * 28.0)))
+					a = clampf(0.18 + blot * 0.7 + bubbles * 0.25, 0.08, 1.0)
+				"holy":
+					var rings := 1.0 - smoothstep(0.02, 0.08, absf(sin(d * 34.0)))
+					var rays := 1.0 - smoothstep(0.0, 0.08, absf(sin(ang * 8.0)))
+					a = clampf(0.18 + rings * 0.45 + rays * 0.35 + (1.0 - smoothstep(0.2, 0.55, d)) * 0.25, 0.08, 1.0)
+				"shadow":
+					var smoke := 0.5 + 0.5 * sin(fx * 10.0 + sin(fy * 12.0) * 1.4)
+					var wisps := 1.0 - smoothstep(0.0, 0.18, absf(sin(fx * 16.0 + fy * 8.0)))
+					a = clampf(0.15 + smoke * 0.35 + wisps * 0.25, 0.05, 0.85)
+				"stone":
+					var cracks := smoothstep(0.7, 0.98, absf(sin(fx * 18.0 + fy * 5.0)) * absf(sin(fy * 17.0 - fx * 3.0)))
+					var grain := 0.5 + 0.5 * sin((fx + fy) * 40.0)
+					a = clampf(0.28 + grain * 0.25 + cracks * 0.55, 0.1, 1.0)
+				"wind":
+					var streaks := 1.0 - smoothstep(0.0, 0.12, absf(sin((fy * 24.0) + sin(fx * 10.0) * 1.2)))
+					a = clampf(0.12 + streaks * 0.65 + (1.0 - fy) * 0.12, 0.05, 0.9)
+				"nature":
+					var grain := 0.5 + 0.5 * sin(fx * 18.0 + sin(fy * 10.0))
+					var veins := 1.0 - smoothstep(0.0, 0.08, absf(sin(fy * 22.0 + sin(fx * 8.0))))
+					a = clampf(0.2 + grain * 0.35 + veins * 0.35, 0.08, 1.0)
+				"rune":
+					var rings := 1.0 - smoothstep(0.015, 0.06, absf(sin(d * 40.0)))
+					var rays := 1.0 - smoothstep(0.0, 0.06, absf(sin(ang * 10.0)))
+					a = clampf(0.15 + rings * 0.55 + rays * 0.25 + (1.0 - smoothstep(0.35, 0.52, d)) * 0.2, 0.05, 1.0)
+				_:
+					var arcane := 0.5 + 0.5 * sin(fx * 20.0) * cos(fy * 20.0)
+					var sig := 1.0 - smoothstep(0.0, 0.07, absf(sin((fx - fy) * 26.0)))
+					a = clampf(0.2 + arcane * 0.35 + sig * 0.35, 0.08, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	var tex := ImageTexture.create_from_image(img)
+	_fx_style_tex[style] = tex
+	return tex
+
+# --- Procedural SFX (lightweight, no external assets) -----------------------
+var _sfx_cache := {}
+
+func _play_sfx(kind: String, volume_db := -8.0, pitch := 1.0) -> void:
+	if get_parent() == null:
+		return
+	var stream := _sfx_stream(kind)
+	if stream == null:
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.pitch_scale = pitch
+	p.max_distance = 30.0
+	p.unit_size = 8.0
+	get_parent().add_child(p)
+	p.global_position = global_position
+	p.finished.connect(p.queue_free)
+	p.play()
+
+func _sfx_stream(kind: String) -> AudioStreamWAV:
+	if _sfx_cache.has(kind):
+		return _sfx_cache[kind]
+	var sr := 22050
+	var duration := 0.28
+	var freq := 220.0
+	var noise := 0.35
+	match kind:
+		"fire":
+			duration = 0.45; freq = 90.0; noise = 0.75
+		"lightning":
+			duration = 0.35; freq = 70.0; noise = 0.95
+		"ice":
+			duration = 0.30; freq = 880.0; noise = 0.15
+		"wind":
+			duration = 0.28; freq = 180.0; noise = 0.7
+		"impact":
+			duration = 0.18; freq = 120.0; noise = 0.6
+		"heal":
+			duration = 0.38; freq = 523.0; noise = 0.08
+		"poison":
+			duration = 0.32; freq = 160.0; noise = 0.45
+		"arcane":
+			duration = 0.32; freq = 420.0; noise = 0.2
+		_:
+			duration = 0.22; freq = 240.0; noise = 0.3
+	var frames := int(sr * duration)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = kind.hash()
+	for i in frames:
+		var t := float(i) / float(sr)
+		var env := pow(1.0 - (float(i) / float(frames)), 2.2)
+		var wave := sin(TAU * freq * t) * (1.0 - noise)
+		wave += sin(TAU * freq * 2.03 * t) * 0.25 * (1.0 - noise)
+		wave += (rng.randf() * 2.0 - 1.0) * noise
+		if kind == "lightning":
+			wave += (rng.randf() * 2.0 - 1.0) * exp(-t * 18.0) * 0.9
+		elif kind == "ice":
+			wave += sin(TAU * freq * 1.5 * t) * 0.25 * env
+		elif kind == "heal":
+			wave += sin(TAU * 660.0 * t) * 0.15
+		var sample := int(clampf(wave * env, -1.0, 1.0) * 32000.0)
+		data[i * 2] = sample & 0xFF
+		data[i * 2 + 1] = (sample >> 8) & 0xFF
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sr
+	stream.stereo = false
+	stream.data = data
+	_sfx_cache[kind] = stream
+	return stream
 
 ## Shared spell material. Additive blending is the difference between a glowing
 ## spell and a flat alpha cutout: light stacks on light instead of painting an
@@ -2606,6 +2899,21 @@ func _fx_material(color: Color, energy := 2.0, alpha := 0.9, additive := true) -
 	material.emission = Color(color.r, color.g, color.b)
 	material.emission_energy_multiplier = energy
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Materialized/textured spell surface (name/effect-driven, not flat color).
+	var style := _fx_style_key()
+	var tex := _fx_style_texture(style)
+	material.albedo_texture = tex
+	material.emission_texture = tex
+	# Different "real material" tiling per style.
+	match style:
+		"fire", "poison", "stone":
+			material.uv1_scale = Vector3(2.5, 2.5, 2.5)
+		"lightning", "wind":
+			material.uv1_scale = Vector3(1.5, 2.8, 1.5)
+		"holy", "rune":
+			material.uv1_scale = Vector3(1.0, 1.0, 1.0)
+		_:
+			material.uv1_scale = Vector3(2.0, 2.0, 2.0)
 	return material
 
 ## Soft radial falloff used by the billboard bloom quads. Generated once per
@@ -2636,7 +2944,10 @@ func _fx_glow_quad(size: float, color: Color, alpha := 0.85, energy := 1.2) -> M
 	mesh.size = Vector2(size, size)
 	quad.mesh = mesh
 	var material := _fx_material(color, energy, alpha)
-	material.albedo_texture = _fx_glow_texture()
+	var glow_tex := _fx_glow_texture()
+	material.albedo_texture = glow_tex
+	material.emission_texture = glow_tex
+	material.uv1_scale = Vector3(1.0, 1.0, 1.0)
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	material.billboard_keep_scale = true
 	quad.material_override = material
@@ -3125,10 +3436,10 @@ func _spawn_impact_sparks(point: Vector3, color := Color(1.0, 0.78, 0.42)) -> vo
 	if bloom_material != null:
 		bloom_tween.tween_property(bloom_material, "albedo_color:a", 0.0, 0.26)
 	bloom_tween.chain().tween_callback(bloom.queue_free)
-	for i in 8:
+	for i in 14:
 		var spark := MeshInstance3D.new()
 		spark.mesh = mesh
-		var material := _fx_material(color.lightened(0.18), 1.4, 0.95)
+		var material := _fx_material(color.lightened(0.18), 1.6, 0.95)
 		spark.material_override = material
 		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(spark)
@@ -3139,15 +3450,91 @@ func _spawn_impact_sparks(point: Vector3, color := Color(1.0, 0.78, 0.42)) -> vo
 			randf_range(0.15, 1.0),
 			randf_range(-1.0, 1.0)
 		).normalized()
-		var reach := point + dir * randf_range(0.35, 0.8)
+		var reach := point + dir * randf_range(0.45, 1.05)
 		var tween := spark.create_tween()
 		tween.set_parallel(true)
-		tween.tween_property(spark, "global_position", reach, 0.20) \
+		tween.tween_property(spark, "global_position", reach, 0.24) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(spark, "scale", Vector3.ONE * 0.2, 0.24)
-		tween.tween_property(material, "albedo_color:a", 0.0, 0.26)
+		tween.tween_property(spark, "scale", Vector3.ONE * 0.18, 0.28)
+		tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
 		tween.chain().tween_callback(spark.queue_free)
-	VFXKit.impact(parent, point, color, 1.05, {"big": true, "dust": true, "embers": true})
+	# Extra hit ring for readability.
+	var ring := _make_rune_mesh(0.22, 0.34, 20, _fx_material(color.lightened(0.25), 1.2, 0.8))
+	parent.add_child(ring)
+	ring.global_position = point + Vector3(0, 0.05, 0)
+	ring.scale = Vector3.ONE * 0.3
+	var rt := ring.create_tween()
+	rt.set_parallel(true)
+	rt.tween_property(ring, "scale", Vector3(1.8, 1.0, 1.8), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	rt.chain().tween_callback(ring.queue_free)
+	# Skill-specific impact signature.
+	if _skill_active:
+		match _skill_shape_key():
+			"cross":
+				for i in 2:
+					var bar := MeshInstance3D.new()
+					var bm := BoxMesh.new()
+					bm.size = Vector3(1.4 if i == 0 else 0.08, 0.03, 0.08 if i == 0 else 1.4)
+					bar.mesh = bm
+					var mm := _fx_material(color.lightened(0.2), 1.0, 0.75)
+					bar.material_override = mm
+					bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					parent.add_child(bar)
+					bar.global_position = point + Vector3(0, 0.06, 0)
+					var tw := bar.create_tween()
+					tw.set_parallel(true)
+					tw.tween_property(bar, "scale", Vector3(1.4, 1.0, 1.4), 0.2)
+					tw.tween_property(mm, "albedo_color:a", 0.0, 0.25)
+					tw.chain().tween_callback(bar.queue_free)
+			"flame":
+				for i in 5:
+					var f := MeshInstance3D.new()
+					var sm := SphereMesh.new(); sm.radius = 0.09; sm.height = 0.18
+					f.mesh = sm
+					var mm := _fx_material(color.lightened(0.15), 1.3, 0.85)
+					f.material_override = mm
+					f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					parent.add_child(f)
+					f.global_position = point + Vector3(randf_range(-0.2,0.2), 0.05, randf_range(-0.2,0.2))
+					var tw := f.create_tween()
+					tw.set_parallel(true)
+					tw.tween_property(f, "global_position", f.global_position + Vector3(randf_range(-0.2,0.2), randf_range(0.5,1.0), randf_range(-0.2,0.2)), 0.35)
+					tw.tween_property(mm, "albedo_color:a", 0.0, 0.35)
+					tw.chain().tween_callback(f.queue_free)
+			"thorn":
+				for i in 6:
+					var a := TAU * float(i) / 6.0
+					var spike := MeshInstance3D.new()
+					var bm := BoxMesh.new(); bm.size = Vector3(0.05, 0.05, 0.45)
+					spike.mesh = bm
+					var mm := _fx_material(color, 1.0, 0.8)
+					spike.material_override = mm
+					spike.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					parent.add_child(spike)
+					spike.global_position = point + Vector3(0,0.06,0)
+					spike.rotation.y = a
+					var tw := spike.create_tween()
+					tw.set_parallel(true)
+					tw.tween_property(spike, "global_position", point + Vector3(cos(a)*0.8, 0.06, sin(a)*0.8), 0.18)
+					tw.tween_property(mm, "albedo_color:a", 0.0, 0.25)
+					tw.chain().tween_callback(spike.queue_free)
+			"bolt":
+				for i in 3:
+					var seg := MeshInstance3D.new()
+					var bm := BoxMesh.new(); bm.size = Vector3(0.05, 0.6, 0.05)
+					seg.mesh = bm
+					var mm := _fx_material(color.lightened(0.4), 1.6, 0.9)
+					seg.material_override = mm
+					seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					parent.add_child(seg)
+					seg.global_position = point + Vector3(randf_range(-0.25,0.25), 0.5, randf_range(-0.25,0.25))
+					seg.rotation.z = randf_range(-0.5,0.5)
+					var tw := seg.create_tween()
+					tw.tween_property(mm, "albedo_color:a", 0.0, 0.18)
+					tw.tween_callback(seg.queue_free)
+			_:
+				pass
+	VFXKit.impact(parent, point, color, 1.25, {"big": true, "dust": true, "embers": true})
 
 ## Two soft puffs kicked up at each footfall. Sized by gait so a sprint throws a
 ## little more ground than a quiet walk.
@@ -3318,32 +3705,56 @@ func _spawn_cast_rune_at(center: Vector3, yaw: float, color: Color, radius: floa
 	root.global_position = Vector3(center.x, center.y + 0.045, center.z)
 	root.rotation.y = yaw
 
-	var material := _fx_material(color, 0.48, 0.80)
-	var bright := _fx_material(color.lightened(0.24), 0.62, 0.52)
+	var material := _fx_material(color.lightened(0.08), 0.92, 0.72)
+	var bright := _fx_material(color.lightened(0.35), 1.15, 0.62)
+	var solid := _fx_material(color.lightened(0.12), 0.55, 0.34)
 
 	# A soft pool on the ground and a vertical bloom at chest height give the
 	# circle a body of light; the rings alone read as a diagram, not a spell.
 	var pool := MeshInstance3D.new()
 	var pool_mesh := QuadMesh.new()
-	pool_mesh.size = Vector2(2.4, 2.4)
+	pool_mesh.size = Vector2(2.6, 2.6)
 	pool.mesh = pool_mesh
-	var pool_material := _fx_material(color, 0.22, 0.18)
+	var pool_material := _fx_material(color, 0.30, 0.22)
 	pool_material.albedo_texture = _fx_glow_texture()
 	pool.material_override = pool_material
 	pool.rotation.x = -PI * 0.5
 	pool.position = Vector3(0.0, 0.005, 0.0)
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(pool)
-	var column := _fx_glow_quad(2.1, color, 0.16, 0.30)
+	var column := _fx_glow_quad(2.2, color.lightened(0.15), 0.24, 0.34)
 	column.position = Vector3(0.0, 0.95, 0.0)
 	root.add_child(column)
 	var column_material := column.material_override as StandardMaterial3D
 
+	# Solid materialized disc under the rune so spells feel grounded and real.
+	var disc := MeshInstance3D.new()
+	var disc_mesh := CylinderMesh.new()
+	disc_mesh.top_radius = 0.92
+	disc_mesh.bottom_radius = 0.96
+	disc_mesh.height = 0.03
+	disc.mesh = disc_mesh
+	disc.material_override = solid
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(disc)
 	var outer := _make_rune_mesh(0.86, 1.0, 36, material)
 	root.add_child(outer)
 	var inner := _make_rune_mesh(0.56, 0.65, 28, bright)
 	inner.scale = Vector3(0.74, 1.0, 0.74)
 	root.add_child(inner)
+	# Extra outer ring + sparks for a more "spell-casting" look.
+	var outer2 := _make_rune_mesh(1.04, 1.12, 42, bright)
+	root.add_child(outer2)
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		var spark := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.06, 0.22, 0.06)
+		spark.mesh = sm
+		spark.material_override = bright
+		spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spark.position = Vector3(cos(a) * 0.98, 0.12, sin(a) * 0.98)
+		root.add_child(spark)
 
 	var glyphs := Node3D.new()
 	root.add_child(glyphs)
@@ -3397,6 +3808,178 @@ func _spawn_cast_rune_at(center: Vector3, yaw: float, color: Color, radius: floa
 		sigil.rotation.y = angle
 		crown.add_child(sigil)
 
+	# Per-skill shape signature accents (second pass).
+	var sig_shape := _skill_shape_key()
+	match sig_shape:
+		"arrow":
+			for i in 3:
+				var arm := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.08, 0.015, 0.72)
+				arm.mesh = bm
+				arm.material_override = bright
+				arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arm.position = Vector3((float(i) - 1.0) * 0.28, 0.01, -0.1)
+				glyphs.add_child(arm)
+			var tip := MeshInstance3D.new()
+			# diamond tip
+			var tm := BoxMesh.new()
+			tm.size = Vector3(0.22, 0.015, 0.22)
+			tip.mesh = tm
+			tip.material_override = bright
+			tip.rotation.y = PI * 0.25
+			tip.position = Vector3(0.0, 0.01, -0.52)
+			tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			glyphs.add_child(tip)
+		"shield":
+			for i in 4:
+				var a := TAU * float(i) / 4.0 + PI * 0.25
+				var bar := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.42, 0.02, 0.07)
+				bar.mesh = bm
+				bar.material_override = bright
+				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bar.position = Vector3(cos(a) * 0.42, 0.01, sin(a) * 0.42)
+				bar.rotation.y = -a
+				glyphs.add_child(bar)
+		"crescent":
+			var cres := _make_rune_mesh(0.62, 0.78, 20, bright)
+			cres.scale = Vector3(1.2, 1.0, 0.55)
+			cres.position = Vector3(0.0, 0.01, -0.08)
+			glyphs.add_child(cres)
+		"cross":
+			for i in 2:
+				var bar := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(1.35 if i == 0 else 0.10, 0.02, 0.10 if i == 0 else 1.35)
+				bar.mesh = bm
+				bar.material_override = bright
+				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bar.position = Vector3(0.0, 0.012, 0.0)
+				glyphs.add_child(bar)
+		"diamond":
+			for i in 2:
+				var d := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.55, 0.015, 0.55)
+				d.mesh = bm
+				d.material_override = bright
+				d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				d.rotation.y = PI * 0.25
+				d.position = Vector3(0.0, 0.012, -0.18 + float(i) * 0.36)
+				d.scale = Vector3(1.0 - float(i) * 0.35, 1.0, 1.0 - float(i) * 0.35)
+				glyphs.add_child(d)
+		"star":
+			for i in 8:
+				var a := TAU * float(i) / 8.0
+				var ray := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.06, 0.015, 0.55 if i % 2 == 0 else 0.32)
+				ray.mesh = bm
+				ray.material_override = bright
+				ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ray.position = Vector3(sin(a) * 0.28, 0.012, cos(a) * 0.28)
+				ray.rotation.y = a
+				glyphs.add_child(ray)
+		"hex":
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				var p := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.10, 0.015, 0.28)
+				p.mesh = bm
+				p.material_override = bright
+				p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				p.position = Vector3(sin(a) * 0.55, 0.012, cos(a) * 0.55)
+				p.rotation.y = a
+				glyphs.add_child(p)
+		"flame":
+			for i in 5:
+				var a := TAU * float(i) / 5.0
+				var f := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.10, 0.02, 0.34)
+				f.mesh = bm
+				f.material_override = bright
+				f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				f.position = Vector3(sin(a) * 0.45, 0.08 + float(i % 2) * 0.05, cos(a) * 0.45)
+				f.rotation = Vector3(0.7, a, 0.0)
+				glyphs.add_child(f)
+		"bolt":
+			for i in 3:
+				var b := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.08, 0.015, 0.55)
+				b.mesh = bm
+				b.material_override = bright
+				b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				b.position = Vector3((float(i) - 1.0) * 0.22, 0.012, 0.0)
+				b.rotation.y = 0.45 if i == 1 else -0.25
+				glyphs.add_child(b)
+		"nova":
+			var nring := _make_rune_mesh(0.34, 0.42, 18, bright)
+			nring.position = Vector3(0.0, 0.012, 0.0)
+			glyphs.add_child(nring)
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				var ray := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.05, 0.015, 0.26)
+				ray.mesh = bm
+				ray.material_override = bright
+				ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ray.position = Vector3(sin(a) * 0.58, 0.012, cos(a) * 0.58)
+				ray.rotation.y = a
+				glyphs.add_child(ray)
+		"halo":
+			var h := _make_rune_mesh(0.42, 0.50, 24, bright)
+			h.position = Vector3(0.0, 0.012, 0.0)
+			glyphs.add_child(h)
+			var h2 := _make_rune_mesh(0.18, 0.24, 18, bright)
+			h2.position = Vector3(0.0, 0.012, 0.0)
+			glyphs.add_child(h2)
+		"thorn":
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				var thorn := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.06, 0.015, 0.36)
+				thorn.mesh = bm
+				thorn.material_override = bright
+				thorn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				thorn.position = Vector3(sin(a) * 0.48, 0.012, cos(a) * 0.48)
+				thorn.rotation.y = a + 0.35
+				glyphs.add_child(thorn)
+		"spiral":
+			for i in 8:
+				var t := float(i) / 8.0
+				var a := t * TAU * 1.2
+				var r := 0.18 + t * 0.42
+				var s := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.06, 0.015, 0.16)
+				s.mesh = bm
+				s.material_override = bright
+				s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				s.position = Vector3(sin(a) * r, 0.012, cos(a) * r)
+				s.rotation.y = a
+				glyphs.add_child(s)
+		"tri":
+			for i in 3:
+				var a := TAU * float(i) / 3.0 - PI * 0.5
+				var bar := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.08, 0.015, 0.62)
+				bar.mesh = bm
+				bar.material_override = bright
+				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				bar.position = Vector3(sin(a) * 0.28, 0.012, cos(a) * 0.28)
+				bar.rotation.y = a
+				glyphs.add_child(bar)
+		_:
+			pass
+
 	root.scale = Vector3.ONE * 0.35
 	var grow := root.create_tween()
 	grow.set_parallel(true)
@@ -3428,20 +4011,29 @@ func _spawn_cast_rune_at(center: Vector3, yaw: float, color: Color, radius: floa
 		var base := root.global_position
 		VFXKit.embers(parent, base + Vector3(0.0, 0.06, 0.0), color, {
 			"shape": "ring",
-			"ring_radius": 0.82 * r,
-			"ring_inner": 0.56 * r,
-			"amount": 16,
-			"lifetime": maxf(duration, 0.5) * 1.05,
-			"explosiveness": 0.25,
-			"speed_min": 0.3,
-			"speed_max": 1.15,
-			"gravity": Vector3(0.0, 0.6, 0.0),
-			"scale": 0.72 * r,
-			"turbulence": 1.0,
-			"tangential": 0.95,
+			"ring_radius": 0.92 * r,
+			"ring_inner": 0.52 * r,
+			"amount": 28,
+			"lifetime": maxf(duration, 0.5) * 1.15,
+			"explosiveness": 0.28,
+			"speed_min": 0.35,
+			"speed_max": 1.6,
+			"gravity": Vector3(0.0, 0.9, 0.0),
+			"scale": 0.82 * r,
+			"turbulence": 1.4,
+			"tangential": 1.2,
 		})
-		VFXKit.light_burst(parent, base + Vector3(0.0, 0.8, 0.0), color, 2.2, 3.6 + 1.4 * r, minf(duration, 0.8))
-		VFXKit.flash(parent, base + Vector3(0.0, 0.9, 0.0), color, 1.5 * r, 0.28)
+		VFXKit.embers(parent, base + Vector3(0.0, 0.2, 0.0), color.lightened(0.2), {
+			"amount": 14,
+			"lifetime": 0.7,
+			"speed_min": 0.8,
+			"speed_max": 2.4,
+			"gravity": Vector3(0.0, 1.8, 0.0),
+			"scale": 0.55 * r,
+			"turbulence": 1.8,
+		})
+		VFXKit.light_burst(parent, base + Vector3(0.0, 0.8, 0.0), color, 2.6, 4.2 + 1.6 * r, minf(duration, 0.9))
+		VFXKit.flash(parent, base + Vector3(0.0, 0.9, 0.0), color.lightened(0.15), 1.8 * r, 0.32)
 
 ## A brief bloom where a shot or spell leaves the hand — small, quick, colored
 ## like the projectile it launches.
@@ -5854,16 +6446,26 @@ func _fire_projectile(kind: String, damage: float, direction_override := Vector3
 		# Spells and energy waves fly the aimed line.
 		direction = _aim_direction_3d(1.05, 0.95)
 	var spawn := global_position + Vector3(0.0, 1.02, 0.0) + direction * 0.55
-	if kind == "arrow" or kind == "rain_arrow":
-		spawn = _left_hand.global_position + direction * 0.2
+	if kind == "arrow" or kind == "rain_arrow" or kind == "bolt":
+		spawn = _left_hand.global_position + direction * 0.22
 	var projectile := PROJECTILE.new()
 	get_parent().add_child(projectile)
 	projectile.global_position = spawn
 	projectile.hit_target.connect(_on_projectile_hit)
 	var color := color_override
+	# Prefer the active skill's unique signature color when casting a skill.
+	if _skill_active and _skill_data.has("color"):
+		var sig: Variant = _skill_data.get("color")
+		if sig is Color and (sig as Color).a > 0.01:
+			color = sig as Color
 	if color.a <= 0.01:
 		color = _projectile_color(kind)
-	projectile.configure(kind, direction, target, dealt, color, options)
+	var proj_opts: Dictionary = options.duplicate(true) if options is Dictionary else {}
+	if _skill_active:
+		proj_opts["sig"] = _skill_shape_key()
+		proj_opts["vfx_style"] = _fx_style_key()
+		proj_opts["skill_name"] = str(_skill_data.get("name", ""))
+	projectile.configure(kind, direction, target, dealt, color, proj_opts)
 	_spawn_cast_flash(spawn, color, kind != "arrow" and kind != "rain_arrow")
 
 func _projectile_color(kind: String) -> Color:
@@ -7314,17 +7916,20 @@ func _animate_kitsune(delta: float, t: float, weight: float, carry: Dictionary, 
 	# Nine-Tail Requiem floods the relic with foxfire and sweeps it far out in
 	# front of the caster while the whole spirit spins faster around it.
 	var ult_w := 0.0
+	var skill_glow := 0.0
 	var skill_t := 0.0
 	if _skill_active:
 		skill_t = clampf(_skill_time / maxf(_skill_duration, 0.01), 0.0, 1.0)
+		skill_glow = smoothstep(0.0, 0.12, skill_t) * (1.0 - smoothstep(0.80, 1.0, skill_t))
 		if str(_skill_data.get("pose", "")) == "ultimate" or str(_skill_data.get("effect", "")) == "ult_ninetails":
 			ult_w = smoothstep(0.0, 0.14, skill_t) * (1.0 - smoothstep(0.78, 1.0, skill_t))
 	if ult_w > 0.0:
 		offset += Vector3(0.0, 0.03, -0.26) * ult_w
 		energy += 3.2 * ult_w
 		target_scale += 0.7 * ult_w
+	# Any skill floods all nine tails with foxfire; the ultimate burns brightest.
 	if _hero_look != null and _hero_look.has_method("set_tail_flare"):
-		_hero_look.call("set_tail_flare", ult_w)
+		_hero_look.call("set_tail_flare", maxf(0.78 * skill_glow, ult_w))
 
 	# The relic lives in the hero's own frame, floating a hand's breadth above
 	# the left palm. Solving it against the palm position (not the hand's

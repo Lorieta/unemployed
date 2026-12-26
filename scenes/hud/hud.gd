@@ -43,8 +43,8 @@ const HEALTH_PER_LEVEL := 14.0
 const MANA_PER_LEVEL := 9.0
 const POWER_PER_LEVEL := 2.5
 const MITIGATION_PER_LEVEL := 0.005
-const XP_BASE := 650.0
-const XP_GROWTH := 500.0
+const XP_BASE := 86.0
+const LEVEL_CAP := 100
 const QUEST_REWARD := 120
 
 const STORY_BEASTS_REQUIRED := 8
@@ -138,8 +138,12 @@ const COLOR_OUTLINE := Color(0.035, 0.028, 0.02, 0.95)
 @onready var _objective2: Label = $Root/QuestPanel/Objective2
 @onready var _objective3: Label = $Root/QuestPanel/Objective3
 @onready var _reward_label: Label = $Root/QuestPanel/Reward
+@onready var _side_reward: Label = $Root/QuestPanel/SideReward
 @onready var _quest_title: Label = $Root/QuestPanel/QuestTitle
 @onready var _quest_chapter: Label = $Root/QuestPanel/QuestChapter
+@onready var _quest_tag: Label = $Root/QuestPanel/QuestTag
+@onready var _quest_progress: StatBar = $Root/QuestPanel/QuestProgress
+@onready var _side_tag: Label = $Root/QuestPanel/SideTag
 @onready var _zone_banner: Control = $Root/ZoneBanner
 @onready var _zone_title: Label = $Root/ZoneBanner/ZoneTitle
 @onready var _zone_sub: Label = $Root/ZoneBanner/ZoneSub
@@ -198,11 +202,20 @@ var _dead := false
 var _orbit_camera := false
 
 var _shop: OverlayPanel
+var _realm_shop: RealmShopUI = null
+var _realm_shop_region := ""
+var _realm_forge: RealmForgeUI = null
+var _realm_forge_region := ""
 var _purchases := {"mira": {}, "bran": {}}
 var _zone_id := ""
 var _zone_timer := 0.0
 var _shrine_blessing_time := 0.0
 var _falling := false
+var _death_ui: Control
+var _death_title: Label
+var _death_body: Label
+var _death_button: Button
+var _death_pending := false
 var _sfx: Node
 var _damage_tween: Tween
 var _toast_tween: Tween
@@ -391,6 +404,11 @@ func _play_sfx(cue: String) -> void:
 func _play_ui_sfx() -> void:
 	_play_sfx("ui")
 
+## Public cue entry point for world actors (bosses, portals, shrines, sigils,
+## realm transitions). Unknown cues are ignored, so callers stay decoupled.
+func play_world_sfx(cue: String) -> void:
+	_play_sfx(cue)
+
 ## Feeds the follow camera's trauma spring. The camera owns the actual shake so
 ## the HUD never has to know where the lens is.
 func _add_camera_trauma(amount: float) -> void:
@@ -443,6 +461,7 @@ func _build_overlays() -> void:
 	_dialogue.choice_selected.connect(_on_dialogue_choice)
 	_skill_list.connect("skill_chosen", _on_skill_chosen)
 	_skill_list.connect("clear_requested", _on_skill_clear_requested)
+	_build_death_ui()
 
 func _resolve_player() -> void:
 	_player = get_tree().get_first_node_in_group("player")
@@ -451,6 +470,7 @@ func _resolve_player() -> void:
 	_player.weapon_changed.connect(_on_weapon_changed)
 	_player.offhand_changed.connect(_on_offhand_changed)
 	_player.attack_started.connect(_on_attack_started)
+	_player.skill_started.connect(_on_skill_started)
 	_player.enemy_hit.connect(_on_enemy_hit)
 	_player.combo_finisher.connect(_on_combo_finisher)
 	_player.interaction_changed.connect(_on_interaction_changed)
@@ -952,11 +972,20 @@ func _on_offhand_changed(offhand_id: String) -> void:
 
 func _on_attack_started(weapon_id: String) -> void:
 	_update_weapon_label(weapon_id)
+	_play_sfx("swing")
+
+func _on_skill_started(skill_id: String) -> void:
+	var school := SKILL_LIBRARY.school_of(skill_id)
+	var cue := "skill_" + school
+	if cue == "skill_":
+		cue = "skill"
+	_play_sfx(cue)
 
 ## The last blow of a chain gets an extra camera kick so the finisher reads
 ## heavier than the opener without slowing the whole game.
 func _on_combo_finisher(_weapon_id: String) -> void:
 	_add_camera_trauma(0.30)
+	_play_sfx("heavy")
 
 func _update_weapon_label(weapon_id: String) -> void:
 	var data: Dictionary = WeaponLibrary.WEAPONS.get(weapon_id, {})
@@ -976,15 +1005,11 @@ func _on_enemy_hit(target: Node, amount: float) -> void:
 	_show_combo()
 	if target != null and target.is_in_group("training_dummy") and _quest_stage == 1:
 		_dummies_hit += 1
-		_add_xp(amount * 3.0)
 		_refresh_progress()
 		if _dummies_hit >= 3:
 			_quest_stage = 2
 			show_toast("Three clean strikes.  The Wayfarer is waiting by the well.")
 		_refresh_quest()
-	else:
-		_add_xp(amount * 3.0)
-		_refresh_progress()
 	_refresh_journal()
 
 func _on_interaction_changed(prompt: String) -> void:
@@ -1006,6 +1031,7 @@ func _damage(amount: float) -> void:
 func _heal(amount: float) -> void:
 	_health = minf(_max_health, _health + amount)
 	_refresh_vitals()
+	_play_sfx("heal")
 	show_toast("You recover %d health." % int(amount))
 
 func _toggle_inventory() -> void:
@@ -1135,8 +1161,10 @@ func _on_inventory_item_used(item_id: String) -> bool:
 		"soulstone":
 			if not _consume_item(item_id):
 				return false
-			_add_xp(250.0)
-			show_toast("The soulstone dissolves into 250 experience.")
+			_health = minf(_max_health, _health + _max_health * 0.5)
+			_mana = minf(_max_mana, _mana + _max_mana * 0.5)
+			_refresh_vitals()
+			show_toast("The soulstone dissolves into warm light.  Your wounds close.")
 			used = true
 		"ring":
 			if not _consume_item(item_id):
@@ -1270,9 +1298,13 @@ func _recompute_run_stats(heal := false) -> void:
 		regional = reg.call("equipped_gear_bonus")
 	for stat in ["power", "mitigation", "health", "mana"]:
 		gear_total[stat] = float(gear_total.get(stat, 0.0)) + float(regional.get(stat, 0.0))
-	var bran: Dictionary = _purchases.get("bran", {})
-	var whetstones := int(bran.get("whetstone", 0))
-	var rivets := int(bran.get("rivet", 0))
+	var whetstones := 0
+	var rivets := 0
+	for purchase_id in _purchases.keys():
+		var shop_ledger: Variant = _purchases[purchase_id]
+		if shop_ledger is Dictionary:
+			whetstones += int((shop_ledger as Dictionary).get("whetstone", 0))
+			rivets += int((shop_ledger as Dictionary).get("rivet", 0))
 	var power := POWER_PER_LEVEL * float(_level - 1) \
 		+ 2.0 * float(whetstones) + float(gear_total.get("power", 0.0))
 	var mitigation := MITIGATION_PER_LEVEL * float(_level - 1) \
@@ -1415,8 +1447,11 @@ func _refresh_journal() -> void:
 	var offhand := str(_player.get("equipped_offhand")) if _player != null else "shield"
 	_journal.refresh(_quest_stage, _dummies_hit, weapon, offhand, _story_snapshot())
 
+func _is_regional_world() -> bool:
+	return get_tree().get_first_node_in_group("regional_world") != null
+
 func _story_snapshot() -> Dictionary:
-	return {
+	var snap := {
 		"story": _story_stage,
 		"beasts": _beasts_culled,
 		"side": _side_stage,
@@ -1424,6 +1459,17 @@ func _story_snapshot() -> Dictionary:
 		"shrine": _shrine_lit,
 		"boss": _boss_defeated,
 	}
+	if _is_regional_world():
+		var region := _current_realm_id()
+		var reg := _region_progression()
+		snap["regional"] = true
+		snap["region"] = region
+		snap["name"] = _character_name
+		if reg != null:
+			snap["main"] = reg.call("realm_quest_view", region, "main")
+			snap["side"] = reg.call("realm_quest_view", region, "side")
+			snap["sigils"] = reg.call("sigils")
+	return snap
 
 ## The dungeon entrance asks this instead of reading the shrine node alone.
 ## Once the Rowan/shrine milestone is reached it stays true across saves, so a
@@ -1504,7 +1550,7 @@ func set_external_overlay_open(key: String, open: bool) -> void:
 	_update_cursor_state()
 
 func _input_blocked() -> bool:
-	return _any_overlay_open() or _external_overlay_open() or (_inventory != null and _inventory.visible)
+	return _death_pending or _any_overlay_open() or _external_overlay_open() or (_inventory != null and _inventory.visible)
 
 ## Public so gameplay systems (the camera, player controls) can stand down while
 ## any interactive HUD window owns the pointer.
@@ -1829,6 +1875,45 @@ func _open_dialogue(speaker: String, body: String, choices: Array) -> void:
 	_update_cursor_state()
 
 func _on_dialogue_choice(choice_id: String) -> void:
+	var parts := choice_id.split(":")
+	if parts.size() >= 2:
+		var reg := _region_progression()
+		var region := str(parts[parts.size() - 1])
+		match str(parts[0]):
+			"rs_shop":
+				_dialogue.close_panel()
+				open_realm_shop(region)
+				return
+			"rs_forge":
+				_dialogue.close_panel()
+				open_realm_forge(region)
+				return
+			"rs_guild":
+				_dialogue.close_panel()
+				if reg != null and reg.has_method("open_contract_board"):
+					reg.call("open_contract_board", region)
+				return
+			"rs_rest":
+				_dialogue.close_panel()
+				_realm_rest(region)
+				return
+			"rs_soul":
+				_claim_soul_sigil(region)
+				return
+			"realm_accept":
+				var track := str(parts[1]) if parts.size() >= 3 else "main"
+				if reg != null and bool(reg.call("accept_realm_quest", region, track)):
+					_play_sfx("quest")
+					_refresh_quest()
+					show_realm_dialogue(region, RealmLore.giver_role(track))
+				return
+			"realm_claim":
+				var claim_track := str(parts[1]) if parts.size() >= 3 else "main"
+				if reg != null and bool(reg.call("claim_realm_quest", region, claim_track)):
+					_play_sfx("quest")
+					_refresh_quest()
+					show_realm_dialogue(region, RealmLore.giver_role(claim_track))
+				return
 	match choice_id:
 		"accept":
 			if _quest_stage == 0:
@@ -1848,6 +1933,7 @@ func _on_dialogue_choice(choice_id: String) -> void:
 				_add_xp(500.0)
 				_refresh_progress()
 				_refresh_quest()
+				_play_sfx("quest")
 				show_toast("The Wayfarer pays you %d gold.  The errand is complete." % QUEST_REWARD)
 			_dialogue.close_panel()
 		"story_accept":
@@ -1868,6 +1954,7 @@ func _on_dialogue_choice(choice_id: String) -> void:
 				_add_xp(STORY_REWARD_A_XP)
 				_refresh_progress()
 				_refresh_quest()
+				_play_sfx("quest")
 				show_toast("Elder Rowan pays you %d gold and %s experience." % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)])
 			_dialogue.present(
 				"Elder Rowan",
@@ -1881,6 +1968,7 @@ func _on_dialogue_choice(choice_id: String) -> void:
 				_add_xp(STORY_REWARD_B_XP)
 				_refresh_progress()
 				_refresh_quest()
+				_play_sfx("quest")
 				show_toast("Hearthmere pays its debt: %d gold and %s experience." % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)])
 			_dialogue.present(
 				"Elder Rowan",
@@ -1905,6 +1993,7 @@ func _on_dialogue_choice(choice_id: String) -> void:
 				_add_xp(SIDE_REWARD_XP)
 				_refresh_progress()
 				_refresh_quest()
+				_play_sfx("quest")
 				show_toast("Tomas pays you %d gold and %s experience." % [SIDE_REWARD_GOLD, _format_number(SIDE_REWARD_XP)])
 			_dialogue.close_panel()
 		"shop_mira":
@@ -1976,6 +2065,346 @@ func _shop_note(shop_id: String) -> String:
 		bought += int(value)
 	return "Mira's ledger:  %d purchases this evening." % bought
 
+func _all_purchase_ids() -> Array:
+	var ids: Array = ["mira", "bran"]
+	for id in RealmServices.shop_ids():
+		if not ids.has(str(id)):
+			ids.append(str(id))
+	return ids
+
+func _purchase_ledger(shop_id: String) -> Dictionary:
+	if not _purchases.has(shop_id) or not (_purchases[shop_id] is Dictionary):
+		_purchases[shop_id] = {}
+	return _purchases[shop_id]
+
+## Adds a realm Sigil to the satchel as an item. Called by RegionProgression
+## the moment the hero touches the fallen guardian's soul.
+func add_sigil_item(region_id: String) -> void:
+	var item_id := "sigil_%s" % region_id
+	if _inventory == null or _inventory.get_item_count(item_id) > 0:
+		return
+	if _inventory.add_item(item_id, 1):
+		show_toast("The Sigil of %s is placed in your satchel." % str(RegionAtlas.profile(region_id).get("name", region_id)), 3.4)
+
+## ---------------------------------------------------------------------------
+## Dedicated per-realm merchant and forge overlays
+## ---------------------------------------------------------------------------
+
+func _detach_realm_overlay(panel: OverlayPanel) -> void:
+	if panel == null:
+		return
+	_overlays.erase(panel)
+	if is_instance_valid(panel):
+		panel.queue_free()
+
+func _realm_shop_for(region_id: String) -> RealmShopUI:
+	if _realm_shop != null and is_instance_valid(_realm_shop) and _realm_shop_region == region_id:
+		return _realm_shop
+	_detach_realm_overlay(_realm_shop)
+	_realm_shop = RealmUIFactory.create_shop(region_id)
+	_realm_shop_region = region_id
+	$Root.add_child(_realm_shop)
+	_realm_shop.opened.connect(_on_cursor_panel_opened)
+	_realm_shop.closed.connect(_on_overlay_closed)
+	_realm_shop.purchase_requested.connect(_on_realm_shop_purchase.bind(region_id))
+	_overlays.append(_realm_shop)
+	return _realm_shop
+
+func open_realm_shop(region_id: String) -> void:
+	if not RegionAtlas.is_active_realm(region_id):
+		region_id = _current_realm_id()
+	var ui := _realm_shop_for(region_id)
+	var data := RealmServices.shop_for(region_id)
+	ui.present(region_id, data, _gold, _purchase_ledger(region_id), _realm_shop_note(region_id))
+	_open_overlay(ui)
+
+func _realm_shop_note(region_id: String) -> String:
+	var ledger := _purchase_ledger(region_id)
+	var bought := 0
+	for value in ledger.values():
+		bought += int(value)
+	var meta := RealmServices.shop_meta(region_id)
+	return "%s's ledger:  %d purchases tonight.  %s" % [str(meta.get("keeper", "Keeper")), bought, str(meta.get("flavor", ""))]
+
+func _on_realm_shop_purchase(item_id: String, region_id: String) -> void:
+	var data := RealmServices.shop_for(region_id)
+	var entry := {}
+	for candidate in data.get("stock", []):
+		if str((candidate as Dictionary).get("id", "")) == item_id:
+			entry = candidate
+			break
+	if entry.is_empty():
+		return
+	var ledger := _purchase_ledger(region_id)
+	var bought := int(ledger.get(item_id, 0))
+	var limit := int(entry.get("max", 0))
+	if limit > 0 and bought >= limit:
+		_play_sfx("deny")
+		show_toast("That is all they will part with tonight.")
+		return
+	var price := int(entry.get("price", 0))
+	if price > _gold:
+		_play_sfx("deny")
+		show_toast("Not enough gold.  (%d needed)" % price)
+		return
+	var bought_name := str(entry.get("name", item_id))
+	if item_id != "whetstone" and item_id != "rivet":
+		if not _inventory.add_item(item_id):
+			_play_sfx("deny")
+			show_toast("Your satchel has no room for that.")
+			return
+	_gold -= price
+	ledger[item_id] = bought + 1
+	_purchases[region_id] = ledger
+	_recompute_run_stats(false)
+	_refresh_progress()
+	_sync_item_stacks()
+	_save_run()
+	_play_sfx("buy")
+	open_realm_shop(region_id)
+	var keeper := str(RealmServices.shop_meta(region_id).get("keeper", "The keeper"))
+	if item_id == "whetstone":
+		show_toast("%s hones your weapon.  +2 attack power." % keeper)
+	elif item_id == "rivet":
+		show_toast("%s sets a rivet in your guard.  +3%% damage reduction." % keeper)
+	else:
+		show_toast("You buy %s for %d gold." % [bought_name, price])
+
+func _realm_forge_for(region_id: String) -> RealmForgeUI:
+	if _realm_forge != null and is_instance_valid(_realm_forge) and _realm_forge_region == region_id:
+		return _realm_forge
+	_detach_realm_overlay(_realm_forge)
+	_realm_forge = RealmUIFactory.create_forge(region_id)
+	_realm_forge_region = region_id
+	$Root.add_child(_realm_forge)
+	_realm_forge.opened.connect(_on_cursor_panel_opened)
+	_realm_forge.closed.connect(_on_overlay_closed)
+	_realm_forge.craft_requested.connect(_on_realm_forge_craft.bind(region_id))
+	_overlays.append(_realm_forge)
+	return _realm_forge
+
+func open_realm_forge(region_id: String) -> void:
+	if not RegionAtlas.is_active_realm(region_id):
+		region_id = _current_realm_id()
+	var ui := _realm_forge_for(region_id)
+	var data := RealmServices.forge_for(region_id)
+	var counts := {}
+	var reg := _region_progression()
+	var ids: Array = reg.call("gear_ids_for_region", region_id) if reg != null else []
+	for gear_id in ids:
+		var gear: Dictionary = REGIONAL_LOOT.GEAR.get(str(gear_id), {})
+		for mat_id in (gear.get("materials", {}) as Dictionary).keys():
+			if not counts.has(str(mat_id)):
+				counts[str(mat_id)] = int(reg.call("material_count", str(mat_id))) if reg != null else 0
+	ui.present(region_id, data, _gold, counts, _realm_forge_entries(region_id), _realm_forge_note(region_id))
+	_open_overlay(ui)
+
+func _realm_forge_entries(region_id: String) -> Array:
+	var entries: Array = []
+	var reg := _region_progression()
+	if reg == null:
+		return entries
+	var equipped: Dictionary = reg.call("equipped_gear") if reg.has_method("equipped_gear") else {}
+	var ids: Array = reg.call("gear_ids_for_region", region_id)
+	for raw_id in ids:
+		var gear_id := str(raw_id)
+		var gear: Dictionary = REGIONAL_LOOT.GEAR.get(gear_id, {})
+		if gear.is_empty():
+			continue
+		var recipe: Dictionary = gear.get("materials", {})
+		var requirements: Array = []
+		var materials_ok := true
+		for mat_id in recipe.keys():
+			var need := int(recipe[mat_id])
+			var have := int(reg.call("material_count", str(mat_id)))
+			var ok := have >= need
+			if not ok:
+				materials_ok = false
+			var mat_name := str(REGIONAL_LOOT.MATERIALS.get(str(mat_id), {}).get("name", str(mat_id)))
+			requirements.append({"name": mat_name, "have": have, "need": need, "ok": ok})
+		var slot := str(gear.get("slot", "trinket"))
+		var previous_id := str(equipped.get(slot, ""))
+		var previous: Dictionary = REGIONAL_LOOT.GEAR.get(previous_id, {})
+		var slot_blocked := not previous_id.is_empty() and int(previous.get("tier", 0)) >= int(gear.get("tier", 0))
+		entries.append({
+			"id": gear_id,
+			"name": str(gear.get("name", gear_id)),
+			"slot": slot.to_upper(),
+			"desc": str(gear.get("desc", "")),
+			"cost": int(gear.get("cost", 0)),
+			"stat_line": REGIONAL_LOOT.stat_line({"bonus": gear.get("bonus", {})}),
+			"requirements": requirements,
+			"materials_ok": materials_ok,
+			"blocked": slot_blocked,
+		})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int((REGIONAL_LOOT.GEAR.get(str(a["id"]), {}) as Dictionary).get("tier", 1)) != int((REGIONAL_LOOT.GEAR.get(str(b["id"]), {}) as Dictionary).get("tier", 1)):
+			return int((REGIONAL_LOOT.GEAR.get(str(a["id"]), {}) as Dictionary).get("tier", 1)) < int((REGIONAL_LOOT.GEAR.get(str(b["id"]), {}) as Dictionary).get("tier", 1))
+		return str(a["id"]) < str(b["id"])
+	)
+	return entries
+
+func _realm_forge_note(region_id: String) -> String:
+	var equipped: Dictionary = {}
+	var reg := _region_progression()
+	if reg != null and reg.has_method("equipped_gear"):
+		equipped = reg.call("equipped_gear")
+	if equipped.is_empty():
+		return "Nothing from this forge is worn yet."
+	var names: Array[String] = []
+	for gear_id in equipped.values():
+		var gear: Dictionary = REGIONAL_LOOT.GEAR.get(str(gear_id), {})
+		names.append("%s (%s)" % [str(gear.get("name", gear_id)), str(gear.get("slot", "gear")).to_upper()])
+	return "Worn: %s" % "  ·  ".join(names)
+
+func _on_realm_forge_craft(gear_id: String, region_id: String) -> void:
+	var reg := _region_progression()
+	if reg == null:
+		return
+	if bool(reg.call("craft_gear", region_id, gear_id)):
+		_play_sfx("relic")
+	else:
+		_play_sfx("deny")
+	open_realm_forge(region_id)
+
+## ---------------------------------------------------------------------------
+## Realm dialogue (guildmaster / quartermaster / keepers / guide / soul)
+## ---------------------------------------------------------------------------
+
+func _lore_fill(text: String) -> String:
+	return text.replace("%s", _character_name)
+
+func show_realm_dialogue(region_id: String, role: String) -> void:
+	if not RegionAtlas.is_active_realm(region_id):
+		region_id = "hearthmere"
+	var reg := _region_progression()
+	var base_role := role.get_slice(":", 0)
+	match base_role:
+		"guildmaster", "quartermaster":
+			var track := "main" if base_role == "guildmaster" else "side"
+			var view: Dictionary = reg.call("realm_quest_view", region_id, track) if reg != null else {}
+			var giver := str(view.get("giver_name", RealmLore.role_name(region_id, base_role)))
+			var body := ""
+			var choices: Array = []
+			match str(view.get("status", "offer")):
+				"offer":
+					body = _lore_fill(str(view.get("offer", "")))
+					choices.append({"id": "realm_accept:%s:%s" % [track, region_id], "label": "Accept: %s" % str(view.get("title", "the charge"))})
+					choices.append({"id": "close", "label": "Another time"})
+				"active":
+					body = _lore_fill(str(view.get("active", "")))
+					choices.append({"id": "close", "label": "I'll see it done"})
+				"ready":
+					body = _lore_fill(str(view.get("ready", "")))
+					choices.append({"id": "realm_claim:%s:%s" % [track, region_id], "label": "Claim %d gold and %s XP" % [int(view.get("reward_gold", 0)), _format_number(float(view.get("reward_xp", 0.0)))]})
+					choices.append({"id": "close", "label": "Not yet"})
+				_:
+					body = _lore_fill(str(view.get("done", "")))
+					choices.append({"id": "close", "label": "Go well"})
+			if base_role == "guildmaster" or base_role == "quartermaster":
+				var board_first := choices.size() > 0
+				var board_choice := {"id": "rs_guild:%s" % region_id, "label": "Study the guild contract board"}
+				if board_first:
+					choices.insert(0, board_choice)
+				else:
+					choices.append(board_choice)
+			_open_dialogue(giver, body, choices)
+		"merchant":
+			var data := RealmServices.shop_for(region_id)
+			var keeper := str(data.get("keeper", RealmLore.role_name(region_id, "merchant")))
+			_open_dialogue(keeper, "%s  \"%s\"" % [str(data.get("description", "")), str(data.get("flavor", ""))], [
+				{"id": "rs_shop:%s" % region_id, "label": "Browse the wares"},
+				{"id": "close", "label": "Just passing through"},
+			])
+		"smith", "forge":
+			var fdata := RealmServices.forge_for(region_id)
+			_open_dialogue(str(fdata.get("keeper", RealmLore.role_name(region_id, "smith"))), "%s  %s" % [str(fdata.get("description", "")), str(fdata.get("flavor", ""))], [
+				{"id": "rs_forge:%s" % region_id, "label": "Commission from the forge"},
+				{"id": "close", "label": "Nothing today"},
+			])
+		"healer", "innkeeper":
+			var rest_name := "Sister" if base_role == "healer" else "Keeper"
+			var speaker := RealmLore.role_name(region_id, base_role)
+			var town := str(RegionAtlas.profile(region_id).get("town", region_id))
+			_open_dialogue(speaker, "The fire is banked and the waystone of %s hums under the floor. Rest a moment, %s; the road can wait." % [town, _character_name], [
+				{"id": "rs_rest:%s" % region_id, "label": "Rest and recover"},
+				{"id": "close", "label": "Not now"},
+			])
+		"guide":
+			var next_text := ""
+			var index := RegionAtlas.realm_index(region_id)
+			if index + 1 < RegionAtlas.REGION_ORDER.size():
+				var next_id := str(RegionAtlas.REGION_ORDER[index + 1])
+				next_text = " North the waygate waits for %s: %s" % [str(RegionAtlas.profile(next_id).get("name", next_id)), _sigil_gate_text(region_id, next_id)]
+			else:
+				next_text = " There is no road beyond the Last Vigil."
+			var body := "%s — %s. %s%s" % [str(RegionAtlas.profile(region_id).get("name", region_id)), str(RegionAtlas.profile(region_id).get("subtitle", "")), str(RealmLore.lore(region_id)), next_text]
+			_open_dialogue(RealmLore.role_name(region_id, "guide"), body, [{"id": "close", "label": "Thank you, guide"}])
+		_:
+			var villagers := RealmLore.villagers(region_id)
+			var speaker := role.get_slice(":", 1) if role.contains(":") else RealmLore.role_name(region_id, base_role)
+			var idx := absi(hash(speaker)) % maxi(1, villagers.size())
+			if speaker.is_empty() or speaker == base_role:
+				speaker = str(villagers[idx]) if not villagers.is_empty() else "Townsfolk"
+			_open_dialogue(speaker, str(RealmLore.lore(region_id)), [{"id": "close", "label": "Good day"}])
+
+func _sigil_gate_text(from_region: String, next_region: String) -> String:
+	var reg := _region_progression()
+	var band := RegionAtlas.realm_band(next_region)
+	if reg == null:
+		return "The waygate is dark."
+	if not bool(reg.call("has_sigil", from_region)):
+		return "It is sealed until the Sigil of %s is taken from its sanctuary's fallen guardian. Slay the colossus, then touch its soul." % str(RegionAtlas.profile(from_region).get("name", from_region))
+	if _level < band.x:
+		return "The Sigil answers, but you must reach level %d before the gate will carry you." % band.x
+	return "The Sigil answers. The waygate stands open."
+
+func show_soul_dialogue(region_id: String) -> void:
+	if not RegionAtlas.is_active_realm(region_id):
+		region_id = "hearthmere"
+	var reg := _region_progression()
+	var profile := RegionAtlas.profile(region_id)
+	var boss_name := str(profile.get("colossal_name", "the Colossus"))
+	var speaker := "The Soul of %s" % boss_name
+	if reg != null and bool(reg.call("has_sigil", region_id)):
+		_open_dialogue(speaker, "The soul's light has already passed into your satchel. The sanctuary is quiet now.", [{"id": "close", "label": "Leave the soul in peace"}])
+		return
+	if reg == null or not (reg.call("defeated_bosses") as Array).has(region_id):
+		_open_dialogue(speaker, "The soul flickers, not yet free. Its colossus still stands guard.", [{"id": "close", "label": "Step back"}])
+		return
+	_open_dialogue(speaker, "The fallen colossus's soul hangs in the air, pale and waiting. It knows your name. It offers you the Sigil of %s — reach out and touch it to take it." % str(profile.get("name", region_id)), [
+		{"id": "rs_soul:%s" % region_id, "label": "Touch the soul and take the Sigil"},
+		{"id": "close", "label": "Not yet"},
+	])
+	_play_sfx("sigil")
+
+func _claim_soul_sigil(region_id: String) -> bool:
+	var reg := _region_progression()
+	if reg == null:
+		return false
+	if not bool(reg.call("claim_realm_sigil", region_id)):
+		return false
+	var profile := RegionAtlas.profile(region_id)
+	var index := RegionAtlas.realm_index(region_id)
+	var body := "The soul of %s streams into your hand and cools into the Sigil of %s. It is yours now, %s." % [str(profile.get("colossal_name", "the Colossus")), str(profile.get("name", region_id)), _character_name]
+	if index + 1 < RegionAtlas.REGION_ORDER.size():
+		var next_id := str(RegionAtlas.REGION_ORDER[index + 1])
+		body += " The waygate to %s will answer this Sigil once you are ready. %s" % [str(RegionAtlas.profile(next_id).get("name", next_id)), _sigil_gate_text(region_id, next_id)]
+	for soul in get_tree().get_nodes_in_group("guardian_soul"):
+		if soul != null and str(soul.get("region_id")) == region_id and soul.has_method("on_claimed"):
+			soul.call("on_claimed")
+	_open_dialogue("The Soul of %s" % str(profile.get("colossal_name", "the Colossus")), body, [{"id": "close", "label": "Carry the Sigil"}])
+	_refresh_quest()
+	return true
+
+func _realm_rest(region_id: String) -> void:
+	var reg := _region_progression()
+	if reg != null and reg.has_method("record_waystone_if_needed"):
+		reg.call("record_waystone_if_needed", region_id)
+	var town := str(RegionAtlas.profile(region_id).get("town", region_id))
+	grant_realm_boon("Rest at %s" % town, 0, 0.0, 0.65, false)
+	_refresh_quest()
+
 func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 	var data: Dictionary = SHOP_STOCK.get(shop_id, {})
 	if data.is_empty():
@@ -1991,10 +2420,12 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 	var bought := int(ledger.get(item_id, 0))
 	var limit := int(entry.get("max", 0))
 	if limit > 0 and bought >= limit:
+		_play_sfx("deny")
 		show_toast("That is all they will part with tonight.")
 		return
 	var price := int(entry.get("price", 0))
 	if price > _gold:
+		_play_sfx("deny")
 		show_toast("Not enough gold.  (%d needed)" % price)
 		return
 	var bought_name := str(entry.get("name", item_id))
@@ -2009,6 +2440,7 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 			_player.call("upgrade_mitigation", 0.03)
 		_:
 			if not _inventory.add_item(item_id):
+				_play_sfx("deny")
 				show_toast("Your satchel has no room for that.")
 				return
 	_gold -= price
@@ -2017,6 +2449,7 @@ func _on_shop_purchase(shop_id: String, item_id: String) -> void:
 	_refresh_progress()
 	_sync_item_stacks()
 	_save_run()
+	_play_sfx("buy")
 	_open_shop(shop_id)
 	if item_id == "whetstone":
 		show_toast("Bran hones your weapon.  +2 attack power.")
@@ -2034,7 +2467,11 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 	var reg := _region_progression()
 	var world := get_tree().get_first_node_in_group("regional_world")
 	var region := str(world.get("region_id")) if world != null else ""
-	if reg != null and not region.is_empty():
+	# Summoned adds and mirror decoys are echoes of a real creature: they give
+	# no XP, coin, materials, loot, contract credit or trial credit. Otherwise a
+	# summoning boss could be farmed forever through its own servants.
+	var is_summon := monster != null and bool(monster.get("summoned"))
+	if reg != null and not region.is_empty() and not is_summon:
 		var is_elite := monster != null and monster.has_meta("regional_elite")
 		if not is_boss and not is_elite:
 			reg.call("record_kill", region, variant, false)
@@ -2060,8 +2497,8 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 				reg.call("gather", region, str(mat_id), int(bmats[mat_id]))
 	_play_sfx("boss" if is_boss else "hit")
 	_add_camera_trauma(0.55 if is_boss else 0.14)
-	var xp_gain := xp_reward
-	var gold_gain := gold_reward
+	var xp_gain := 0.0 if is_summon else xp_reward
+	var gold_gain := 0 if is_summon else gold_reward
 	if _player != null:
 		xp_gain *= float(_player.call("xp_multiplier"))
 		gold_gain = roundi(float(gold_gain) * float(_player.call("gold_multiplier")))
@@ -2069,33 +2506,45 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 	_gold += gold_gain
 	var notes: Array[String] = []
 
-	if _story_stage == 1 and Bestiary.is_region_mob(variant, "hearthmere"):
-		_beasts_culled += 1
-		if _beasts_culled >= STORY_BEASTS_REQUIRED:
-			_story_stage = 2
-			notes.append("The field is thinner.  Return to Elder Rowan.")
-	if _side_stage == 1 and variant == "bramblehog":
-		_wolves_culled += 1
-		if _wolves_culled >= STORY_SIDE_WOLVES_REQUIRED:
-			_side_stage = 2
-			notes.append("Tomas's bramblehogs are done.  Return to him at the gate.")
-	if is_boss and str(variant) == "briar_warden":
-		_boss_defeated = true
-		if _story_stage == 4:
-			_story_stage = 5
-			notes.append("The Briar Warden falls.  Return to Elder Rowan.")
-		elif _story_stage < 4:
-			notes.append("The Briar Warden is fallen, but the wayshrine is still cold.")
-	elif is_boss:
-		var boss_name := str(monster.get("display_name"))
-		if boss_name.is_empty():
-			boss_name = "The barrow king"
-		notes.append("%s is cast down!" % boss_name)
+	var regional_world := _is_regional_world()
+	if not is_summon:
+		if not regional_world:
+			if _story_stage == 1 and Bestiary.is_region_mob(variant, "hearthmere"):
+				_beasts_culled += 1
+				if _beasts_culled >= STORY_BEASTS_REQUIRED:
+					_story_stage = 2
+					notes.append("The field is thinner.  Return to Elder Rowan.")
+			if _side_stage == 1 and variant == "bramblehog":
+				_wolves_culled += 1
+				if _wolves_culled >= STORY_SIDE_WOLVES_REQUIRED:
+					_side_stage = 2
+					notes.append("Tomas's bramblehogs are done.  Return to him at the gate.")
+			if is_boss and str(variant) == "briar_warden":
+				_boss_defeated = true
+				if _story_stage == 4:
+					_story_stage = 5
+					notes.append("The Briar Warden falls.  Return to Elder Rowan.")
+				elif _story_stage < 4:
+					notes.append("The Briar Warden is fallen, but the wayshrine is still cold.")
+		if is_boss and not (regional_world and str(variant) == "briar_warden"):
+			var boss_name := str(monster.get("display_name"))
+			if boss_name.is_empty():
+				boss_name = "The barrow king"
+			if regional_world:
+				notes.append("%s is cast down!" % boss_name)
+			elif not (str(variant) == "briar_warden"):
+				notes.append("%s is cast down!" % boss_name)
 
-	# Every boss leaves a hoard. This is deliberately separate from the normal
-	# kill reward so a boss fight can never feel empty, even on a bad roll.
-	if is_boss:
-		notes.append_array(_grant_boss_hoard(str(variant)))
+		# Every boss leaves a hoard. This is deliberately separate from the normal
+		# kill reward so a boss fight can never feel empty, even on a bad roll.
+		if is_boss:
+			notes.append_array(_grant_boss_hoard(str(variant)))
+		if is_boss:
+			var sigil_note := _awaken_realm_sigil(region, str(variant))
+			if not sigil_note.is_empty():
+				notes.append(sigil_note)
+	else:
+		_play_sfx("summon")
 
 	_refresh_progress()
 	_refresh_quest()
@@ -2111,10 +2560,35 @@ func on_monster_killed(monster: Node, variant: String, is_boss: bool, xp_reward:
 		var fallen := str(monster.get("display_name")) if monster != null else "The beast"
 		show_toast("%s falls.  +%d XP  ·  +%d gold." % [fallen, roundi(xp_gain), gold_gain], 2.2)
 
+## Called when a realm's guardian falls. Wakes the Sigil monument in the
+## sanctuary, plays its fanfare, and reports what the opened waygate means
+## for the ten-realm pilgrimage. Returns a short note for the kill toast
+## ("" when the fallen creature is not this realm's guardian).
+func _awaken_realm_sigil(region: String, variant: String) -> String:
+	if region.is_empty() or not RegionAtlas.is_active_realm(region):
+		return ""
+	var profile := RegionAtlas.profile(region)
+	if str(profile.get("colossal", "")) != variant:
+		return ""
+	var world := get_tree().get_first_node_in_group("regional_world")
+	if world != null:
+		if world.has_method("on_guardian_fallen"):
+			world.call("on_guardian_fallen", region)
+		elif world.has_method("awaken_sigil"):
+			world.call("awaken_sigil", region)
+	_play_sfx("sigil")
+	_play_sfx("victory")
+	_add_camera_trauma(0.45)
+	var boss_name := str(profile.get("colossal_name", "The Colossus"))
+	var base := str(profile.get("name", region))
+	return "%s falls!  Its soul hangs in the sanctuary — touch it to claim the Sigil of %s." % [boss_name, base]
+
 ## Called by a realm's ritual boon. Restores a share of health and mana, adds
-## gold and XP, then writes the run so the blessing cannot be re-rolled by
-## quitting. Returns false only while the hero is dead.
-func grant_realm_boon(boon_name: String, gold: int, xp: float, heal_fraction: float) -> bool:
+## gold, and — only when `allow_xp` is set for a completed quest, contract,
+## trial or questline step — experience. World pickups, waystones, landmarks,
+## rift surges and environment events never grant XP. Writes the run so the
+## blessing cannot be re-rolled by quitting. Returns false only when dead.
+func grant_realm_boon(boon_name: String, gold: int, xp: float, heal_fraction: float, allow_xp := false) -> bool:
 	if _dead:
 		return false
 	var before_level := _level
@@ -2125,8 +2599,9 @@ func grant_realm_boon(boon_name: String, gold: int, xp: float, heal_fraction: fl
 		_mana = minf(_max_mana, _mana + _max_mana * heal_fraction)
 	var gained_gold := maxi(0, gold)
 	_gold += gained_gold
-	if xp > 0.0:
-		_add_xp(xp)
+	var gained_xp := maxf(0.0, xp) if allow_xp else 0.0
+	if gained_xp > 0.0:
+		_add_xp(gained_xp)
 	_refresh_vitals()
 	_refresh_progress()
 	_sync_item_stacks()
@@ -2134,18 +2609,39 @@ func grant_realm_boon(boon_name: String, gold: int, xp: float, heal_fraction: fl
 	var parts: PackedStringArray = []
 	if gained_gold > 0:
 		parts.append("+%d gold" % gained_gold)
-	if xp > 0.0:
-		parts.append("+%d XP" % roundi(xp))
+	if gained_xp > 0.0:
+		parts.append("+%d XP" % roundi(gained_xp))
 	if missing_health >= 1.0 or missing_mana >= 1.0:
 		parts.append("wounds eased")
 	if _level > before_level:
 		parts.append("LEVEL %d!" % _level)
 	_play_sfx("relic")
-	show_toast("%s answers.  %s" % [boon_name, "  ·  ".join(parts)], 3.8)
+	if parts.is_empty():
+		show_toast("%s answers." % boon_name, 3.2)
+	else:
+		show_toast("%s answers.  %s" % [boon_name, "  ·  ".join(parts)], 3.8)
 	return true
 
 func on_shrine_interact(shrine: Node) -> void:
 	if shrine == null:
+		return
+	if _is_regional_world():
+		var region := _current_realm_id()
+		var reg := _region_progression()
+		if reg != null:
+			var first_light := not bool(reg.call("waystone_lit", region))
+			reg.call("record_exploration", region, "waystone")
+			if first_light:
+				_play_sfx("sigil")
+				show_toast("The waystone of %s wakes at your touch." % str(RegionAtlas.profile(region).get("town", region)), 3.2)
+			var missing_health := _max_health - _health
+			var missing_mana := _max_mana - _mana
+			if missing_health >= 1.0 or missing_mana >= 1.0:
+				_health = _max_health
+				_mana = _max_mana
+				_refresh_vitals()
+				show_toast("The waystone's light mends you.  +%d health  ·  +%d mana." % [roundi(missing_health), roundi(missing_mana)], 2.6)
+			_refresh_quest()
 		return
 	var already_lit := _shrine_lit
 	if shrine.has_method("is_lit"):
@@ -2172,6 +2668,7 @@ func on_shrine_interact(shrine: Node) -> void:
 	if shrine.has_method("light_up"):
 		shrine.call("light_up")
 	_shrine_lit = true
+	_play_sfx("sigil")
 	if _story_stage == 3:
 		_story_stage = 4
 		if _boss_defeated:
@@ -2212,6 +2709,111 @@ func apply_incoming_damage(raw: float, _source_position := Vector3.ZERO) -> void
 	else:
 		show_toast("A blow lands for %d damage." % roundi(dealt), 1.4)
 
+func _build_death_ui() -> void:
+	# Fallback if called earlier than expected.
+	if _death_ui != null:
+		return
+	_death_ui = Control.new()
+	_death_ui.name = "DeathUI"
+	_death_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_death_ui.visible = false
+	_death_ui.mouse_filter = Control.MOUSE_FILTER_STOP
+	$Root.add_child(_death_ui)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.08, 0.02, 0.02, 0.72)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_death_ui.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_death_ui.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	center.add_child(panel)
+
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 28)
+	pad.add_theme_constant_override("margin_right", 28)
+	pad.add_theme_constant_override("margin_top", 26)
+	pad.add_theme_constant_override("margin_bottom", 26)
+	panel.add_child(pad)
+
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 12)
+	pad.add_child(inner)
+
+	_death_title = Label.new()
+	_death_title.text = "YOU DIED"
+	_death_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_title.add_theme_font_size_override("font_size", 54)
+	_death_title.add_theme_color_override("font_color", Color(0.92, 0.22, 0.18, 1.0))
+	_death_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_death_title.add_theme_constant_override("outline_size", 6)
+	inner.add_child(_death_title)
+
+	var line := ColorRect.new()
+	line.custom_minimum_size = Vector2(0, 2)
+	line.color = Color(0.7, 0.2, 0.16, 0.8)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_child(line)
+
+	_death_body = Label.new()
+	_death_body.text = "Your strength fails on the road."
+	_death_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_death_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_death_body.add_theme_font_size_override("font_size", 20)
+	_death_body.add_theme_color_override("font_color", Color(0.92, 0.86, 0.78, 0.95))
+	inner.add_child(_death_body)
+
+	var hint := Label.new()
+	hint.text = "The waystone will pull you back... but the road takes its toll."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", Color(0.78, 0.7, 0.6, 0.85))
+	inner.add_child(hint)
+
+	_death_button = Button.new()
+	_death_button.text = "Rise at Waystone"
+	_death_button.custom_minimum_size = Vector2(240, 44)
+	_death_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_death_button.pressed.connect(_on_death_respawn_pressed)
+	inner.add_child(_death_button)
+
+func _show_death_ui(lost_gold: int, home_name: String) -> void:
+	if _death_ui == null:
+		_build_death_ui()
+	var msg := "You fell in battle."
+	if lost_gold > 0:
+		msg += "\nYou dropped %d gold on the road." % lost_gold
+	else:
+		msg += "\nYou kept your coin, but not your pride."
+	msg += "\n\nYou will awaken at the waystone of %s." % home_name
+	_death_body.text = msg
+	_death_ui.visible = true
+	_death_ui.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(_death_ui, "modulate:a", 1.0, 0.35)
+	_sync_world_lock()
+	_update_cursor_state()
+	_death_button.grab_focus()
+
+func _hide_death_ui() -> void:
+	if _death_ui != null:
+		_death_ui.visible = false
+	_death_pending = false
+	_sync_world_lock()
+	_update_cursor_state()
+
+func _on_death_respawn_pressed() -> void:
+	if not _death_pending:
+		return
+	_hide_death_ui()
+	_perform_respawn()
+
 func _fall() -> void:
 	if _falling:
 		return
@@ -2223,8 +2825,21 @@ func _fall() -> void:
 		_player.call("set_movement_locked", true)
 		_player.call("set_aim_facing", false)
 	_play_sfx("death")
-	show_toast("Your strength fails.  The Reach grows dark...", 2.4)
-	await get_tree().create_timer(1.9).timeout
+	show_toast("Your strength fails.  The Reach grows dark...", 2.0)
+	await get_tree().create_timer(1.2).timeout
+	if not is_inside_tree():
+		return
+	_death_pending = true
+	var lost := mini(_gold, DEATH_GOLD_LOSS)
+	var home_name := "Hearthmere"
+	var reg := _region_progression()
+	var world := get_tree().get_first_node_in_group("regional_world")
+	if reg != null and world != null:
+		home_name = str(RegionAtlas.profile(str(world.get("region_id"))).get("town", home_name))
+	# Store penalty preview only; actual deduction happens on respawn.
+	_show_death_ui(lost, home_name)
+
+func _perform_respawn() -> void:
 	if not is_inside_tree():
 		return
 	var lost := mini(_gold, DEATH_GOLD_LOSS)
@@ -2233,6 +2848,7 @@ func _fall() -> void:
 	_mana = _max_mana * 0.5
 	_dead = false
 	_falling = false
+	_death_pending = false
 	if _player != null:
 		_player.call("return_to_spawn")
 		_player.call("set_movement_locked", _input_blocked())
@@ -2253,19 +2869,23 @@ func _fall() -> void:
 # Levels and the saved journey
 # ---------------------------------------------------------------------------
 
-## XP needed to advance from `level` to `level + 1`. Level 1 needs 650, and
-## every level after asks 500 more than the last.
+## XP needed to advance from `level` to `level + 1`. Low levels start brisk
+## (86 at level 1, 129 at level 2) and climb smoothly as the hero grows.
 func xp_needed_for_level(level: int) -> float:
-	return XP_BASE + XP_GROWTH * float(maxi(1, level) - 1)
+	var n := float(maxi(1, level))
+	return 55.0 + n * 25.0 + n * n * 6.0
 
 func _add_xp(amount: float) -> void:
 	if amount <= 0.0:
 		return
 	_xp += amount
-	while _xp >= _max_xp:
+	while _level < LEVEL_CAP and _xp >= _max_xp:
 		_xp -= _max_xp
 		_level += 1
 		_apply_level_up()
+	if _level >= LEVEL_CAP:
+		_level = LEVEL_CAP
+		_xp = minf(_xp, _max_xp)
 
 ## Each level: more health, more mana, a heavier arm, thicker hide — and a full
 ## recovery, the classic reward for the climb.
@@ -2336,11 +2956,10 @@ func _apply_run_data() -> void:
 	# Shop ledgers must survive a continue so Bran's forge work and Mira's sold
 	# stock are not forgotten when relic totals are recomputed later.
 	var saved_purchases: Dictionary = data.get("purchases", {})
-	_purchases = {"mira": {}, "bran": {}}
-	for shop_id in _purchases.keys():
+	_purchases = {}
+	for shop_id in _all_purchase_ids():
 		var saved_ledger: Variant = saved_purchases.get(shop_id, {})
-		if saved_ledger is Dictionary:
-			_purchases[shop_id] = (saved_ledger as Dictionary).duplicate(true)
+		_purchases[shop_id] = (saved_ledger as Dictionary).duplicate(true) if saved_ledger is Dictionary else {}
 
 	# Relics are class-bound. A stale or foreign id from another run is ignored
 	# rather than letting a knight wear the arcanist's circlet.
@@ -2376,9 +2995,13 @@ func _apply_run_data() -> void:
 				_player.call("upgrade_weapon_power", POWER_PER_LEVEL * float(_level - 1))
 				_player.call("upgrade_mitigation", MITIGATION_PER_LEVEL * float(_level - 1))
 			var purchases: Dictionary = data.get("purchases", {})
-			var bran: Dictionary = purchases.get("bran", {})
-			var whetstones := int(bran.get("whetstone", 0))
-			var rivets := int(bran.get("rivet", 0))
+			var whetstones := 0
+			var rivets := 0
+			for shop_id in purchases.keys():
+				var shop_ledger: Variant = purchases[shop_id]
+				if shop_ledger is Dictionary:
+					whetstones += int((shop_ledger as Dictionary).get("whetstone", 0))
+					rivets += int((shop_ledger as Dictionary).get("rivet", 0))
 			if whetstones > 0:
 				_player.call("upgrade_weapon_power", 2.0 * float(whetstones))
 			if rivets > 0:
@@ -2486,9 +3109,14 @@ func _save_run() -> void:
 	var manager := _save_manager()
 	if _loading_run or manager == null or not bool(manager.call("active_exists")):
 		return
-	var purchases := {"mira": {}, "bran": {}}
+	var purchases := {}
+	var purchase_ids := _all_purchase_ids()
 	for shop_id in _purchases.keys():
-		purchases[str(shop_id)] = (_purchases[shop_id] as Dictionary).duplicate()
+		if not purchase_ids.has(str(shop_id)):
+			purchase_ids.append(str(shop_id))
+	for shop_id in purchase_ids:
+		var saved_ledger: Variant = _purchases.get(shop_id, {})
+		purchases[str(shop_id)] = (saved_ledger as Dictionary).duplicate() if saved_ledger is Dictionary else {}
 	var weapon := "sword"
 	var offhand := ""
 	if _player != null:
@@ -2614,86 +3242,178 @@ func _update_boss_bar() -> void:
 	_boss_fill.set_values(float(_boss.get("health")), float(_boss.get("max_health")))
 
 
+func _current_realm_id() -> String:
+	var world := get_tree().get_first_node_in_group("regional_world")
+	var region := str(world.get("region_id")) if world != null else "hearthmere"
+	return region if RegionAtlas.is_active_realm(region) else "hearthmere"
+
+## Side panel: the current realm's quartermaster side tale, tracked from
+## confirmed kills and gathered materials in `RegionProgression`.
+func _refresh_side_quest(region: String) -> void:
+	var reg := _region_progression()
+	if reg == null:
+		return
+	var view: Dictionary = reg.call("realm_quest_view", region, "side")
+	var status := str(view.get("status", "offer"))
+	var side_text := ""
+	var side_state := "pending"
+	var side_reward := ""
+	var side_tag := "SIDE QUEST  ·  %s" % str(view.get("title", "SIDE TALE")).to_upper()
+	var reward_plain := "REWARD      %d GOLD  ·  %s XP" % [int(view.get("reward_gold", 0)), _format_number(float(view.get("reward_xp", 0.0)))]
+	var reward_ready := "REWARD READY      %d GOLD  ·  %s XP" % [int(view.get("reward_gold", 0)), _format_number(float(view.get("reward_xp", 0.0)))]
+	match status:
+		"offer":
+			side_text = "·  Speak to %s about \"%s\"" % [str(view.get("giver_name", "the quartermaster")), str(view.get("title", "the side tale"))]
+			side_state = "active"
+			side_reward = reward_plain
+		"active":
+			side_text = "·  " + _next_realm_step_text(view)
+			side_state = "active"
+			side_reward = reward_plain
+		"ready":
+			side_text = "✓  Tally full — return to %s" % str(view.get("giver_name", "the quartermaster"))
+			side_state = "active"
+			side_reward = reward_ready
+		_:
+			side_text = "✓  %s is complete" % str(view.get("title", "The side tale"))
+			side_state = "done"
+			side_reward = "COMPLETE      BOUNTY PAID"
+	_set_objective(_objective3, side_text, side_state)
+	if _side_tag != null:
+		_side_tag.text = side_tag
+	if _side_reward != null:
+		_side_reward.text = side_reward
+		_side_reward.add_theme_color_override("font_color", COLOR_DONE if side_state == "done" else COLOR_MUTED)
+
+func _next_realm_step_text(view: Dictionary) -> String:
+	for raw in view.get("steps", []):
+		var step: Dictionary = raw
+		if not bool(step.get("done", false)):
+			return str(step.get("text", ""))
+	return str(view.get("active", ""))
+
 func _refresh_quest() -> void:
-	_quest_title.text = "THE BRIAR WATCH"
-	_quest_chapter.text = "CHAPTER II  ·  THE THORNED FIELD"
+	var region := _current_realm_id()
+	var story_mode := not _is_regional_world()
 
 	var first := ""
 	var second := ""
-	var third := ""
 	var reward := ""
 	var first_state := "pending"
 	var second_state := "pending"
-	var third_state := "pending"
+	var reward_ready := false
+	var completed := false
+	var progress_value := 0.0
+	var progress_max := 1.0
 
-	match _story_stage:
-		0:
-			first = "·  Seek Elder Rowan in Hearthmere square"
-			second = "·  Ask the townsfolk what stirs beyond the gate"
-			first_state = "active"
-			reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
-		1:
-			first = "·  Cull the beasts in the Thorned Field    %d / %d" % [mini(_beasts_culled, STORY_BEASTS_REQUIRED), STORY_BEASTS_REQUIRED]
-			second = "·  Follow the south road through the gate"
-			first_state = "active"
-			reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
-		2:
-			first = "✓  The beasts are thinned"
-			second = "·  Return to Elder Rowan for the first payment"
-			first_state = "done"
-			second_state = "active"
-			reward = "REWARD READY      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
-		3:
-			first = "✓  Elder Rowan's blessing received"
-			second = "·  Light the wayshrine in the Thorned Field"
-			first_state = "done"
-			second_state = "active"
-			reward = "REWARD      %d GOLD  ·  %s XP  ·  THE WARDEN" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
-		4:
-			first = "✓  The wayshrine burns"
-			second = "·  Defeat the Briar Warden in the far clearing"
-			first_state = "done"
-			second_state = "active"
-			reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
-		5:
-			first = "✓  The Briar Warden is fallen"
-			second = "·  Return to Elder Rowan in Hearthmere"
-			first_state = "done"
-			second_state = "active"
-			reward = "REWARD READY      %d GOLD  ·  %s XP" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
-		_:
-			first = "✓  The Briar Watch is broken"
-			second = "·  Hearthmere is quiet.  The road is yours again."
-			first_state = "done"
-			second_state = "done"
-			reward = "COMPLETE      ·      BOTH REWARDS RECEIVED"
-
-	match _side_stage:
-		0:
-			third = "·  Tomas has work for a hunter by the gate"
-			third_state = "pending"
-		1:
-			third = "·  Tomas's Hunt: bramblehogs    %d / %d" % [mini(_wolves_culled, STORY_SIDE_WOLVES_REQUIRED), STORY_SIDE_WOLVES_REQUIRED]
-			third_state = "active"
-		2:
-			third = "·  Return to Tomas at the south gate"
-			third_state = "active"
-		_:
-			third = "✓  Tomas's Hunt is complete"
-			third_state = "done"
+	if story_mode:
+		_quest_tag.text = "MAIN QUEST  ·  THE BRIAR WATCH"
+		_quest_title.text = "THE BRIAR WATCH"
+		_quest_chapter.text = "CHAPTER II  ·  THE THORNED FIELD"
+		progress_value = float(_story_stage)
+		progress_max = 6.0
+		match _story_stage:
+			0:
+				first = "·  Seek Elder Rowan in Hearthmere square"
+				second = "·  Ask the townsfolk what stirs beyond the gate"
+				first_state = "active"
+				reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
+			1:
+				first = "·  Cull beasts in the Thorned Field    %d / %d" % [mini(_beasts_culled, STORY_BEASTS_REQUIRED), STORY_BEASTS_REQUIRED]
+				second = "·  Follow the south road through the gate"
+				first_state = "active"
+				reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
+			2:
+				first = "✓  The beasts are thinned"
+				second = "·  Return to Elder Rowan for the first payment"
+				first_state = "done"
+				second_state = "active"
+				reward_ready = true
+				reward = "REWARD READY      %d GOLD  ·  %s XP" % [STORY_REWARD_A_GOLD, _format_number(STORY_REWARD_A_XP)]
+			3:
+				first = "✓  Elder Rowan's blessing received"
+				second = "·  Light the wayshrine in the Thorned Field"
+				first_state = "done"
+				second_state = "active"
+				reward = "REWARD      %d GOLD  ·  %s XP  ·  THE WARDEN" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
+			4:
+				first = "✓  The wayshrine burns"
+				second = "·  Defeat the Briar Warden in the far clearing"
+				first_state = "done"
+				second_state = "active"
+				reward = "REWARD      %d GOLD  ·  %s XP" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
+			_:
+				first = "✓  The Briar Warden is fallen"
+				second = "·  Return to Elder Rowan in Hearthmere"
+				first_state = "done"
+				second_state = "active"
+				reward_ready = true
+				reward = "REWARD READY      %d GOLD  ·  %s XP" % [STORY_REWARD_B_GOLD, _format_number(STORY_REWARD_B_XP)]
+	else:
+		# The current realm's guildmaster questline, with live rite progress
+		# from RegionProgression and the Sigil carried as a satchel item.
+		var reg := _region_progression()
+		var view: Dictionary = reg.call("realm_quest_view", region, "main") if reg != null else {}
+		var profile := RegionAtlas.profile(region)
+		var base := str(profile.get("name", region))
+		var index := RegionAtlas.realm_index(region)
+		var band := RegionAtlas.realm_band(region)
+		var status := str(view.get("status", "offer"))
+		var awake := (reg.call("sigils") as Array).size() if reg != null else 0
+		var has_sigil_now := reg != null and bool(reg.call("has_sigil", region))
+		var reward_gold := int(view.get("reward_gold", 0))
+		var reward_xp := float(view.get("reward_xp", 0.0))
+		_quest_tag.text = "MAIN QUEST  ·  %s" % str(view.get("title", "REALM QUEST")).to_upper()
+		_quest_title.text = str(view.get("title", "REALM QUEST")).to_upper()
+		_quest_chapter.text = "REALM %d OF %d  ·  LV %d–%d  ·  SIGILS %d / %d" % [index + 1, RegionAtlas.REGION_ORDER.size(), band.x, band.y, awake, RegionAtlas.REGION_ORDER.size()]
+		match status:
+			"offer":
+				first = "·  Take the oath from %s in %s" % [str(view.get("giver_name", "the guildmaster")), str(profile.get("town", base))]
+				second = "·  %s" % str(view.get("summary", ""))
+				first_state = "active"
+				reward = "REWARD      %s GOLD  ·  %s XP" % [_format_number(reward_gold), _format_number(reward_xp)]
+			"active":
+				first = "·  " + _next_realm_step_text(view)
+				second = "·  %s" % str(view.get("summary", ""))
+				first_state = "active"
+				reward = "REWARD      %s GOLD  ·  %s XP" % [_format_number(reward_gold), _format_number(reward_xp)]
+			"ready":
+				first = "✓  Every rite of %s is done" % base
+				if has_sigil_now:
+					second = "·  Claim your purse from %s" % str(view.get("giver_name", "the guildmaster"))
+				else:
+					second = "·  Touch %s's soul in the Sigil Sanctuary, then see %s" % [str(profile.get("colossal_name", "the guardian")), str(view.get("giver_name", "the guildmaster"))]
+				first_state = "done"
+				second_state = "active"
+				reward_ready = true
+				reward = "REWARD READY      %s GOLD  ·  %s XP" % [_format_number(reward_gold), _format_number(reward_xp)]
+			_:
+				completed = true
+				first = "✓  %s is complete" % str(view.get("title", "The quest"))
+				first_state = "done"
+				second_state = "done"
+				if has_sigil_now:
+					second = "✓  The Sigil of %s is in your satchel" % base
+				else:
+					second = "·  Touch the fallen guardian's soul in the Sigil Sanctuary"
+				reward = "COMPLETE      %s GOLD  ·  %s XP" % [_format_number(reward_gold), _format_number(reward_xp)]
+		progress_value = float(int(view.get("progress", 0)))
+		progress_max = float(maxi(1, int(view.get("max", 1))))
 
 	_set_objective(_objective1, first, first_state)
 	_set_objective(_objective2, second, second_state)
-	_set_objective(_objective3, third, third_state)
+	if _quest_progress != null:
+		_quest_progress.set_values(progress_value, progress_max)
 
-	if _story_stage >= 6:
+	if completed:
 		_reward_label.add_theme_color_override("font_color", COLOR_DONE)
-	elif _story_stage == 2 or _story_stage == 5:
+	elif reward_ready:
 		_reward_label.add_theme_color_override("font_color", COLOR_GOLD_BRIGHT)
 	else:
 		_reward_label.add_theme_color_override("font_color", COLOR_MUTED)
 	_reward_label.text = reward
 
+	_refresh_side_quest(region)
 	_refresh_quest_markers()
 	_refresh_journal()
 	if not _loading_run:
@@ -2714,23 +3434,35 @@ func _set_objective(label: Label, text: String, state: String) -> void:
 	label.add_theme_color_override("font_color", color)
 
 func _refresh_quest_markers() -> void:
+	var regional := _is_regional_world()
+	var region := _current_realm_id()
+	var reg := _region_progression()
 	for npc in get_tree().get_nodes_in_group("npc"):
 		if not npc.has_method("set_quest_marker"):
 			continue
 		var marker := ""
-		match str(npc.get("npc_id")):
-			"elder_rowan":
-				if _story_stage == 0:
-					marker = "!"
-				elif _story_stage == 2 or _story_stage == 5:
-					marker = "?"
-			"tomas":
-				if _side_stage == 0:
-					marker = "!"
-				elif _side_stage == 2:
-					marker = "?"
-			"mira", "bran":
-				marker = "$"
+		var npc_id := str(npc.get("npc_id"))
+		if regional and reg != null:
+			var role := npc_id.get_slice(":", 0)
+			match role:
+				"guildmaster", "quartermaster":
+					marker = str(reg.call("realm_quest_marker", region, role))
+				"merchant", "smith":
+					marker = "$"
+		else:
+			match npc_id:
+				"elder_rowan":
+					if _story_stage == 0:
+						marker = "!"
+					elif _story_stage == 2 or _story_stage == 5:
+						marker = "?"
+				"tomas":
+					if _side_stage == 0:
+						marker = "!"
+					elif _side_stage == 2:
+						marker = "?"
+				"mira", "bran":
+					marker = "$"
 		npc.call("set_quest_marker", marker)
 
 func show_toast(text: String, duration := 2.6) -> void:

@@ -29,6 +29,8 @@ var _sections := {}
 var _tab_buttons := {}
 var _status_labels := {}
 var _clear_button: Button
+var _slot_row: HBoxContainer
+var _slot_buttons: Array[Button] = []
 
 func _ready() -> void:
 	title = "SKILL LIBRARY"
@@ -55,6 +57,24 @@ func _build_content() -> void:
 		tab.pressed.connect(_select_school.bind(school_id))
 		_tabs.add_child(tab)
 		_tab_buttons[school_id] = tab
+
+	# Five-slot selector: pick which action-bar slot a talent is being chosen
+	# for. The highlighted slot is the current assignment target.
+	_slot_row = HBoxContainer.new()
+	_slot_row.add_theme_constant_override("separation", 6)
+	_slot_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_box.add_child(_slot_row)
+	for i in SLOT_COUNT_HINT:
+		var slot_button := Button.new()
+		slot_button.custom_minimum_size = Vector2(0.0, 40.0)
+		slot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot_button.focus_mode = Control.FOCUS_NONE
+		slot_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot_button.add_theme_font_size_override("font_size", 10)
+		slot_button.clip_text = true
+		slot_button.pressed.connect(_on_slot_button_pressed.bind(i))
+		_slot_row.add_child(slot_button)
+		_slot_buttons.append(slot_button)
 
 	_clear_button = Button.new()
 	_clear_button.text = "CLEAR THIS SLOT"
@@ -397,14 +417,37 @@ func open_browser(school_hint := "") -> void:
 
 func open_for_slot(slot_index: int, school_hint := "") -> void:
 	_assign_slot = slot_index
-	var slot_name := "SLOT %d" % (slot_index + 1) if slot_index >= 0 else "A FREE SLOT"
-	set_header("SKILL LIBRARY", "CHOOSING A TALENT FOR %s" % slot_name)
+	set_header("SKILL LIBRARY", _library_subtitle())
 	_clear_button.visible = slot_index >= 0 and slot_index < SLOT_COUNT_HINT
 	_clear_button.text = "CLEAR SLOT %d" % (slot_index + 1) if slot_index >= 0 else "CLEAR THIS SLOT"
 	if SKILL_LIBRARY.SCHOOLS.has(school_hint):
 		_select_school(school_hint)
 	_refresh_cards()
 	open()
+
+func _on_slot_button_pressed(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= SLOT_COUNT_HINT:
+		return
+	_assign_slot = slot_index
+	_clear_button.visible = true
+	_clear_button.text = "CLEAR SLOT %d" % (slot_index + 1)
+	_refresh_cards()
+
+func _refresh_slot_buttons() -> void:
+	for i in _slot_buttons.size():
+		var button := _slot_buttons[i]
+		var skill_id := str(_assigned[i]) if i < _assigned.size() else ""
+		var skill_name := SKILL_LIBRARY.skill_name(skill_id) if not skill_id.is_empty() else "— empty —"
+		var selected := i == _assign_slot
+		button.text = "SLOT %d%s\n%s" % [i + 1, "  ◀" if selected else "", skill_name]
+		var border := GOLD if selected else CARD_BORDER
+		var bg := Color(0.18, 0.13, 0.06, 0.98) if selected else CARD_BG
+		button.add_theme_color_override("font_color", GOLD_BRIGHT if selected else PARCHMENT)
+		button.add_theme_color_override("font_hover_color", GOLD_BRIGHT)
+		button.add_theme_stylebox_override("normal", _make_style(bg, border))
+		button.add_theme_stylebox_override("hover", _make_style(CARD_BG_HOVER, GOLD))
+		button.add_theme_stylebox_override("pressed", _make_style(Color(0.035, 0.028, 0.02, 0.98), GOLD))
+		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func set_assigned(assigned: Array) -> void:
 	_assigned = assigned.duplicate()
@@ -414,6 +457,7 @@ func _library_subtitle() -> String:
 	return "ONE SCHOOL OF THE ROAD" if not _allowed_school.is_empty() else "FIVE SCHOOLS OF THE ROAD"
 
 func _refresh_cards() -> void:
+	_refresh_slot_buttons()
 	for skill_id in _status_labels:
 		var label := _status_labels[skill_id] as Label
 		var slot := _assigned.find(skill_id)

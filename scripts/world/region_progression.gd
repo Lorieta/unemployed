@@ -5,6 +5,9 @@ extends Node
 ## the active run under `world_progress` / `realms` so travel and continue agree.
 
 const BOSS_VARIANTS := [
+	# Sigil Sanctuary colossals (ten): one colossal guardian per realm.
+	"briar_colossus", "harvest_colossus", "tide_colossus", "root_colossus", "watch_colossus",
+	"frost_colossus", "inferno_colossus", "barrow_colossus", "storm_colossus", "crown_colossus",
 	# Regional bosses (twelve)
 	"briar_warden", "harvest_tyrant", "moon_tide_wraith", "elder_briar", "dead_king", "ember_tyrant",
 	"rimebound_reliquary", "barrow_king", "blueglass_leviathan", "glass_pharaoh", "stormward_colossus", "ashen_sovereign",
@@ -49,7 +52,18 @@ func player_level() -> int:
 
 func current_region() -> String:
 	var realms: Dictionary = _data().get("realms", {})
-	return str(realms.get("current", "hearthmere"))
+	var current := str(realms.get("current", "hearthmere"))
+	if not RegionAtlas.is_active_realm(current):
+		current = "hearthmere"
+	return current
+
+func current_sub() -> String:
+	var realms: Dictionary = _data().get("realms", {})
+	var sub := str(realms.get("sub", "city"))
+	return sub if RegionAtlas.is_sub_location(sub) else "city"
+
+func current_destination() -> String:
+	return RegionAtlas.destination_key(current_region(), current_sub())
 
 func has_discovery(region_id: String, point_id: String) -> bool:
 	var discoveries: Dictionary = _world_data().get("discoveries", {})
@@ -67,99 +81,194 @@ func landmark_count(region_id: String) -> int:
 			count += 1
 	return count
 
+## Ten realms run on one ten-level band each. Realm 1 is always open; every
+## later realm needs its level band plus the Sigil item of the realm before it.
+## The Sigil item is only granted by touching the fallen guardian's soul in
+## that realm's Sigil Sanctuary — waygates never unlock for free.
+func has_sigil(region_id: String) -> bool:
+	var sigils: Variant = _world_data().get("sigils", [])
+	return sigils is Array and (sigils as Array).has(region_id)
+
+func sigils() -> Array:
+	var sigils_data: Variant = _world_data().get("sigils", [])
+	return sigils_data if sigils_data is Array else []
+
+func grant_sigil(region_id: String) -> bool:
+	if not RegionAtlas.is_active_realm(region_id) or has_sigil(region_id):
+		return false
+	var world := _world_data().duplicate(true)
+	var list: Array = world.get("sigils", [])
+	list.append(region_id)
+	world["sigils"] = list
+	_save({"world_progress": world})
+	var profile := RegionAtlas.profile(region_id)
+	_toast("Received the Sigil of %s." % str(profile.get("name", region_id)))
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null:
+		if hud.has_method("add_sigil_item"):
+			hud.call("add_sigil_item", region_id)
+		if hud.has_method("_refresh_quest"):
+			hud.call("_refresh_quest")
+		if hud.has_method("_play_sfx"):
+			hud.call("_play_sfx", "quest")
+	return true
+
+## Called when the hero touches/speaks to the fallen guardian's soul in the
+## sanctuary. Requires the colossal guardian to have been defeated first.
+func claim_realm_sigil(region_id: String) -> bool:
+	if not RegionAtlas.is_active_realm(region_id) or has_sigil(region_id):
+		return false
+	if not defeated_bosses().has(region_id):
+		return false
+	return grant_sigil(region_id)
+
 func is_unlocked(region_id: String) -> bool:
-	if region_id == "hearthmere" or region_id == "furrows":
+	if not RegionAtlas.is_active_realm(region_id):
+		return false
+	var idx := RegionAtlas.realm_index(region_id)
+	if idx <= 0:
 		return true
-	var level := player_level()
-	match region_id:
-		"tideglass", "whisperwood":
-			return level >= 2
-		"greyspire", "cinder":
-			return level >= 4 and discoveries("hearthmere").size() >= 2
-		"vault":
-			return level >= 5 and is_unlocked("whisperwood") and landmark_count("whisperwood") >= 2
-		"barrows":
-			return level >= 7 and (defeated_bosses().has("cinder") or defeated_bosses().has("greyspire") or defeated_bosses().has("vault"))
-		"frostspine":
-			return level >= 6 and (defeated_bosses().has("greyspire") or defeated_bosses().has("barrows"))
-		"sunscar":
-			return level >= 6 and (defeated_bosses().has("cinder") or defeated_bosses().has("tideglass"))
-		"skyhold":
-			return level >= 9 and defeated_bosses().size() >= 2
-		"crown":
-			return level >= 10 and defeated_bosses().has("barrows") and defeated_bosses().has("skyhold")
-	return level >= int(RegionAtlas.profile(region_id).get("level", 1))
+	var band := RegionAtlas.realm_band(region_id)
+	if player_level() < band.x:
+		return false
+	var prev := str(RegionAtlas.REGION_ORDER[idx - 1])
+	return has_sigil(prev)
 
 func travel_requirement(region_id: String) -> String:
-	var level := player_level()
-	match region_id:
-		"tideglass", "whisperwood":
-			if level < 2: return "Requires level 2."
-		"greyspire", "cinder":
-			if level < 4: return "Requires level 4."
-			if discoveries("hearthmere").size() < 2: return "Discover two places in Hearthmere first."
-		"vault":
-			if level < 5: return "Requires level 5."
-			if not is_unlocked("whisperwood"): return "A route through the Whisperwood is needed."
-			if landmark_count("whisperwood") < 2: return "Find two Whisperwood landmarks first."
-		"barrows":
-			if level < 7: return "Requires level 7."
-			if not (defeated_bosses().has("cinder") or defeated_bosses().has("greyspire") or defeated_bosses().has("vault")):
-				return "Defeat the boss of Cinder, Greyspire or the Vault first."
-		"frostspine":
-			if level < 6: return "Requires level 6."
-			if not (defeated_bosses().has("greyspire") or defeated_bosses().has("barrows")):
-				return "Defeat the boss of Greyspire or the Barrows first."
-		"sunscar":
-			if level < 6: return "Requires level 6."
-			if not (defeated_bosses().has("cinder") or defeated_bosses().has("tideglass")):
-				return "Defeat the boss of Cinder or Tideglass first."
-		"skyhold":
-			if level < 9: return "Requires level 9."
-			if defeated_bosses().size() < 2: return "Defeat at least two regional bosses."
-		"crown":
-			if level < 10: return "Requires level 10."
-			if not (defeated_bosses().has("barrows") and defeated_bosses().has("skyhold")):
-				return "Defeat the Barrow King and the Stormward Wraith."
+	if not RegionAtlas.is_active_realm(region_id):
+		return "That road is lost to the mists."
+	var idx := RegionAtlas.realm_index(region_id)
+	if idx <= 0:
+		return ""
+	var band := RegionAtlas.realm_band(region_id)
+	if player_level() < band.x:
+		return "Requires level %d." % band.x
+	var prev := str(RegionAtlas.REGION_ORDER[idx - 1])
+	if not has_sigil(prev):
+		return "Requires the Sigil of %s (slay its sanctuary guardian and touch its soul)." % str(RegionAtlas.profile(prev).get("name", prev))
 	return ""
 
-func can_travel(destination: String, from_region := "") -> bool:
-	if not is_unlocked(destination):
+## Sanctuary access is earned: the realm's waystone, elite, three landmarks
+## and main dungeon must all be done first (or its guardian already defeated).
+func sub_unlocked(region_id: String, sub: String) -> bool:
+	if not RegionAtlas.is_sub_location(sub):
 		return false
-	var current := from_region
-	if current.is_empty():
-		current = current_region()
-	return RegionAtlas.routes(current).has(destination)
+	if not is_unlocked(region_id):
+		return false
+	if sub == "sanctuary":
+		return is_boss_ready(region_id) or defeated_bosses().has(region_id)
+	return true
 
-## Called by a physical portal. Validates route + region unlock, marks the
-## destination as current and stores the arrival gate so the new scene places
-## the hero beside the matching return portal.
-func try_travel(destination: String, from_region := "") -> bool:
+func sub_requirement(region_id: String, sub: String) -> String:
+	if not RegionAtlas.is_sub_location(sub):
+		return "No such place."
+	if not is_unlocked(region_id):
+		return travel_requirement(region_id)
+	if sub == "sanctuary" and not sub_unlocked(region_id, sub):
+		return "The Sigil Sanctuary opens once the realm is prepared: " + boss_ready_text(region_id)
+	return ""
+
+## Destination may be a realm id ("furrows" → its Main City), a realm plus
+## sub-location ("furrows:depths"), or a bare sub-location of the context realm
+## ("depths"). Sub-location routes are local; realm routes only join Main Cities.
+func can_travel(destination: String, from_region := "", from_sub := "") -> bool:
+	var src_region := from_region if not from_region.is_empty() else current_region()
+	if not RegionAtlas.is_active_realm(src_region):
+		return false
+	var dest := RegionAtlas.parse_destination(destination, src_region)
+	var d_region := str(dest.get("region", ""))
+	var d_sub := str(dest.get("sub", "city"))
+	if not RegionAtlas.is_active_realm(d_region):
+		return false
+	if not is_unlocked(d_region):
+		return false
+	var s_sub := from_sub
+	if s_sub.is_empty():
+		s_sub = current_sub() if src_region == current_region() else "city"
+	if not RegionAtlas.is_sub_location(s_sub):
+		s_sub = "city"
+	if src_region == d_region:
+		if s_sub == d_sub:
+			return false
+		if not RegionAtlas.sub_routes(s_sub).has(d_sub):
+			return false
+		return sub_unlocked(d_region, d_sub)
+	if s_sub != "city" or d_sub != "city":
+		return false
+	return RegionAtlas.routes(src_region).has(d_region)
+
+## Called by a physical portal. Validates route + unlock rules, marks the
+## destination as current and stores the arrival so the new scene places the
+## hero beside the matching return portal.
+func try_travel(destination: String, from_region := "", from_sub := "") -> bool:
 	if _traveling:
 		return false
-	var source := from_region if not from_region.is_empty() else current_region()
-	if source == destination or not can_travel(destination, source):
-		_toast(travel_requirement(destination) if not is_unlocked(destination) else "No waygate links these regions.")
+	var src_region := from_region if not from_region.is_empty() else current_region()
+	var dest := RegionAtlas.parse_destination(destination, src_region)
+	var d_region := str(dest.get("region", ""))
+	var d_sub := str(dest.get("sub", "city"))
+	var s_sub := from_sub
+	if s_sub.is_empty():
+		s_sub = current_sub() if src_region == current_region() else "city"
+	if src_region == d_region and s_sub == d_sub:
+		_toast("You are already here.")
+		return false
+	if not can_travel(destination, src_region, s_sub):
+		var reason := ""
+		if not RegionAtlas.is_active_realm(d_region) or not is_unlocked(d_region):
+			reason = travel_requirement(d_region)
+		elif src_region == d_region:
+			reason = sub_requirement(d_region, d_sub)
+		_toast(reason if not reason.is_empty() else "No waygate links these places.")
 		return false
 	_traveling = true
 	var data := _data()
 	var realms: Dictionary = data.get("realms", {}).duplicate(true)
-	realms["current"] = destination
+	realms["current"] = d_region
+	realms["sub"] = d_sub
 	var visited: Array = realms.get("visited", [])
-	if not visited.has(destination):
-		visited.append(destination)
+	if not visited.has(d_region):
+		visited.append(d_region)
 	realms["visited"] = visited
+	var source_key := RegionAtlas.destination_key(src_region, s_sub)
+	var dest_key := RegionAtlas.destination_key(d_region, d_sub)
 	var world := _world_data().duplicate(true)
-	world["arrival"] = {"from": source, "to": destination}
-	record_waygate_use(source, destination)
+	world["arrival"] = {
+		"from": src_region if src_region != d_region else source_key,
+		"to": dest_key,
+		"from_key": source_key,
+		"to_key": dest_key,
+		"from_region": src_region,
+		"from_sub": s_sub,
+		"to_region": d_region,
+		"to_sub": d_sub,
+	}
+	record_waygate_use(src_region, d_region if src_region != d_region else d_sub)
 	_save({"realms": realms, "world_progress": world})
-	_travel_fade(destination)
+	_travel_fade(dest_key)
 	return true
 
 func arrival_from() -> String:
 	var arrival: Dictionary = _world_data().get("arrival", {})
-	if str(arrival.get("to", "")) == current_region() and not str(arrival.get("from", "")).is_empty():
-		return str(arrival.get("from", ""))
+	if not str(arrival.get("to", "")).is_empty():
+		var parsed_to := RegionAtlas.parse_destination(str(arrival.get("to", "")))
+		if str(parsed_to.get("region", "")) == current_region() and str(parsed_to.get("sub", "city")) == current_sub():
+			return str(arrival.get("from_region", arrival.get("from", "")))
+		# Legacy saves stored the bare realm name.
+		if str(arrival.get("to", "")) == current_region() and current_sub() == "city":
+			return str(arrival.get("from", ""))
+	return ""
+
+## Full arrival source key ("furrows" or "furrows:field") for the loaded
+## destination, or "" when the hero woke here without travelling.
+func arrival_source_key() -> String:
+	var arrival: Dictionary = _world_data().get("arrival", {})
+	var to_key := str(arrival.get("to_key", arrival.get("to", "")))
+	var here := current_destination()
+	if to_key == here:
+		var from_key := str(arrival.get("from_key", arrival.get("from", "")))
+		if not from_key.is_empty() and from_key != here:
+			return from_key
 	return ""
 
 func _arrival_position(region: String, from_region: String) -> Vector3:
@@ -168,6 +277,9 @@ func _arrival_position(region: String, from_region: String) -> Vector3:
 	return RegionAtlas.gate_position(region, from_region) * 0.90
 
 func _travel_fade(destination: String) -> void:
+	var hud_cue := get_tree().get_first_node_in_group("hud")
+	if hud_cue != null and hud_cue.has_method("play_world_sfx"):
+		hud_cue.call("play_world_sfx", "portal")
 	# Reuse a single overlay if a previous fade is still being torn down.
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		_fade_layer.queue_free()
@@ -246,7 +358,10 @@ func record_kill(region_id: String, variant: String, boss: bool) -> void:
 	var counts: Dictionary = world.get("kills", {})
 	counts[region_id] = int(counts.get(region_id, 0)) + 1
 	world["kills"] = counts
-	if boss and variant in BOSS_VARIANTS:
+	if not boss:
+		_bump_quest_progress(world, region_id, "kill_any", 1)
+		_bump_quest_progress(world, region_id, "kill:%s" % variant, 1)
+	if boss and variant == str(RegionAtlas.profile(region_id).get("colossal", "")):
 		var bosses: Array = world.get("bosses", [])
 		if not bosses.has(region_id):
 			bosses.append(region_id)
@@ -255,7 +370,7 @@ func record_kill(region_id: String, variant: String, boss: bool) -> void:
 	_save({"world_progress": world})
 	if not boss:
 		_advance_contract(region_id, "hunt", variant)
-	_advance_contract(region_id, "hunt", variant)
+	_quest_tick(region_id)
 
 func record_elite(region_id: String, variant: String) -> void:
 	var world := _world_data().duplicate(true)
@@ -266,6 +381,7 @@ func record_elite(region_id: String, variant: String) -> void:
 	_save({"world_progress": world})
 	_advance_contract(region_id, "elite", variant)
 	_toast("Regional elite defeated. The land stirs.")
+	_quest_tick(region_id)
 
 func record_exploration(region_id: String, point_id: String) -> bool:
 	var world := _world_data().duplicate(true)
@@ -282,21 +398,29 @@ func record_exploration(region_id: String, point_id: String) -> bool:
 		_toast("The waystone of %s wakes. The guild records your arrival." % str(RegionAtlas.profile(region_id).get("name", region_id)))
 	else:
 		_advance_contract(region_id, "explore", point_id)
+	_quest_tick(region_id)
 	return true
 
 func gather(region_id: String, material_id: String, amount := 1) -> void:
 	var world := _world_data().duplicate(true)
 	var materials: Dictionary = world.get("materials", {})
-	materials[material_id] = int(materials.get(material_id, 0)) + maxi(1, amount)
+	var gained := maxi(1, amount)
+	materials[material_id] = int(materials.get(material_id, 0)) + gained
 	world["materials"] = materials
+	_bump_quest_progress(world, region_id, "gather:%s" % material_id, gained)
 	_save({"world_progress": world})
-	_advance_contract(region_id, "gather", material_id, maxi(1, amount))
+	_advance_contract(region_id, "gather", material_id, gained)
+	_quest_tick(region_id)
 
 func record_waygate_use(region_id: String, destination_id: String) -> void:
 	_advance_contract(region_id, "portal", destination_id)
 
 func record_treasure(region_id: String, cache_id: String) -> void:
+	var world := _world_data().duplicate(true)
+	_bump_quest_progress(world, region_id, "cache", 1)
+	_save({"world_progress": world})
 	_advance_contract(region_id, "treasure", cache_id)
+	_quest_tick(region_id)
 
 func record_world_event(region_id: String, event_id: String) -> void:
 	_advance_contract(region_id, "defense", event_id)
@@ -320,6 +444,7 @@ func record_dungeon_clear(region_id: String, dungeon_id: String) -> void:
 	_save({"world_progress": world})
 	_advance_contract(region_id, "delve", dungeon_id)
 	_trial_progress(region_id, "dungeon")
+	_quest_tick(region_id)
 
 func material_count(material_id: String) -> int:
 	return int(_world_data().get("materials", {}).get(material_id, 0))
@@ -333,6 +458,12 @@ func equipped_gear_bonus() -> Dictionary:
 		for stat in totals.keys():
 			totals[stat] = float(totals[stat]) + float(bonus.get(stat, 0.0))
 	return totals
+
+## Slot -> gear id map of everything the hero currently wears from the
+## regional forges. Used by the forge screen to flag stronger pieces worn.
+func equipped_gear() -> Dictionary:
+	var equipped: Variant = _world_data().get("equipped", {})
+	return (equipped as Dictionary).duplicate() if equipped is Dictionary else {}
 
 func gear_ids_for_region(region_id: String) -> Array:
 	return WORLD_LOOT.gear_for_region(loot_region_id(region_id))
@@ -367,7 +498,8 @@ func requirement_met(region_id: String, spec: String) -> bool:
 			# Any region whose boss is that variant, or its own defeated list.
 			if parts.size() < 2: return false
 			for rid in RegionAtlas.region_ids():
-				if str(RegionAtlas.profile(rid).get("boss", "")) == parts[1] and defeated_bosses().has(rid):
+				var rp := RegionAtlas.profile(rid)
+				if (str(rp.get("boss", "")) == parts[1] or str(rp.get("colossal", "")) == parts[1]) and defeated_bosses().has(rid):
 					return true
 			return false
 	return true
@@ -562,7 +694,7 @@ func claim_contract(region_id: String, slot := 0) -> bool:
 	_store_contracts(region_id, list)
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud != null and hud.has_method("grant_realm_boon"):
-		hud.call("grant_realm_boon", "Guild contract", int(contract.get("gold", 0)), float(contract.get("xp", 0)), 0.08)
+		hud.call("grant_realm_boon", "Guild contract", int(contract.get("gold", 0)), float(contract.get("xp", 0)), 0.08, true)
 	return true
 
 func _advance_contract(region_id: String, kind: String, target: String, increment := 1) -> void:
@@ -609,7 +741,7 @@ func _trial_progress(region_id: String, step: String) -> void:
 		var level := int(RegionAtlas.profile(region_id).get("level", 1))
 		var hud := get_tree().get_first_node_in_group("hud")
 		if hud != null and hud.has_method("grant_realm_boon"):
-			hud.call("grant_realm_boon", "%s Trial complete" % str(RegionAtlas.profile(region_id).get("name", region_id)), 180 + level * 30, 320.0 + level * 80.0, 0.35)
+			hud.call("grant_realm_boon", "%s Trial complete" % str(RegionAtlas.profile(region_id).get("name", region_id)), 180 + level * 30, 320.0 + level * 80.0, 0.35, true)
 		_toast("Regional trial complete! The guild grants a rich boon.")
 		return
 	trials[region_id] = trial
@@ -621,12 +753,199 @@ func trial_state(region_id: String) -> Dictionary:
 	return trials.get(region_id, {"visit": false, "dungeon": false, "boss": false, "claimed": false})
 
 # ---------------------------------------------------------------------------
+# Realm questlines: every realm has a main quest (guildmaster) and a side
+# quest (quartermaster). Main progress is derived from real realm state
+# (waystone, landmarks, dungeon, elite, guardian) and side progress from the
+# confirmed kill / gather counters in `world_progress.quest_progress`.
+# ---------------------------------------------------------------------------
+
+const REALM_TRACKS := ["main", "side"]
+const SIDE_KILL_REQUIRED := 6
+const SIDE_GATHER_REQUIRED := 3
+
+func _bump_quest_progress(world: Dictionary, region_id: String, key: String, amount: int) -> void:
+	var qp: Dictionary = world.get("quest_progress", {})
+	var rc: Dictionary = qp.get(region_id, {})
+	rc[key] = int(rc.get(key, 0)) + maxi(1, amount)
+	qp[region_id] = rc
+	world["quest_progress"] = qp
+
+func quest_counter(region_id: String, key: String) -> int:
+	var qp: Dictionary = _world_data().get("quest_progress", {})
+	var rc: Dictionary = qp.get(region_id, {})
+	return int(rc.get(key, 0))
+
+func _realm_q_state(region_id: String, track: String) -> Dictionary:
+	var rq: Variant = _world_data().get("realm_quests", {})
+	if not (rq is Dictionary):
+		return {}
+	var reg: Variant = (rq as Dictionary).get(region_id, {})
+	if not (reg is Dictionary):
+		return {}
+	var state: Variant = (reg as Dictionary).get(track, {})
+	return state if state is Dictionary else {}
+
+func _realm_q_store(region_id: String, track: String, state: Dictionary) -> void:
+	var world := _world_data().duplicate(true)
+	var rq: Dictionary = world.get("realm_quests", {})
+	var reg: Dictionary = rq.get(region_id, {})
+	reg[track] = state
+	rq[region_id] = reg
+	world["realm_quests"] = rq
+	_save({"world_progress": world})
+
+## Full read-only view of one realm quest for the HUD, journal and dialogue.
+func realm_quest_view(region_id: String, track: String) -> Dictionary:
+	if not RegionAtlas.is_active_realm(region_id):
+		region_id = "hearthmere"
+	if not REALM_TRACKS.has(track):
+		track = "main"
+	var profile := RegionAtlas.profile(region_id)
+	var q := RealmLore.quest(region_id, track)
+	var state := _realm_q_state(region_id, track)
+	var accepted := bool(state.get("accepted", false))
+	var claimed := bool(state.get("claimed", false))
+	var steps: Array = []
+	var progress_count := 0
+	var progress_max := 1
+	if track == "main":
+		var landmark_n := mini(landmark_count(region_id), 3)
+		var texts: Array = q.get("steps", [])
+		var done_flags := [
+			waystone_lit(region_id),
+			landmark_count(region_id) >= 3,
+			not cleared_dungeons(region_id).is_empty(),
+			defeated_elites().has(region_id),
+			defeated_bosses().has(region_id),
+		]
+		var rites_done := 0
+		for i in 5:
+			var done := bool(done_flags[i])
+			if done:
+				rites_done += 1
+			var text := str(texts[i]) if i < texts.size() else "Realm rite %d" % (i + 1)
+			if i == 1 and not done:
+				text += "   %d / 3" % landmark_n
+			steps.append({"text": text, "done": done})
+		progress_count = rites_done
+		progress_max = 5
+	else:
+		var monsters: Array = profile.get("monsters", ["mossling"])
+		var mats: Array = profile.get("materials", ["hearth_herb"])
+		var kill_variant := str(monsters[0]) if not monsters.is_empty() else "mossling"
+		var material_id := str(mats[0]) if not mats.is_empty() else "hearth_herb"
+		var kills := mini(quest_counter(region_id, "kill:%s" % kill_variant), SIDE_KILL_REQUIRED)
+		var gathered := mini(quest_counter(region_id, "gather:%s" % material_id), SIDE_GATHER_REQUIRED)
+		var variant_name := str(Bestiary.def(kill_variant).get("name", kill_variant.replace("_", " ")))
+		var mat_name := str(WORLD_LOOT.MATERIALS.get(material_id, {}).get("name", material_id.replace("_", " ")))
+		steps.append({"text": "Cull %s in the wild   %d / %d" % [variant_name, kills, SIDE_KILL_REQUIRED], "done": kills >= SIDE_KILL_REQUIRED})
+		steps.append({"text": "Gather %s for the quartermaster   %d / %d" % [mat_name, gathered, SIDE_GATHER_REQUIRED], "done": gathered >= SIDE_GATHER_REQUIRED})
+		progress_count = kills + gathered
+		progress_max = SIDE_KILL_REQUIRED + SIDE_GATHER_REQUIRED
+	var complete := not steps.is_empty()
+	for step in steps:
+		if not bool((step as Dictionary).get("done", false)):
+			complete = false
+			break
+	var status := "offer"
+	if claimed:
+		status = "done"
+	elif accepted and complete:
+		status = "ready"
+	elif accepted:
+		status = "active"
+	elif complete:
+		# Every rite already stands; the giver still offers the reward claim.
+		status = "offer"
+	var giver_role := RealmLore.giver_role(track)
+	var lore_realm := RealmLore.realm(region_id)
+	var gold := int(lore_realm.get("reward_main_gold" if track == "main" else "reward_side_gold", 0))
+	var xp := float(lore_realm.get("reward_main_xp" if track == "main" else "reward_side_xp", 0.0))
+	return {
+		"region": region_id, "track": track,
+		"title": str(q.get("title", "Realm Quest")), "chapter": str(q.get("chapter", "")),
+		"summary": str(q.get("summary", "")), "epithet": RealmLore.epithet(region_id),
+		"giver_role": giver_role, "giver_name": RealmLore.role_name(region_id, giver_role),
+		"accepted": accepted, "complete": complete, "claimed": claimed, "status": status,
+		"steps": steps, "steps_done": progress_count if track == "main" else (1 if complete else 0),
+		"steps_total": steps.size() if track == "main" else 2,
+		"progress": progress_count, "max": progress_max,
+		"reward_gold": gold, "reward_xp": xp,
+		"offer": str(q.get("offer", "")), "active": str(q.get("active", "")),
+		"ready": str(q.get("ready", "")), "done": str(q.get("done", "")),
+	}
+
+func accept_realm_quest(region_id: String, track: String) -> bool:
+	if not RegionAtlas.is_active_realm(region_id) or not REALM_TRACKS.has(track):
+		return false
+	var state := _realm_q_state(region_id, track)
+	if bool(state.get("accepted", false)) or bool(state.get("claimed", false)):
+		return false
+	state["accepted"] = true
+	_realm_q_store(region_id, track, state)
+	var view := realm_quest_view(region_id, track)
+	_toast("Quest accepted: %s" % str(view.get("title", "Realm quest")))
+	return true
+
+func claim_realm_quest(region_id: String, track: String) -> bool:
+	var view := realm_quest_view(region_id, track)
+	if not bool(view.get("accepted", false)) or not bool(view.get("complete", false)) or bool(view.get("claimed", false)):
+		return false
+	var state := _realm_q_state(region_id, track)
+	state["accepted"] = true
+	state["claimed"] = true
+	_realm_q_store(region_id, track, state)
+	view = realm_quest_view(region_id, track)
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud != null and hud.has_method("grant_realm_boon"):
+		hud.call("grant_realm_boon", str(view.get("title", "Realm quest")), int(view.get("reward_gold", 0)), float(view.get("reward_xp", 0.0)), 0.12, true)
+	return true
+
+func realm_quest_marker(region_id: String, role: String) -> String:
+	for track in REALM_TRACKS:
+		if RealmLore.giver_role(track) != role:
+			continue
+		var view := realm_quest_view(region_id, track)
+		match str(view.get("status", "")):
+			"offer":
+				return "!"
+			"ready":
+				return "?"
+		return ""
+	return ""
+
+## Called after any counter/state change that can finish a quest. Marks the
+## completion toast once per quest so the player knows to return to the giver.
+func _quest_tick(region_id: String) -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	for track in REALM_TRACKS:
+		var state := _realm_q_state(region_id, track)
+		if not bool(state.get("accepted", false)) or bool(state.get("claimed", false)):
+			continue
+		var view := realm_quest_view(region_id, track)
+		if bool(view.get("complete", false)) and not bool(state.get("ready_notified", false)):
+			state["ready_notified"] = true
+			_realm_q_store(region_id, track, state)
+			_toast("Quest complete: %s.  Return to %s." % [str(view.get("title", "Quest")), str(view.get("giver_name", "the quest giver"))])
+			if hud != null and hud.has_method("_play_sfx"):
+				hud.call("_play_sfx", "quest")
+	# Keep the quest box's progress, counters and markers in step with every
+	# kill, discovery, clear, gather or elite that advances a realm quest.
+	if hud != null and hud.has_method("_refresh_quest"):
+		hud.call("_refresh_quest")
+
+# ---------------------------------------------------------------------------
 # Town NPCs
 # ---------------------------------------------------------------------------
 
 func talk_to_npc(region_id: String, role: String) -> void:
 	var profile := RegionAtlas.profile(region_id)
 	var hud := get_tree().get_first_node_in_group("hud")
+	if role == "healer" or role == "innkeeper":
+		record_waystone_if_needed(region_id)
+	if hud != null and hud.has_method("show_realm_dialogue"):
+		hud.call("show_realm_dialogue", region_id, role)
+		return
 	var town := str(profile.get("town", region_id))
 	match role:
 		"healer", "innkeeper":
@@ -653,7 +972,7 @@ func talk_to_npc(region_id: String, role: String) -> void:
 			elif not ready.is_empty():
 				text += " " + ready
 			else:
-				text += " The regional boss is ready at the far arena."
+				text += " The Sigil Sanctuary is open at the far arena."
 			if hud != null and hud.has_method("show_toast"):
 				hud.call("show_toast", text, 6.0)
 		_:
@@ -804,6 +1123,10 @@ func close_contract_board() -> void:
 
 func open_forge(region_id: String) -> void:
 	_forge_region = region_id
+	var hud_ui := get_tree().get_first_node_in_group("hud")
+	if hud_ui != null and hud_ui.has_method("open_realm_forge"):
+		hud_ui.call("open_realm_forge", region_id)
+		return
 	if _forge_layer == null:
 		_build_forge_ui()
 	for child in _forge_list.get_children():

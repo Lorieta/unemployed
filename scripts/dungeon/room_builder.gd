@@ -115,14 +115,34 @@ static var _materials := {}
 static func biome_for_depth(depth: int) -> Dictionary:
 	return BIOMES[(depth - 1) % BIOMES.size()]
 
-static func build(root: Node3D, layout: Dictionary, base_seed: int, biome_override := -1) -> Dictionary:
+static func _realm_tune_biome(biome: Dictionary, profile: Dictionary) -> Dictionary:
+	var out := biome.duplicate(true)
+	var accent: Color = profile.get("accent", Color(out.get("accent", Color.WHITE)))
+	var ground: Color = profile.get("ground", Color(out.get("floor", Color.GRAY)))
+	var sky: Color = profile.get("sky", Color(out.get("torch", Color.WHITE)))
+	# Blend the dungeon palette toward the realm identity so each realm's
+	# dungeons feel native to that realm rather than generic.
+	out["floor"] = (out["floor"] as Color).lerp(ground.darkened(0.35), 0.35)
+	out["wall"] = (out["wall"] as Color).lerp(ground.darkened(0.15), 0.25)
+	out["pillar"] = (out["pillar"] as Color).lerp(ground.lightened(0.05), 0.2)
+	out["accent"] = (out["accent"] as Color).lerp(accent, 0.55)
+	out["torch"] = (out["torch"] as Color).lerp(accent.lightened(0.2), 0.45)
+	out["weft"] = (out["weft"] as Color).lerp(accent, 0.4)
+	out["puddle"] = (out["puddle"] as Color).lerp(sky.darkened(0.75), 0.15)
+	out["realm_id"] = str(profile.get("name", ""))
+	out["realm_biome"] = str(profile.get("biome", ""))
+	return out
+
+static func build(root: Node3D, layout: Dictionary, base_seed: int, biome_override := -1, region_profile: Dictionary = {}) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(["rooms", int(layout["depth"]), base_seed])
 	var rooms: Array = layout["rooms"]
 	var extra_edges: Array = layout.get("extra_edges", [])
-	var biome := biome_for_depth(int(layout["depth"]))
+	var biome := biome_for_depth(int(layout["depth"])).duplicate(true)
 	if biome_override >= 0:
-		biome = BIOMES[biome_override % BIOMES.size()]
+		biome = BIOMES[biome_override % BIOMES.size()].duplicate(true)
+	if not region_profile.is_empty():
+		biome = _realm_tune_biome(biome, region_profile)
 	var archetype := String(layout.get("archetype", "branch"))
 	var escape := archetype == "escape"
 	var cell_size := float(layout.get("cell_size", Layout.CELL))

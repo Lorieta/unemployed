@@ -18,7 +18,7 @@ var _refresh_timer := 0.0
 
 func _ready() -> void:
 	title = "THE ATLAS OF ELDER SIGIL"
-	subtitle = "TWELVE REGIONS  ·  PHYSICAL WAYGATES  ·  THE LIVING WORLD"
+	subtitle = "TEN REALMS  ·  FOUR PLACES EACH  ·  PHYSICAL WAYGATES  ·  THE LIVING WORLD"
 	panel_size = Vector2(980.0, 690.0)
 	super._ready()
 
@@ -121,7 +121,11 @@ func _refresh_atlas() -> void:
 			state = "LOCKED"
 		var bosses: Variant = reg.call("defeated_bosses")
 		var boss_done: bool = bosses is Array and (bosses as Array).has(region)
-		button.text = "%s  ·  Lv %d  ·  %s%s" % [str(info.get("name", region)), int(info.get("level", 1)), state, "  ★" if boss_done else ""]
+		var here_sub := ""
+		if region == current:
+			var sub := str(reg.call("current_sub"))
+			here_sub = "  ·  %s" % str(RegionAtlas.SUB_NAMES.get(sub, sub))
+		button.text = "%s  ·  %s  ·  %s%s%s" % [str(info.get("name", region)), RegionAtlas.level_range_text(region), state, here_sub, "  ★" if boss_done else ""]
 		button.modulate = Color(1.0, 0.9, 0.6) if region == current else (Color(0.82, 0.94, 0.84) if unlocked else Color(0.62, 0.6, 0.62))
 
 func _show_region(region: String) -> void:
@@ -132,23 +136,27 @@ func _show_region(region: String) -> void:
 	var routes: Array = []
 	for r in RegionAtlas.routes(region):
 		var rid := str(r)
-		routes.append("%s (Lv %d%s)" % [str(RegionAtlas.profile(rid).get("name", rid)), int(RegionAtlas.profile(rid).get("level", 1)), "" if rid == "hearthmere" else ""])
+		routes.append("%s (%s)" % [str(RegionAtlas.profile(rid).get("name", rid)), RegionAtlas.level_range_text(rid)])
 	var unlocked := bool(reg.call("is_unlocked", region)) if reg != null else true
 	var req := str(reg.call("travel_requirement", region)) if reg != null else ""
 	var status := "Unlocked" if unlocked else ("Locked — " + req)
 	var dungeon_names: Array = []
 	for d in info.get("dungeons", []):
 		dungeon_names.append("%s (Lv %d)" % [str(d.get("name", "")), int(d.get("level", 1))])
+	var sub_names: Array = []
+	for s in RegionAtlas.SUBLOCATIONS:
+		var s_name := str(RegionAtlas.SUB_NAMES.get(s, s))
+		sub_names.append("%s%s" % [s_name, "" if (reg == null or bool(reg.call("sub_unlocked", region, s))) else " (sealed)"])
 	var env_info: Dictionary = info.get("environment", {})
 	var env_line := ""
 	if not env_info.is_empty():
 		env_line = "\nEnvironment — %s  ·  %s\n%s" % [
 			str(env_info.get("name", "")), str(env_info.get("mechanic", "")), str(env_info.get("summary", "")),
 		]
-	_info.text = "%s — %s\nLevel %d  ·  %s\nWaygates: %s\nDungeons: %s  ·  Boss: %s%s" % [
+	_info.text = "%s — %s\n%s  ·  %s\nPlaces: %s\nWaygates: %s\nDungeons: %s  ·  Boss: %s%s" % [
 		str(info.get("name", region)).to_upper(), str(info.get("subtitle", "")),
-		int(info.get("level", 1)), status,
-		", ".join(routes), ", ".join(dungeon_names), str(info.get("boss_name", "?")),
+		RegionAtlas.level_range_text(region), status,
+		", ".join(sub_names), ", ".join(routes), ", ".join(dungeon_names), str(info.get("boss_name", "?")),
 		env_line,
 	]
 

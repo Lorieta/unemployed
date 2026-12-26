@@ -1,28 +1,57 @@
-# The Regional World of Elder Sigil
+﻿# The Regional World of Elder Sigil
 
-The playable world is now a portal-connected network of **12 standalone region
-maps** (`scenes/world/regional_map.tscn`, built by `scenes/world/regional_world.gd`).
-The main menu's **NEW JOURNEY** and **CONTINUE** both launch this scene. The old
-Verdant Reach scene remains in the repository for legacy debug scenes only.
+The playable world is a portal-connected network of **ten realms** (level bands
+0-10, 10-20 ... 90-100), each with **four sub-locations**: Main City, Normal
+Field, Deep Field & Dungeons, and the Sigil Sanctuary. Everything is built from
+`scenes/world/regional_map.tscn` by `scenes/world/regional_world.gd`; the main
+menu's **NEW JOURNEY** and **CONTINUE** both launch this scene. The old Verdant
+Reach scene remains in the repository for legacy debug scenes only.
 
-## Regions and waygates
+## Realms, sub-locations and waygates
 
-Each region is a full ~176×176 map with its own landform, palette, sky/fog,
-weather, town architecture, ecology and loot. Regions are joined by physical
-waygate arches (`scenes/world/region_portal.gd`). Their route graph is symmetric:
+Each realm is a full ~176x176 map with its own landform, palette, sky/fog,
+weather, town architecture, environment, ecology and loot. Each sub-location
+reuses the realm terrain with its own profile (sky/fog tint, subtitle, summary)
+while building only its own content:
 
-- Hearthmere ↔ Furrows, Whisperwood, Tideglass
-- Furrows ↔ Hearthmere, Greyspire, Cinder
-- Tideglass ↔ Hearthmere, Sunscar
-- Whisperwood ↔ Hearthmere, Vault, Cinder
-- Greyspire ↔ Furrows, Barrows, Vault, Frostspine
-- Cinder ↔ Furrows, Whisperwood, Barrows, Sunscar
-- Vault ↔ Whisperwood, Greyspire, Crown, Skyhold
-- Barrows ↔ Greyspire, Cinder, Crown, Frostspine
-- Frostspine ↔ Greyspire, Barrows, Skyhold
-- Sunscar ↔ Cinder, Tideglass, Skyhold
-- Skyhold ↔ Vault, Crown, Frostspine, Sunscar
-- Crown ↔ Vault, Barrows, Skyhold
+- **Main City** - town, waystone, guild board, forge, NPCs, one local gate per
+  sub route and the realm-to-realm waygates.
+- **Normal Field** - 24 roaming monsters, landmarks, caches, gather nodes and
+  rift surges; no dungeons.
+- **Deep Field & Dungeons** - 18 roaming monsters, the regional elite and two
+  dungeon entrances (plus gather nodes and rift surges).
+- **Sigil Sanctuary** - the realm's Sigil monument, guardian arena and colossal
+  guardian; no regular monsters.
+
+Inside a realm the sub-location routes are symmetric: city <-> field;
+field <-> depths, sanctuary; depths <-> field, sanctuary. The sanctuary opens
+once the realm is prepared (waystone lit, elite defeated, three landmarks found,
+a dungeon cleared) or the guardian is already defeated.
+
+Realms are joined by physical waygate arches (`scenes/world/region_portal.gd`)
+between Main Cities. Their route graph is symmetric (inter-realm travel only
+happens between Main Cities):
+
+- Hearthmere <-> Furrows, Whisperwood, Tideglass
+- Furrows <-> Hearthmere, Greyspire, Cinder
+- Tideglass <-> Hearthmere, Cinder
+- Whisperwood <-> Hearthmere, Greyspire, Cinder
+- Greyspire <-> Furrows, Whisperwood, Barrows, Frostspine
+- Frostspine <-> Greyspire, Barrows, Skyhold
+- Cinder <-> Furrows, Tideglass, Whisperwood, Barrows
+- Barrows <-> Greyspire, Cinder, Frostspine, Skyhold, Crown
+- Skyhold <-> Barrows, Frostspine, Crown
+- Crown <-> Skyhold, Barrows
+
+Realm 1 (Hearthmere) is always open. Every later realm unlocks only at its
+band's starting level **and** with the previous realm's **Sigil item**. A
+realm's Sigil is claimed in its Sigil Sanctuary: pass the maze, slay the realm's
+colossal guardian, then touch the fallen guardian's soul in the arena. The soul
+grants `sigil_<realm>` to the satchel and records it in `world_progress.sigils`;
+the waygate to the next realm then opens and names the missing Sigil until it
+does. Sigils are saved, so quitting and continuing keeps every realm opened.
+The two legacy profiles (`vault`, `sunscar`) stay in `PROFILES` and the
+bestiary for old saves but are not part of the active ten-realm order.
 
 All region data, routes, landmarks, caches, dungeons, bosses and unlock needs
 live in `scripts/world/region_atlas.gd`. `scripts/world/region_progression.gd`
@@ -34,22 +63,43 @@ save's `realms.current` and `world_progress.arrival` are written and the map
 reloads; the hero arrives beside the matching return waygate and that spot
 becomes their respawn point.
 
-## What each region contains
+The ten-realm world is a portal-connected network of **ten realms**, each with
+**four sub-locations** (Main City, Normal Field, Deep Field & Dungeons, Sigil
+Sanctuary). Below, "region" means a realm; content listed for the town and
+landmarks appears in every sub-location as appropriate, monsters/dungeons only
+in the field and deep field, and the guardian only in the Sigil Sanctuary.
 
-- A regional **town** with style-specific houses, plaza/fountain, sign, six NPCs
-  (guildmaster, merchant, smith, healer, guide, quartermaster), a guild board,
-  forge and waystone. Town NPCs route through `RegionProgression.talk_to_npc`.
-- Five named **landmarks** (discover by interacting; pay gold/XP; count toward
-  boss readiness and `explore` contracts) and two **treasure caches**, some
-  sealed behind level/material/key/boss requirements.
-- 27 regional **gathering nodes** cycling through the region's three materials.
-- Three **monster territories** (24 roaming monsters), one named **regional
-  elite**, an arena and a dormant **regional boss**. The boss wakes only when
-  `RegionProgression.is_boss_ready(region)` is true: waystone lit, elite
-  defeated, three landmarks found and the main dungeon cleared. Boss and elite
-  kills, materials and guards are recorded for contracts and trials.
-- Two **dungeons** per region (`dungeon_id` in `RegionAtlas`): a main dungeon and
-  a second, usually gated dungeon. Entering calls
+- Main City: a **unique kingdom** per realm, assembled from
+  `scenes/world/realm_city.gd` (`BLUEPRINTS`: kingdom title, seat name/kind,
+  centerpiece, gate name, four districts, wall/roof/house/trim palette). Each
+  kingdom has paved roads, a plaza and centerpiece, curtain walls with four
+  gated arches and `KingdomWallColliders`, a named seat (`Seat_<kind>`), a
+  dedicated forge, inn, market stall and healer tent, district signs, houses,
+  the waystone, the guild board, one local gate per sub route and the realm
+  waygates. Ten **wandering townsfolk** live there: the seven role NPCs
+  (guildmaster, quartermaster, merchant, smith, healer, innkeeper, guide) and
+  three named villagers. Townsfolk are `scenes/world/townsfolk.tscn` bodies that
+  wander within their own radius, probe walls/stalls so they never clip, and
+  route every interaction through `RegionProgression.talk_to_npc` into the
+  speaker-correct `HUD.show_realm_dialogue`.
+- Five named **landmarks** in the Normal Field, discovered by interacting (they
+  give no XP; they count toward boss readiness and `explore` contracts), and two
+  **treasure caches**, some sealed behind level/material/key/boss requirements.
+- Regional **gathering nodes** in the field and deep field, cycling through the
+  region's materials.
+- Normal Field: three **monster territories** (24 roaming monsters). Deep Field:
+  18 roaming monsters plus one named **regional elite** and the two dungeon
+  entrances. The **colossal guardian** waits in the **Sigil Sanctuary** behind a
+  7x5 walled maze (`MAZE_COLS`/`MAZE_ROWS`, `SanctuaryMaze`,
+  `SanctuaryMazeColliders`, the `SIGIL SANCTUARY` sign and the Sigil monument).
+  Its arena opens beside the maze exit and the realm-scaled colossus guards it
+  (new variant per realm; the old regional boss variants remain for dungeons
+  and legacy scenes). Slaying it wakes the monument and leaves the guardian's
+  soul (`scenes/world/guardian_soul.gd`); touching the soul grants the realm
+  Sigil item and releases the soul. Boss and elite kills, materials and guards
+  are recorded for contracts and trials.
+- Two **dungeons** per region in the Deep Field (`dungeon_id` in `RegionAtlas`):
+  a main dungeon and a second, usually gated dungeon. Entering calls
   `DungeonManager.enter_dungeon(region_id, dungeon_id)`; the manager rolls a
   region-specific seed, monster pool, boss, scaling and a themed biome from
   `DungeonRoomBuilder.BIOMES` (moss, ember, frost, sun temple, storm
@@ -57,16 +107,27 @@ becomes their respawn point.
   lantern ossuary, granary cellar). Boss kills call
   `RegionProgression.record_dungeon_clear`; clearing the main dungeon of a region
   also satisfies the delve contract and trial step.
-- A **roaming world event**: every ~170 seconds a Rift Surge opens with four
-  scaled regional monsters. Clearing all four records the event (defense
-  contract), grants regional materials plus gold/XP and a heal.
+- A **roaming world event** (field and deep field only): every ~170 seconds a
+  Rift Surge opens with four scaled regional monsters. Clearing all four records
+  the event for a defense contract and grants regional materials; it never
+  grants XP.
 
-- A **living environment** unique to each realm ("RegionEnvironment",
+- A **living environment** built in every sub-location ("RegionEnvironment",
   `scenes/world/region_environment.gd`): natural set-pieces plus a playable,
-  cooldown-gated environmental mechanic tied into buffs, boons, XP, healing and
+  cooldown-gated environmental mechanic tied into buffs, boons, healing and
   regional materials. Sites show floating labels, appear in the HUD zone
   banner via `zone_info_at`, and are described in the atlas (`environment`
-  metadata in `RegionAtlas.PROFILES`). See the table below.
+  metadata in `RegionAtlas.PROFILES`, tinted per sub-location by
+  `RegionAtlas.sub_profile`). See the table below.
+
+### Experience rules
+
+Experience comes **only** from confirmed monster kills (never summoned adds or
+mirror decoys) and from completed quests, contracts, trials and questline steps
+that carry an XP reward. Damage, hits, skills, landmarks, waystones, caches,
+rift surges, potions, items and environment boons never grant XP;
+`HUD.grant_realm_boon(..., allow_xp)` only pays XP when called by quest/contract/
+trial rewards. The level cap is 100.
 
 ### Realm environments
 
@@ -97,27 +158,53 @@ Every region's guild board offers three daily randomized contracts (seeded by
 date, region and slot) drawn from hunt, gather, explore, delve, elite, portal,
 treasure and defense. Accept them at the board, progress them through the
 matching world action, then claim gold/XP/heal for each completed contract.
-Each region also tracks a **regional trial** (visit/light waystone → clear a
-dungeon → defeat the regional boss) that pays a large completion boon.
+Each region also tracks a **regional trial** (visit/light waystone, clear a
+dungeon, defeat the regional guardian) that pays a large completion boon with
+XP; both are explicit XP-allowed quest rewards.
 
-Regional materials are stored in `world_progress.materials`. Each region's
-forge (`RegionProgression.open_forge`) lists its regional gear patterns from
-`scenes/world/world_loot.gd`; `craft_gear` checks the region is unlocked, the
-recipe and gold are available, consumes materials and equips the piece if it is
-better than the current one in that slot. `WorldLoot` now covers every region
-(including `drowned_amber` for the Vault and extra Furrows/Greyspire/Vault/
-Barrows pieces), and HUD stats include `RegionProgression.equipped_gear_bonus()`
-through `_recompute_run_stats`.
+The HUD quest box is split into a compact **main quest** section and a **side
+quest** section. Each of the ten realms has its own main questline (five rites:
+wake the waystone, chart three landmarks, clear a dungeon, defeat the regional
+elite, slay the sanctuary's colossal guardian) and side questline (six
+on-target kills plus three realm-material gathers), written per realm in
+`scripts/world/realm_lore.gd` and given by the realm's guildmaster and
+quartermaster. Both sections show title, progress bar and gold/XP reward, and
+their NPCs carry `!` (offer), `?` (ready) or no marker; merchant and smith carry
+`$`. Quest state (`accepted`, `claimed`, `ready_notified`) and counters live in
+`world_progress.realm_quests` / `quest_progress`. Completing either track marks
+the quest `ready`, shows `REWARD READY`, toasts the giver's name and plays the
+quest cue; claiming pays gold (and only on claim, the listed EXP) through
+`grant_realm_boon(..., allow_xp=true)`.
+
+### Shops and forges
+
+Every realm has a dedicated shop and forge identity in
+`scripts/world/realm_services.gd`: unique title, subtitle, keeper, theme,
+layout, description, flavor and stock/gear presentation, priced from
+`shop_meta(rid).price_scale`. `merchant` opens `RealmShopUI` and `smith` opens
+`RealmForgeUI` through `scripts/world/realm_ui_factory.gd`, which binds one of
+the twenty bespoke scripts in `scenes/hud/realm_ui/shop_<realm>.gd` /
+`forge_<realm>.gd`. Shop stock has per-item purchase caps, a per-realm ledger
+(`_purchases[rid]`) and is saved to the satchel and save file; forge crafting
+(`RegionProgression.craft_gear`) validates unlock, recipe and gold, consumes
+materials, equips the slot, refreshes bonuses and saves, but never grants XP.
+Gear never downgrades; re-forging the same or lower tier is refused.
+
+Regional materials are stored in `world_progress.materials`, and each realm's
+gear list comes from `scenes/world/world_loot.gd` (`WorldLoot.GEAR` /
+`gear_for_region`); `WorldLoot` covers every region (including `drowned_amber`
+for the Vault and extra Furrows/Greyspire/Vault/Barrows pieces). HUD stats
+include `RegionProgression.equipped_gear_bonus()` through `_recompute_run_stats`.
 
 ## Map UI
 
 `scenes/hud/map_panel.gd` is now a **world atlas + live regional map**: a
-12-region grid showing lock/current/boss state, selected-region details
-(waygates, dungeons, boss, unlock reason, environment name/mechanic/summary)
-and a top-down orthographic viewport following the hero in the current region.
+10-realm grid with level bands showing lock/current/boss state, the current
+realm's four sub-locations and selected-region details (waygates, dungeons,
+boss, unlock reason, environment name/mechanic/summary) plus a top-down
+orthographic viewport following the hero in the current region/sub-location.
 The HUD zone banner reads the live region/landmark or environment site via
-`RegionalWorld.zone_info_at`, and death messages name the current region's
-town.
+`RegionalWorld.zone_info_at`, and death messages name the current realm's town.
 
 ## Textures, living sky and ground cover
 
@@ -228,33 +315,64 @@ own pose, VFX routine, icon, tone colour and HUD/stat wording:
 through the real `tiny_human.tscn` against training dummies and checks icons,
 school counts, poses, hit/poison/slow/ward/heal outcomes.
 
-## Bestiary: sixty unique creatures
+## Sigil Sanctuaries and the ten colossals
 
-`scenes/world/bestiary.gd` (`Bestiary`) defines the full roster: 12 regions ×
-(3 roaming mobs + 1 elite + 1 boss) = 60 creatures with **262 attack presets**
-between them. Each creature is sculpted from scratch at runtime by
-`scenes/world/creature_rig.gd` and driven by `scenes/world/creature.gd`
-(`creature.tscn`, extending the legacy `monster.gd` with bespoke idle, walk,
-wind-up, attack, hit and death motion). No model is shared between species, and
-every attack preset has its own telegraph, shape, timing and special effect
-(charged cones, rotating sweeps, ground eruptions, projectile fans, leaps,
-summons, healing pulses and more). Bestiary base stats are already scaled per
-region tier; `RegionalWorld` only applies elite/rift multipliers on top.
+Every realm has a dedicated **Sigil Sanctuary** sub-location at the central arena
+`(0, -30)` holding the realm's Sigil monument, a walled 7x5 labyrinth
+(`scenes/world/regional_world.gd` `_build_sanctuary_maze`) leading to the
+guardian arena, and a colossal guardian that exists only there. The maze is a
+seeded spanning-tree labyrinth with four extra loop pairs, 5.2 m cells, 5.7 m
+walls, a `SanctuaryMazeColliders` body and gatehouse pillars; the western
+opening leads into the arena and the eastern opening meets the forecourt
+between the sanctuary's local waygates. Each guardian is a new realm-specific
+creature variant (not the realm's old elite or dungeon/regional boss), scaled
+by realm index (`scale_multiplier = 1 + 0.04*i`, health `+7%*i`, damage
+`+3.5%*i`). When it falls, its Sigil monument wakes, the soul appears at the
+arena centre, and touching the soul grants the realm's Sigil inventory item
+(`sigil_<realm>`), which is required to open the next realm's waygate.
 
-| Region | Roaming mobs | Regional elite | Regional boss |
+| Realm | Kingdom | Colossal guardian | Variant |
 | --- | --- | --- | --- |
-| Hearthmere | Wick Moth, Bramblehog, Hollow Scarecrow | The Lantern Revenant | The Briar Warden |
-| The Golden Furrows | Golden Shrike, Harvest Effigy, Granary Gnawer | The Threshing Reaper | The Harvest Tyrant |
-| Tideglass Coast | Saltglass Crab, Moon-Tide Jelly, Tideglass Siren | The Wrecker's Gale | The Moon-Tide Wraith |
-| The Whisperwood | Foxglove Trickster, Lantern Owl, Mossback Tortoise | The Rootbound Knight | The Elder Briar |
-| Greyspire March | Causeway Raven, Causeway Sentry, Tattered Banner | The Oathless Captain | The Keep's Dead King |
-| The Cinder Wastes | Cinderhound, Ash Imp, Slag Beetle | The Cinder Colossus | The Ember Tyrant |
-| The Moss-Crowned Vault | Reliquary Golem, Drowned Acolyte, Root Crawler | The Rootbound Acolyte | The Rimebound Reliquary |
-| The Ashen Barrows | Cairn Wight, Grave Moth, Moor Hound | The Cairn Champion | The Barrow King |
-| Frostspine Range | Snowback Yeti, Rime Wisp, Glacier Wolf | The Glacier Wraith | The Blueglass Leviathan |
-| The Sunscar Expanse | Glass Scarab, Dune Asp, Mirage Djinn | The Dune Tyrant | The Glass Pharaoh |
-| The Aether Steps | Storm Harpy, Aether Serpent, Cloud Sprite | The Storm Acolyte | The Stormward Colossus |
-| The Hollow Crown | Null Stalker, Hollow Herald, Obsidian Sentinel | The Crown Herald | The Ashen Sovereign |
+| Hearthmere | The Lantern Kingdom of Hearthmere | The Briar Colossus | `briar_colossus` |
+| Furrows | The Harvest Kingdom of Millcross | The Harvest Colossus | `harvest_colossus` |
+| Tideglass | The Moon-Tide Kingdom of Saltmere | The Tide Colossus | `tide_colossus` |
+| Whisperwood | The Rootcourt of Mosslight | The Root Colossus | `root_colossus` |
+| Greyspire | The Watch Kingdom of Northwatch | The Watch Colossus | `watch_colossus` |
+| Frostspine | The Winter Kingdom of Coldharbor | The Frost Colossus | `frost_colossus` |
+| Cinder | The Ember Kingdom of Ashen Rest | The Inferno Colossus | `inferno_colossus` |
+| Barrows | The Ninefold Kingdom of Lantern's End | The Barrow Colossus | `barrow_colossus` |
+| Skyhold | The Windward Kingdom of Cloudrest | The Storm Colossus | `storm_colossus` |
+| Crown | The Last Vigil of the Hollow Crown | The Crown Colossus | `crown_colossus` |
+
+## Bestiary: seventy unique creatures
+
+`scenes/world/bestiary.gd` (`Bestiary`) defines the full roster: the ten active
+realms × (3 roaming mobs + 1 elite + 1 dungeon/regional boss + 1 sanctuary
+colossal) = 60 creatures, plus the two legacy profiles (`vault`, `sunscar`) ×
+5 = 10, for **70 creatures** with bespoke attack presets between them. Each
+creature is sculpted from scratch at runtime by `scenes/world/creature_rig.gd`
+and driven by `scenes/world/creature.gd` (`creature.tscn`, extending the legacy
+`monster.gd` with bespoke idle, walk, wind-up, attack, hit and death motion).
+No model is shared between species, and every attack preset has its own
+telegraph, shape, timing and special effect (charged cones, rotating sweeps,
+ground eruptions, projectile fans, leaps, summons, healing pulses and more).
+Bestiary base stats are already scaled per region tier; `RegionalWorld` only
+applies elite/rift multipliers and the sanctuary guardian scaling on top.
+
+| Region | Roaming mobs | Regional elite | Dungeon/regional boss | Sanctuary colossal |
+| --- | --- | --- | --- | --- |
+| Hearthmere | Wick Moth, Bramblehog, Hollow Scarecrow | The Lantern Revenant | The Briar Warden | The Briar Colossus |
+| The Golden Furrows | Golden Shrike, Harvest Effigy, Granary Gnawer | The Threshing Reaper | The Harvest Tyrant | The Harvest Colossus |
+| Tideglass Coast | Saltglass Crab, Moon-Tide Jelly, Tideglass Siren | The Wrecker's Gale | The Moon-Tide Wraith | The Tide Colossus |
+| The Whisperwood | Foxglove Trickster, Lantern Owl, Mossback Tortoise | The Rootbound Knight | The Elder Briar | The Root Colossus |
+| Greyspire March | Causeway Raven, Causeway Sentry, Tattered Banner | The Oathless Captain | The Keep's Dead King | The Watch Colossus |
+| The Cinder Wastes | Cinderhound, Ash Imp, Slag Beetle | The Cinder Colossus | The Ember Tyrant | The Inferno Colossus |
+| The Ashen Barrows | Cairn Wight, Grave Moth, Moor Hound | The Cairn Champion | The Barrow King | The Barrow Colossus |
+| Frostspine Range | Snowback Yeti, Rime Wisp, Glacier Wolf | The Glacier Wraith | The Blueglass Leviathan | The Frost Colossus |
+| The Aether Steps | Storm Harpy, Aether Serpent, Cloud Sprite | The Storm Acolyte | The Stormward Colossus | The Storm Colossus |
+| The Hollow Crown | Null Stalker, Hollow Herald, Obsidian Sentinel | The Crown Herald | The Ashen Sovereign | The Crown Colossus |
+| The Moss-Crowned Vault *(legacy)* | Reliquary Golem, Drowned Acolyte, Root Crawler | The Rootbound Acolyte | The Rimebound Reliquary | — |
+| The Sunscar Expanse *(legacy)* | Glass Scarab, Dune Asp, Mirage Djinn | The Dune Tyrant | The Glass Pharaoh | — |
 
 Dungeon pools and bosses pull from the same roster (`RegionAtlas.profile(region).monsters`),
 and the roaming Rift Surge event summons that region's own creatures. The

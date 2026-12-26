@@ -4,6 +4,7 @@ extends StaticBody3D
 ## to verify the route and unlock rules, then fades into the destination map.
 
 @export var region_id := "hearthmere"
+@export var sub_location := "city"
 @export var destination := "furrows"
 @export var accent := Color(1.0, 0.72, 0.34)
 
@@ -20,12 +21,24 @@ func _ready() -> void:
 	_refresh_state()
 	set_process(true)
 
+func _locked_reason() -> String:
+	var parsed := RegionAtlas.parse_destination(destination, region_id)
+	var d_region := str(parsed.get("region", ""))
+	if not RegionAtlas.is_active_realm(d_region) or not RegionProgression.is_unlocked(d_region):
+		return RegionProgression.travel_requirement(d_region)
+	if d_region == region_id:
+		return RegionProgression.sub_requirement(d_region, str(parsed.get("sub", "city")))
+	return ""
+
+func _destination_title() -> String:
+	return RegionAtlas.destination_label(destination, region_id)
+
 func _refresh_state() -> void:
-	_locked = not RegionProgression.can_travel(destination, region_id)
-	var title := str(RegionAtlas.profile(destination).get("name", destination))
+	_locked = not RegionProgression.can_travel(destination, region_id, sub_location)
+	var title := _destination_title()
 	var sub := ""
 	if _locked:
-		var reason := RegionProgression.travel_requirement(destination)
+		var reason := _locked_reason()
 		sub = "\n" + (reason if not reason.is_empty() else "Locked")
 	if _label != null:
 		_label.text = ("WAYGATE  ·  %s" % title.to_upper()) + (("\n" + sub.strip_edges().to_upper()) if not sub.is_empty() else "\nOPEN ROAD")
@@ -48,20 +61,22 @@ func get_interaction_range() -> float:
 	return 3.6
 
 func get_interaction_prompt() -> String:
-	var title := str(RegionAtlas.profile(destination).get("name", destination))
+	var title := _destination_title()
 	if _locked:
-		var reason := RegionProgression.travel_requirement(destination)
+		var reason := _locked_reason()
 		return "[ E ]     Waygate to %s  ·  %s" % [title, reason if not reason.is_empty() else "Locked"]
 	return "[ E ]     Travel through the waygate to %s" % title
 
 func interact(_player: Node) -> void:
 	if _locked:
-		var reason := RegionProgression.travel_requirement(destination)
+		var reason := _locked_reason()
 		var hud := get_tree().get_first_node_in_group("hud")
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", reason if not reason.is_empty() else "This waygate is sealed.", 3.2)
+		if hud != null and hud.has_method("play_world_sfx"):
+			hud.call("play_world_sfx", "deny")
 		return
-	RegionProgression.try_travel(destination, region_id)
+	RegionProgression.try_travel(destination, region_id, sub_location)
 
 func _build() -> void:
 	var collision := CollisionShape3D.new()

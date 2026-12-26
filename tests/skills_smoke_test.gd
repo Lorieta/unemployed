@@ -170,6 +170,34 @@ func _run() -> void:
 		var skill_id := String(id)
 		await _test_skill(skill_id, data)
 
+	# Skill library five-slot picker: any of the five slots can be targeted.
+	var picker := SkillListPanel.new()
+	add_child(picker)
+	await get_tree().process_frame
+	picker.set_assigned(["strike", "", "guard", "", ""])
+	picker.open_for_slot(1)
+	var picked_slots: Array = []
+	picker.skill_chosen.connect(func(_skill_id: String, slot_index: int) -> void: picked_slots.append(slot_index))
+	var picker_ok := true
+	for slot_index in 5:
+		picked_slots.clear()
+		picker.call("_on_slot_button_pressed", slot_index)
+		picker.call("_choose_skill", "strike")
+		if picked_slots.size() != 1 or int(picked_slots[0]) != slot_index:
+			picker_ok = false
+		var clear_button := picker.get("_clear_button") as Button
+		if clear_button == null or not clear_button.visible or not clear_button.text.contains("SLOT %d" % (slot_index + 1)):
+			picker_ok = false
+	if not picker_ok:
+		_fail("five-slot skill picker did not route all five slots")
+	picked_slots.clear()
+	picker.open_browser("sword")
+	picker.call("_on_slot_button_pressed", 4)
+	picker.call("_choose_skill", "strike")
+	if picked_slots.size() != 1 or int(picked_slots[0]) != 4:
+		_fail("browser-opened skill library could not switch to slot 5")
+	picker.queue_free()
+
 	print("skills tested: ", _skills_tested, "  poses: ", _poses_tested.size(), "  school counts: ", school_counts)
 	if _fails == 0:
 		print("SKILLS SMOKE PASS")

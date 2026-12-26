@@ -1,13 +1,12 @@
 class_name JournalPanel
 extends OverlayPanel
 
-## The journal: the Briar Watch story, the Wayfarer's tutorial errand, Tomas's
-## hunt, notes on Hearthmere and the Thorned Field, a field guide to every
-## weapon and off-hand, and the five skill schools. It reads the same
-## WeaponLibrary, OffhandLibrary and SkillLibrary data as combat and the HUD, so
-## the notes never drift from the world, and makes clear that weapons are
-## equipped from the satchel armory while the five skill slots hold assignable
-## talents.
+## The journal: in the ten-realm world it tracks the current realm's main
+## questline, its side contract, the realm's own lore and which Sigils the hero
+## carries. When loaded inside the legacy Verdant Reach scene it falls back to
+## the old Briar Watch / Wayfarer / Tomas notes so the legacy save path stays
+## readable. A field guide to every weapon, off-hand and skill school follows
+## the same data the combat and HUD use.
 
 const SKILL_LIBRARY := preload("res://scenes/hud/skill_library.gd")
 const OFFHAND_LIBRARY := preload("res://scenes/player/offhands/offhand_library.gd")
@@ -16,9 +15,13 @@ const HERO_SCRIPT := preload("res://scenes/player/tiny_human.gd")
 const STORY_BEASTS_REQUIRED := 8
 const STORY_SIDE_WOLVES_REQUIRED := 4
 
+var _main_heading: Label
 var _story_label: Label
+var _side_heading: Label
 var _tutorial_label: Label
+var _lore_heading: Label
 var _side_label: Label
+var _lore_label: Label
 var _equipped_label: Label
 var _note_label: Label
 
@@ -30,31 +33,25 @@ func _ready() -> void:
 	refresh(0, 0, "sword")
 
 func _build_content() -> void:
-	add_heading("THE BRIAR WATCH")
-	_story_label = add_paragraph("Elder Rowan waits in the hall at the head of Hearthmere square. The Briar Watch has not been taken up in a generation.", PARCHMENT, 14)
+	_main_heading = add_heading("THE LANTERN OATH")
+	_story_label = add_paragraph("The road ahead is written in the realms you have walked.", PARCHMENT, 13)
 	add_spacer(4.0)
 
-	add_heading("THE WAYFARER'S ERRAND")
-	_tutorial_label = add_paragraph("Speak with the Wayfarer by the old well.", MUTED, 12)
+	_side_heading = add_heading("SIDE TALE")
+	_tutorial_label = add_paragraph("No side contract has been taken yet.", MUTED, 12)
 
-	add_heading("TOMAS'S HUNT")
-	_side_label = add_paragraph("Tomas holds the south gate. He has work for a hunter.", MUTED, 12)
+	_lore_heading = add_heading("REALM LORE")
+	_side_label = add_paragraph("Every realm keeps its own story.", MUTED, 12)
+	_lore_label = add_paragraph("", MUTED, 12)
+	add_spacer(4.0)
 
 	add_row("EQUIPPED", "", GOLD)
 	_equipped_label = add_paragraph("", GOLD_BRIGHT, 12)
 	add_spacer(4.0)
 	add_rule()
 
-	add_heading("HEARTHMERE")
-	add_paragraph("A lantern town at the north end of the Reach, built around a fountain plaza and held by an old gate. Elder Rowan keeps the hall, Mira keeps the market stall with the red awning, Bran keeps the forge, and Tomas keeps the gate. The communal bread oven smokes near the north road, the chapel bell hangs over its green, and bee skeps hum against the chapel wall. Follow the south road under the ruined arch and you are in the Thorned Field.", PARCHMENT, 13)
-	add_rule()
-
-	add_heading("THE THORNED FIELD")
-	add_paragraph("Mosslings drift through the grass, briar wolves hunt in packs, and foxfire wisps carry their own cold light. The wayshrine stands southwest among leaning stones, and the Briar Warden sleeps in the far clearing until the shrine is lit. A poacher's camp, a memorial at the arch, an old orchard and a row of graves keep the field's human history close. Beasts and named bosses return to their ground after a time, and a lit wayshrine can restore a weary hero. The briar-sealed cave mouth in the western rocks stays open for any hero who has already completed Rowan's quest, even after a reload.", PARCHMENT, 13)
-	add_rule()
-
-	add_heading("THE WAYFARER")
-	add_paragraph("A quiet figure in a weathered green cloak, waiting where the road bends toward the old well. The lantern at their staff is always lit, even at noon. They have a way of asking questions that sound like answers.", PARCHMENT, 13)
+	add_heading("THE SIGIL PILGRIMAGE")
+	add_paragraph("Ten realms lie along the waygate roads, each spanning one ten-level band of the journey. In every realm the Sigil Sanctuary shelters a colossal guardian grown to the land's own shape. Slay it in its far arena, then touch the soul it leaves behind to take that realm's Sigil as a satchel item. Only the Sigil of the realm before opens the next waygate (along with the level band). There is no free road: Hearthmere alone stands open at the start.", MUTED, 12)
 	add_rule()
 
 	add_heading("WEAPONS OF THE ROAD")
@@ -102,16 +99,17 @@ func _build_content() -> void:
 	add_paragraph("Attacks chain while the rhythm holds; the last blow in each class chain is a finisher. Q dodges with brief invulnerability: the knight steps, the hunter backsteps, the invoker blinks, the assassin rolls and the foxcaller glides on embers.", MUTED, 11)
 	add_paragraph("MOUSE  aim: a gilded cursor follows the pointer across the whole screen, a dotted line shows the hero's aim, and the hero turns to match it while standing still.", MUTED, 11)
 	add_paragraph("1 - 5  cast the assigned talents     RIGHT-CLICK a skill slot or press K for the SKILL LIBRARY     6 - 0  item slots", MUTED, 11)
-	add_paragraph("I  satchel and armory     J  journal     M  map     ESC closes any page     Hearthmere's shops open from Mira and Bran's dialogue.", MUTED, 11)
+	add_paragraph("I  satchel and armory     J  journal     M  map     ESC closes any page     Every realm's merchant, guildmaster and smith keep their own stall, board and forge in the Main City.", MUTED, 11)
 	add_paragraph("The five skill slots begin empty. Open the satchel (I) and click a weapon in the armory to equip it; the outfit changes with the weapon. Off-hands live on the second armory page.", MUTED, 11)
 	_note_label = add_paragraph("", MUTED, 11)
 
 func refresh(stage: int, hits: int, equipped: String, offhand := "", story := {}) -> void:
 	if _story_label == null:
 		return
-	_story_label.text = _story_text(story)
-	_tutorial_label.text = _tutorial_text(stage, hits)
-	_side_label.text = _side_text(story)
+	if bool(story.get("regional", false)):
+		_refresh_regional(story)
+	else:
+		_refresh_legacy(stage, hits, story)
 	var data: Dictionary = WeaponLibrary.WEAPONS.get(equipped, {})
 	if not data.is_empty():
 		var text := "%s  ·  %s  ·  %d damage" % [data["name"], data["class"], int(data["damage"])]
@@ -120,7 +118,83 @@ func refresh(stage: int, hits: int, equipped: String, offhand := "", story := {}
 			text += "\nOff-hand: %s  ·  %s" % [off_data["name"], off_data["effect"]]
 		_equipped_label.text = text
 
-func _story_text(story: Dictionary) -> String:
+func _refresh_regional(story: Dictionary) -> void:
+	var region := str(story.get("region", "hearthmere"))
+	var profile := RegionAtlas.profile(region)
+	var realm_name := str(profile.get("name", region))
+	var main: Dictionary = story.get("main", {})
+	var side: Dictionary = story.get("side", {})
+	var sigils: Array = story.get("sigils", [])
+	var band := RegionAtlas.realm_band(region)
+	_main_heading.text = "MAIN QUEST  ·  %s" % str(main.get("title", "Realm Quest")).to_upper()
+	_side_heading.text = "SIDE TALE  ·  %s" % str(side.get("title", "Side Quest")).to_upper()
+	_lore_heading.text = "%s  ·  %s" % [realm_name.to_upper(), RealmLore.epithet(region).to_upper()]
+	var status := str(main.get("status", "offer"))
+	var body := ""
+	match status:
+		"offer":
+			body = str(main.get("offer", ""))
+		"active":
+			body = str(main.get("active", ""))
+		"ready":
+			body = str(main.get("ready", ""))
+		_:
+			body = str(main.get("done", ""))
+	body = body.replace("%s", str(story.get("name", "friend")))
+	var lines: Array[String] = [body, "", "%s   ·   %s" % [str(main.get("chapter", "")), "LV %d–%d" % [band.x, band.y]]]
+	var progress := int(main.get("progress", 0))
+	var max_progress := maxi(1, int(main.get("max", 1)))
+	lines.append("Progress %d / %d   ·   Giver: %s" % [progress, max_progress, str(main.get("giver_name", "Guildmaster"))])
+	lines.append("Reward: %d gold  ·  %s XP" % [int(main.get("reward_gold", 0)), _format_number(float(main.get("reward_xp", 0.0)))])
+	for raw_step in main.get("steps", []):
+		var step: Dictionary = raw_step
+		lines.append("%s %s" % ["✓" if bool(step.get("done", false)) else "·", str(step.get("text", ""))])
+	_story_label.text = "\n".join(lines)
+
+	var side_lines: Array[String] = []
+	var side_body := ""
+	match str(side.get("status", "offer")):
+		"offer":
+			side_body = str(side.get("offer", ""))
+		"active":
+			side_body = str(side.get("active", ""))
+		"ready":
+			side_body = str(side.get("ready", ""))
+		_:
+			side_body = str(side.get("done", ""))
+	side_lines.append(side_body.replace("%s", str(story.get("name", "friend"))))
+	side_lines.append("Progress %d / %d   ·   Giver: %s" % [int(side.get("progress", 0)), int(side.get("max", 2)), str(side.get("giver_name", "Quartermaster"))])
+	side_lines.append("Reward: %d gold  ·  %s XP" % [int(side.get("reward_gold", 0)), _format_number(float(side.get("reward_xp", 0.0)))])
+	for raw_step in side.get("steps", []):
+		var step: Dictionary = raw_step
+		side_lines.append("%s %s" % ["✓" if bool(step.get("done", false)) else "·", str(step.get("text", ""))])
+	_tutorial_label.text = "\n".join(side_lines)
+
+	_side_label.text = RealmLore.lore(region)
+	var sigil_names: Array[String] = []
+	for raw_id in sigils:
+		var sid := str(raw_id)
+		sigil_names.append(str(RegionAtlas.profile(sid).get("name", sid)))
+	var sigil_line := "Sigils carried: %d / %d." % [sigil_names.size(), RegionAtlas.REGION_ORDER.size()]
+	if not sigil_names.is_empty():
+		sigil_line += "  " + ", ".join(sigil_names) + "."
+	_lore_label.text = sigil_line
+	_note_label.text = "Colossal guardian of %s: %s.  Slay it in the Sigil Sanctuary, then touch its soul." % [realm_name, str(profile.get("colossal_name", "the Colossus"))]
+
+func _refresh_legacy(stage: int, hits: int, story: Dictionary) -> void:
+	_main_heading.text = "THE BRIAR WATCH"
+	_side_heading.text = "TOMAS'S HUNT"
+	_lore_heading.text = "HEARTHMERE  ·  THE THORNED FIELD"
+	_story_label.text = _legacy_story_text(story)
+	_tutorial_label.text = _legacy_tutorial_text(stage, hits)
+	_side_label.text = _legacy_side_text(story)
+	_lore_label.text = ""
+	_note_label.text = ""
+
+func _format_number(number: float) -> String:
+	return str(int(round(number)))
+
+func _legacy_story_text(story: Dictionary) -> String:
 	var beasts := mini(int(story.get("beasts", 0)), STORY_BEASTS_REQUIRED)
 	match int(story.get("story", 0)):
 		0:
@@ -138,7 +212,7 @@ func _story_text(story: Dictionary) -> String:
 		_:
 			return "The Briar Watch is broken. Hearthmere is quiet, the gate stands open, and the road is yours again."
 
-func _tutorial_text(stage: int, hits: int) -> String:
+func _legacy_tutorial_text(stage: int, hits: int) -> String:
 	match stage:
 		0:
 			return "Speak with the Wayfarer by the old well."
@@ -149,7 +223,7 @@ func _tutorial_text(stage: int, hits: int) -> String:
 		_:
 			return "The Wayfarer's errand is complete. The old well keeps its quiet."
 
-func _side_text(story: Dictionary) -> String:
+func _legacy_side_text(story: Dictionary) -> String:
 	var wolves := mini(int(story.get("wolves", 0)), STORY_SIDE_WOLVES_REQUIRED)
 	match int(story.get("side", 0)):
 		0:

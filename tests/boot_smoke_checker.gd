@@ -48,8 +48,8 @@ func _run_checks() -> void:
 	else:
 		print("ok: staff talent assigned")
 
-	# Level up: 700 XP clears the 650 first level.
-	hud._add_xp(700.0)
+	# Level up: 100 XP clears the brisk 86 first level (not the 129 second).
+	hud._add_xp(100.0)
 	if int(hud._level) != 2:
 		failures += 1; print("FAIL level up: ", hud._level)
 	elif absf(float(hud._max_health) - 174.0) > 0.01 or absf(float(hud._max_mana) - 129.0) > 0.01:

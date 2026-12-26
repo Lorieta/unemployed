@@ -320,7 +320,8 @@ func _start_floor(next_depth: int) -> void:
 	await _rebuild_chunks()
 	_layout = Layout.generate(depth, _base_seed)
 	_archetype = String(_layout.get("archetype", "branch"))
-	_built = Builder.build(_chunks, _layout, _base_seed, _dungeon_theme)
+	var region_profile := RegionAtlas.profile(_region_id)
+	_built = Builder.build(_chunks, _layout, _base_seed, _dungeon_theme, region_profile)
 	_gates = _built["gates"]
 	_rig_chests()
 	_rig_rooms()
@@ -735,11 +736,22 @@ func _spawn_at_room(room_index: int, raw_variant: String, scale: float) -> void:
 	monster.defeated.connect(_on_monster_defeated.bind(room_index))
 	monster.tree_exited.connect(_on_monster_gone.bind(monster, room_index))
 
+func _xp_needed_for_level(level: int) -> float:
+	var n := float(maxi(1, level))
+	return 55.0 + n * 25.0 + n * n * 6.0
+
 func _configure_monster(monster: CharacterBody3D, variant: String, base: Dictionary, scale: float, boss: bool) -> void:
 	# Bestiary stats already scale by region; only the depth curve applies.
 	if Bestiary.is_bestiary(variant):
 		scale = scale / maxf(_region_scale, 0.01)
 		monster.set("auto_stats", false)
+	var profile := RegionAtlas.profile(_region_id)
+	var region_level := maxi(1, int(profile.get("level", 1)))
+	var target_per_kill := _xp_needed_for_level(region_level) / 12.0
+	var realm_xp_mult := maxf(1.0, target_per_kill / 45.0)
+	var band := RegionAtlas.realm_band(_region_id)
+	var tier := float(band.x) / 10.0
+	var realm_gold_mult := 1.0 + tier * 0.45 + tier * tier * 0.08
 	monster.variant = variant
 	monster.display_name = str(base["display"])
 	monster.max_health = float(base["health"]) * scale
@@ -749,8 +761,8 @@ func _configure_monster(monster: CharacterBody3D, variant: String, base: Diction
 	monster.attack_range = float(base["attack_range"])
 	monster.attack_interval = float(base["attack_interval"])
 	monster.aggro_range = float(base["aggro"])
-	monster.xp_reward = float(base["xp"]) * scale
-	monster.gold_reward = int(round(float(base["gold"]) * scale))
+	monster.xp_reward = float(base["xp"]) * scale * realm_xp_mult
+	monster.gold_reward = int(round(float(base["gold"]) * scale * realm_gold_mult))
 	monster.respawn_delay = 3600.0
 	if boss:
 		monster.boss = true
